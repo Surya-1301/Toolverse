@@ -1322,34 +1322,6 @@ export const toolSeo: Record<string, ToolSeo> = {
       },
     ],
   },
-  "share-file": {
-    slug: "share-file",
-    title: "Share File - Quick File Share Online",
-    description:
-      "Share files quickly with a secure link. Free quick file sharing by Toolverse — drag, drop, and share.",
-    faq: [
-      {
-        q: "How is this different from the file share tool?",
-        a: "This is a streamlined quick-share flow focused on speed — upload, copy link, and share in seconds.",
-      },
-      {
-        q: "Is file sharing free?",
-        a: "Yes, sharing files is completely free with automatic expiry.",
-      },
-      {
-        q: "Are my files secure?",
-        a: "Yes, files are encrypted at rest and links can expire automatically.",
-      },
-      {
-        q: "How long do share links last?",
-        a: "Pick an expiry when uploading — links can last from one hour to indefinitely.",
-      },
-      {
-        q: "Is there a file size limit?",
-        a: "Yes, a generous per-file limit applies so uploads stay fast and reliable.",
-      },
-    ],
-  },
   "sql-formatter": {
     slug: "sql-formatter",
     title: "SQL Formatter - Beautify & Minify SQL Online",
