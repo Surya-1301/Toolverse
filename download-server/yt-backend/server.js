@@ -417,6 +417,7 @@ setInterval(() => {
 function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
   return new Promise((resolve, reject) => {
     const isIg = Boolean(options.isIg) || args.some((a) => /instagram\.com|instagr\.am/i.test(a));
+    const isYt = Boolean(options.isYt) || args.some((a) => /youtube\.com|youtu\.be/i.test(a));
     // Never pass cookies to Instagram to prevent account bans and checkpoints.
     const cookiesToUse = isIg
       ? null
@@ -426,7 +427,9 @@ function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
       : (isIg ? (IG_PROXY_URL || PROXY_URL) : PROXY_URL);
     const useProxy = Boolean(effectiveProxy);
     const geoArgs = (!isIg && !options.noGeo) ? ["--geo-bypass", "--geo-bypass-country", "IN"] : [];
-    const uaArgs = (!options.noUserAgent && !isIg)
+    // Let yt-dlp choose per-client User-Agents for YouTube and Instagram;
+    // a hardcoded desktop Chrome UA breaks mobile player clients (android/ios/mweb).
+    const uaArgs = (!options.noUserAgent && !isIg && !isYt)
       ? ["--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36"]
       : [];
     const extraArgs = options.extraArgs || [];
@@ -434,7 +437,11 @@ function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
     const fullArgs = [
       "--force-ipv4",
       "--js-runtimes",
+      "deno",
+      "--js-runtimes",
       "node",
+      "--remote-components",
+      "ejs:github",
       ...(useProxy ? ["--proxy", effectiveProxy] : []),
       ...(cookiesToUse ? ["--cookies", cookiesToUse] : []),
       ...geoArgs,
@@ -528,43 +535,32 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
     : (timeoutMs || MAX_MS);
 
   if (isYt) {
-    if (customCookiesPath || HAS_COOKIES) {
-      const attempts = [
-        [],
-        ["--extractor-args", "youtube:player-client=web,web_safari"],
-        ["--extractor-args", "youtube:player-client=android,web"],
-      ];
-      let lastErr = null;
-      for (const extra of attempts) {
-        try {
-          return await runYtDlp([...extra, ...args], effectiveTimeout, customCookiesPath);
-        } catch (e) {
-          lastErr = e;
-          if (String(e?.message || "").includes("timed out")) {
-            break;
-          }
+    const attempts = (customCookiesPath || HAS_COOKIES)
+      ? [
+          { isYt: true, extraArgs: [] },
+          { isYt: true, extraArgs: ["--extractor-args", "youtube:player-client=web,web_safari"] },
+          { isYt: true, extraArgs: ["--extractor-args", "youtube:player-client=tv,web"] },
+          // Fallback without cookies: android/ios clients skip formats when cookies are passed
+          { isYt: true, noCookies: true, extraArgs: ["--extractor-args", "youtube:player-client=android,ios"] },
+        ]
+      : [
+          { isYt: true, extraArgs: [] },
+          { isYt: true, extraArgs: ["--extractor-args", "youtube:player-client=android,ios,web"] },
+          { isYt: true, extraArgs: ["--extractor-args", "youtube:player-client=mweb,web_safari"] },
+          { isYt: true, extraArgs: ["--extractor-args", "youtube:player-client=tv,web"] },
+        ];
+    let lastErr = null;
+    for (const opts of attempts) {
+      try {
+        return await runYtDlp(args, effectiveTimeout, customCookiesPath, opts);
+      } catch (e) {
+        lastErr = e;
+        if (String(e?.message || "").includes("timed out")) {
+          break;
         }
       }
-      throw lastErr;
-    } else {
-      const attempts = [
-        ["--extractor-args", "youtube:player-client=android,ios,web"],
-        ["--extractor-args", "youtube:player-client=mweb,web_safari"],
-        [],
-      ];
-      let lastErr = null;
-      for (const extra of attempts) {
-        try {
-          return await runYtDlp([...extra, ...args], effectiveTimeout, customCookiesPath);
-        } catch (e) {
-          lastErr = e;
-          if (String(e?.message || "").includes("timed out")) {
-            break;
-          }
-        }
-      }
-      throw lastErr;
     }
+    throw lastErr;
   }
 
   if (isIg) {
