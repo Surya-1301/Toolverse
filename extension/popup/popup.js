@@ -1,6 +1,7 @@
 // Toolverse Extension Popup Logic
 
 const BACKEND_BASE = "https://toolverse-backend.centralindia.cloudapp.azure.com";
+const YE_BACKEND_BASE = "https://toolverse-ye-api.onrender.com";
 const TOOLVERSE_WEB = "https://toolversee.pages.dev";
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -17,7 +18,16 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnFetch = document.getElementById("btn-fetch");
   const errorBox = document.getElementById("error-box");
 
+  const actionButtonsEl = document.querySelector(".action-buttons");
+  const extraToolsGridEl = document.querySelector(".extra-tools-grid");
+  const sectionTitleEl = document.querySelector(".section-title");
+  const loadingTextEl = loadingEl.querySelector("p");
+  const downloadsPanelEl = document.getElementById("downloads-panel");
+  const downloadsListEl = document.getElementById("downloads-list");
+
   let currentVideoUrl = "";
+  let activeServerBase = BACKEND_BASE;
+  let downloadsPollTimer = null;
 
   function showError(msg) {
     errorBox.textContent = msg;
@@ -31,6 +41,388 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function isSupportedMediaUrl(url) {
     return /youtube\.com|youtu\.be|instagram\.com/i.test(url);
+  }
+
+  function isValidHttpUrl(raw) {
+    try {
+      const u = new URL(String(raw || "").trim());
+      return u.protocol === "http:" || u.protocol === "https:";
+    } catch {
+      return false;
+    }
+  }
+
+  function isDirectDownloadUrl(raw) {
+    try {
+      const u = new URL(String(raw || "").trim());
+      const path = u.pathname.toLowerCase();
+      const fileExts = /\.(pdf|zip|rar|7z|tar|gz|bz2|xz|mp4|mkv|webm|mov|avi|flv|mp3|m4a|wav|flac|ogg|aac|png|jpe?g|webp|gif|svg|ico|apk|dmg|exe|msi|deb|rpm|iso|csv|json|xml|txt|docx?|xlsx?|pptx?)$/i;
+      if (fileExts.test(path)) return true;
+      const disp = u.searchParams.get("response-content-disposition") || u.searchParams.get("content-disposition") || "";
+      if (/attachment/i.test(disp)) return true;
+      if (u.searchParams.has("download")) return true;
+      return false;
+    } catch {
+      return false;
+    }
+  }
+
+  function sanitizeDownloadFilename(name) {
+    return String(name || "")
+      .replace(/[<>:"/\\|?*\x00-\x1F]/g, "_")
+      .trim()
+      .slice(0, 180);
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes || bytes <= 0) return "0 B";
+    const units = ["B", "KB", "MB", "GB"];
+    let i = 0;
+    let val = bytes;
+    while (val >= 1024 && i < units.length - 1) {
+      val /= 1024;
+      i++;
+    }
+    return `${val.toFixed(i >= 2 ? 2 : 0)} ${units[i]}`;
+  }
+
+  function renderDownloadsList() {
+    chrome.storage.local.get("extDownloads", (res) => {
+      const list = Array.isArray(res?.extDownloads) ? res.extDownloads : [];
+      if (!list.length) {
+        downloadsPanelEl.classList.add("hidden");
+        return;
+      }
+
+      downloadsPanelEl.classList.remove("hidden");
+      downloadsListEl.innerHTML = "";
+
+      list.forEach((d) => {
+        const name = d.filename || "Downloading...";
+        const total = d.totalBytes > 0 ? d.totalBytes : 0;
+        const pct = total > 0 ? Math.min(100, Math.round((d.receivedBytes / total) * 100)) : 0;
+        const speedStr = d.speedBps > 0 ? ` • ${formatBytes(d.speedBps)}/s` : "";
+
+        const row = document.createElement("div");
+        row.className = "dl-item";
+
+        const statusText =
+          d.state === "complete"
+            ? `Completed • ${formatBytes(d.receivedBytes || total)}`
+            : d.state === "saving"
+            ? `Saving to Downloads folder…`
+            : d.state === "canceled"
+            ? `Canceled`
+            : d.state === "error"
+            ? `Failed (${d.error || "error"})`
+            : `Downloading • ${formatBytes(d.receivedBytes)}${total ? ` / ${formatBytes(total)} (${pct}%)` : ""}${speedStr}`;
+
+        row.innerHTML = `
+          <div class="dl-item-top">
+            <span class="dl-name"></span>
+            <div class="dl-actions"></div>
+          </div>
+          <div class="dl-progress-track">
+            <div class="dl-progress-fill" style="width: ${d.state === "complete" || d.state === "saving" ? 100 : pct}%"></div>
+          </div>
+          <div class="dl-meta"></div>
+        `;
+        row.querySelector(".dl-name").textContent = name;
+        row.querySelector(".dl-meta").textContent = statusText;
+
+        const actionsEl = row.querySelector(".dl-actions");
+        if (d.state === "downloading") {
+          const cancelBtn = document.createElement("button");
+          cancelBtn.className = "btn-mini";
+          cancelBtn.textContent = "Cancel";
+          cancelBtn.addEventListener("click", () => {
+            chrome.runtime.sendMessage({ action: "cancelOffscreenDownload", id: d.id });
+          });
+          actionsEl.appendChild(cancelBtn);
+        } else if (d.state === "complete" && d.downloadId) {
+          const showBtn = document.createElement("button");
+          showBtn.className = "btn-mini";
+          showBtn.textContent = "Show";
+          showBtn.addEventListener("click", () => chrome.downloads.show(d.downloadId));
+          actionsEl.appendChild(showBtn);
+        }
+
+        if (d.state !== "downloading" && d.state !== "saving") {
+          const removeBtn = document.createElement("button");
+          removeBtn.className = "btn-mini btn-mini-close";
+          removeBtn.title = "Remove from list";
+          removeBtn.textContent = "✕";
+          removeBtn.addEventListener("click", () => {
+            chrome.runtime.sendMessage({ action: "removeExtDownload", id: d.id }, renderDownloadsList);
+          });
+          actionsEl.appendChild(removeBtn);
+        }
+
+        downloadsListEl.appendChild(row);
+      });
+    });
+  }
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes.extDownloads) {
+      renderDownloadsList();
+    }
+  });
+  renderDownloadsList();
+
+  function downloadDirectFile(url, filename) {
+    clearError();
+    chrome.runtime.sendMessage(
+      {
+        action: "startOffscreenDownload",
+        url,
+        filename: filename ? sanitizeDownloadFilename(filename) : null,
+      },
+      () => {
+        renderDownloadsList();
+      }
+    );
+  }
+
+  async function resolveAndDownload(url, preferredFilename) {
+    clearError();
+    try {
+      const controller = new AbortController();
+      const res = await fetch(url, { signal: controller.signal });
+      const contentType = (res.headers.get("content-type") || "").toLowerCase();
+      const contentDisp = (res.headers.get("content-disposition") || "").toLowerCase();
+
+      if (
+        contentDisp.includes("attachment") ||
+        (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml"))
+      ) {
+        controller.abort();
+        downloadDirectFile(res.url || url, preferredFilename);
+        return;
+      }
+
+      // If the mirror URL returned an HTML landing page, try 1-hop extraction for the real file link
+      const html = await res.text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const metaRefresh = doc.querySelector('meta[http-equiv="refresh" i]');
+      const refreshContent = metaRefresh?.getAttribute("content") || "";
+      const refreshMatch = refreshContent.match(/url=(.+)$/i);
+      if (refreshMatch && refreshMatch[1]) {
+        const nextUrl = new URL(refreshMatch[1].trim().replace(/^['"]|['"]$/g, ""), res.url || url).toString();
+        downloadDirectFile(nextUrl, preferredFilename);
+        return;
+      }
+
+      const nested = extractLinksInContext(doc, res.url || url);
+      const directCandidate =
+        nested.links.find((l) => isDirectDownloadUrl(l.url)) || nested.links[0];
+      if (directCandidate) {
+        downloadDirectFile(directCandidate.url, preferredFilename);
+        return;
+      }
+
+      // Fallback: let Chrome try downloading the URL directly
+      downloadDirectFile(res.url || url, preferredFilename);
+    } catch {
+      downloadDirectFile(url, preferredFilename);
+    }
+  }
+
+  function extractLinksInContext(doc, baseUrl) {
+    const fileExtRe = /\.(mkv|mp4|webm|mov|avi|flv|mp3|m4a|wav|flac|zip|rar|7z|tar|gz|pdf|apk|dmg|exe|msi|iso|csv|docx?|xlsx?|pptx?)(\?|$)/i;
+    const dlTextRe = /\b(download|server|mirror|fslv?2?|pixelserver|pixeldrain|buzz|t3|10gbps|gdrive|direct|fast)\b/i;
+    const skipTextRe = /\b(watch online|watch tutorial|tutorial|login|sign in|register|bookmark|telegram|discord|vpn|report|dmca|privacy|terms|home)\b/i;
+
+    const seen = new Set();
+    const links = [];
+    const anchors = doc.querySelectorAll("a[href]");
+
+    for (const a of anchors) {
+      const rawHref = a.getAttribute("href");
+      if (!rawHref || rawHref.startsWith("#") || /^javascript:/i.test(rawHref)) continue;
+      let absUrl = "";
+      try {
+        absUrl = new URL(rawHref, baseUrl).toString();
+      } catch {
+        continue;
+      }
+      if (!/^https?:\/\//i.test(absUrl) || absUrl === baseUrl || seen.has(absUrl)) continue;
+
+      const text = (a.textContent || a.getAttribute("title") || a.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
+      if (skipTextRe.test(text)) continue;
+
+      const hasExt = fileExtRe.test(absUrl);
+      const hasDownloadAttr = a.hasAttribute("download");
+      const hasDlText = dlTextRe.test(text) || /download/i.test(a.className || "");
+
+      if (hasExt || hasDownloadAttr || hasDlText) {
+        seen.add(absUrl);
+        links.push({
+          url: absUrl,
+          label: text || absUrl.split("/").pop().split("?")[0] || "Download File",
+        });
+      }
+    }
+
+    // Try to find a meaningful filename/title (e.g. HubCloud shows the .mkv filename in a header)
+    let title = doc.title || "";
+    const headingEls = doc.querySelectorAll("h1, h2, h3, .card-header, .bg-primary, .title, b, strong");
+    for (const el of headingEls) {
+      const t = (el.textContent || "").replace(/\s+/g, " ").trim();
+      if (/\.(mkv|mp4|zip|rar|7z|pdf|apk|exe|dmg|iso)\b/i.test(t) && t.length < 220) {
+        title = t;
+        break;
+      }
+    }
+
+    return { title: title || baseUrl, links };
+  }
+
+  function renderPageDownloadsCard(pageData, sourceUrl) {
+    titleEl.textContent = pageData.title || "Downloadable Links";
+    thumbEl.src = "https://toolversee.pages.dev/icon.png";
+    metaEl.textContent = `${pageData.links.length} download ${pageData.links.length === 1 ? "link" : "links"} found`;
+
+    if (actionButtonsEl) actionButtonsEl.classList.add("hidden");
+    if (extraToolsGridEl) extraToolsGridEl.classList.add("hidden");
+    if (sectionTitleEl) sectionTitleEl.textContent = "Available Download Links:";
+
+    qualitiesListEl.innerHTML = "";
+    pageData.links.forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "quality-row";
+      const labelSpan = document.createElement("span");
+      labelSpan.className = "quality-label";
+      labelSpan.textContent = item.label;
+      const btn = document.createElement("button");
+      btn.className = "btn-dl-row";
+      btn.textContent = "Download";
+      btn.addEventListener("click", () => {
+        btn.disabled = true;
+        btn.textContent = "Starting...";
+        const suggestedName = /\.[a-z0-9]{2,5}$/i.test(pageData.title || "")
+          ? pageData.title
+          : null;
+        resolveAndDownload(item.url, suggestedName).finally(() => {
+          btn.disabled = false;
+          btn.textContent = "Download";
+        });
+      });
+      row.appendChild(labelSpan);
+      row.appendChild(btn);
+      qualitiesListEl.appendChild(row);
+    });
+
+    cardEl.classList.remove("hidden");
+  }
+
+  async function inspectGenericUrl(url) {
+    clearError();
+    if (loadingTextEl) loadingTextEl.textContent = "Scanning page for download links…";
+    loadingEl.classList.remove("hidden");
+    cardEl.classList.add("hidden");
+    currentVideoUrl = url;
+
+    try {
+      // 1. If the active tab is already on this URL, inspect its live DOM first
+      const tabs = await new Promise((resolve) => {
+        chrome.tabs.query({ active: true, currentWindow: true }, resolve);
+      });
+      const activeTab = tabs && tabs[0];
+      if (activeTab && activeTab.id && activeTab.url === url && chrome.scripting?.executeScript) {
+        try {
+          const results = await chrome.scripting.executeScript({
+            target: { tabId: activeTab.id },
+            func: (baseUrl) => {
+              const fileExtRe = /\.(mkv|mp4|webm|mov|avi|flv|mp3|m4a|wav|flac|zip|rar|7z|tar|gz|pdf|apk|dmg|exe|msi|iso|csv|docx?|xlsx?|pptx?)(\?|$)/i;
+              const dlTextRe = /\b(download|server|mirror|fslv?2?|pixelserver|pixeldrain|buzz|t3|10gbps|gdrive|direct|fast)\b/i;
+              const skipTextRe = /\b(watch online|watch tutorial|tutorial|login|sign in|register|bookmark|telegram|discord|vpn|report|dmca|privacy|terms|home)\b/i;
+
+              const seen = new Set();
+              const links = [];
+              for (const a of document.querySelectorAll("a[href]")) {
+                const rawHref = a.getAttribute("href");
+                if (!rawHref || rawHref.startsWith("#") || /^javascript:/i.test(rawHref)) continue;
+                let absUrl = "";
+                try {
+                  absUrl = new URL(rawHref, baseUrl).toString();
+                } catch {
+                  continue;
+                }
+                if (!/^https?:\/\//i.test(absUrl) || absUrl === baseUrl || seen.has(absUrl)) continue;
+                const text = (a.textContent || a.getAttribute("title") || a.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim();
+                if (skipTextRe.test(text)) continue;
+                if (fileExtRe.test(absUrl) || a.hasAttribute("download") || dlTextRe.test(text) || /download/i.test(a.className || "")) {
+                  seen.add(absUrl);
+                  links.push({ url: absUrl, label: text || absUrl.split("/").pop().split("?")[0] || "Download File" });
+                }
+              }
+
+              let title = document.title || "";
+              for (const el of document.querySelectorAll("h1, h2, h3, .card-header, .bg-primary, .title, b, strong")) {
+                const t = (el.textContent || "").replace(/\s+/g, " ").trim();
+                if (/\.(mkv|mp4|zip|rar|7z|pdf|apk|exe|dmg|iso)\b/i.test(t) && t.length < 220) {
+                  title = t;
+                  break;
+                }
+              }
+              return { title: title || baseUrl, links };
+            },
+            args: [url],
+          });
+          const extracted = results?.[0]?.result;
+          if (extracted?.links?.length) {
+            renderPageDownloadsCard(extracted, url);
+            return;
+          }
+        } catch {
+          /* fall through to fetch */
+        }
+      }
+
+      // 2. Otherwise fetch the URL directly
+      const controller = new AbortController();
+      const res = await fetch(url, { signal: controller.signal });
+      const contentType = (res.headers.get("content-type") || "").toLowerCase();
+      const contentDisp = (res.headers.get("content-disposition") || "").toLowerCase();
+
+      if (contentDisp.includes("attachment") || (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml"))) {
+        controller.abort();
+        downloadDirectFile(res.url || url);
+        return;
+      }
+
+      const html = await res.text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const extracted = extractLinksInContext(doc, res.url || url);
+      if (extracted.links.length > 0) {
+        renderPageDownloadsCard(extracted, url);
+        return;
+      }
+
+      // 3. Fallback to yt-dlp backend for other video sites (TikTok, X, Reddit, etc.)
+      await fetchVideoInfo(url);
+    } catch {
+      await fetchVideoInfo(url);
+    } finally {
+      loadingEl.classList.add("hidden");
+    }
+  }
+
+  function handleUrlSubmit(raw) {
+    const val = String(raw || "").trim();
+    if (!val) return;
+    if (!isValidHttpUrl(val)) {
+      showError("Please enter a valid http:// or https:// URL.");
+      return;
+    }
+    if (isDirectDownloadUrl(val)) {
+      downloadDirectFile(val);
+    } else if (isSupportedMediaUrl(val)) {
+      fetchVideoInfo(val);
+    } else {
+      inspectGenericUrl(val);
+    }
   }
 
   function getYouTubeVideoId(url) {
@@ -108,48 +500,74 @@ document.addEventListener("DOMContentLoaded", () => {
     reader.readAsDataURL(blob);
   }
 
+  async function queryInfoFromServer(baseUrl, url) {
+    const res = await fetch(`${baseUrl}/api/info`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url }),
+    });
+
+    const rawText = await res.text();
+    let data = null;
+    try {
+      data = rawText ? JSON.parse(rawText) : null;
+    } catch {}
+
+    if (!res.ok) {
+      throw new Error(
+        data?.detail ||
+        data?.error ||
+        (res.status === 502 || res.status === 504
+          ? "Backend server is waking up. Please wait 15 seconds and try again."
+          : `Server returned error (${res.status}).`)
+      );
+    }
+
+    if (!data) {
+      throw new Error("Server returned an empty or invalid response. Please try again.");
+    }
+
+    return data;
+  }
+
   async function fetchVideoInfo(url) {
     clearError();
     loadingEl.classList.remove("hidden");
     cardEl.classList.add("hidden");
     currentVideoUrl = url;
+    activeServerBase = BACKEND_BASE;
 
     try {
-      const res = await fetch(`${BACKEND_BASE}/api/info`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
-      });
-
-      const rawText = await res.text();
-      let data = null;
-      try {
-        data = rawText ? JSON.parse(rawText) : null;
-      } catch {}
-
-      if (!res.ok) {
-        throw new Error(
-          data?.detail ||
-          data?.error ||
-          (res.status === 502 || res.status === 504
-            ? "Backend server is waking up. Please wait 15 seconds and try again."
-            : `Server returned error (${res.status}).`)
-        );
-      }
-
-      if (!data) {
-        throw new Error("Server returned an empty or invalid response. Please try again.");
-      }
-
+      const data = await queryInfoFromServer(BACKEND_BASE, url);
       renderVideoCard(data, url);
-    } catch (err) {
-      showError(err.message || "Failed to inspect video streams.");
+    } catch (primaryErr) {
+      const isYouTube = /youtube\.com|youtu\.be/i.test(url);
+      if (isYouTube && YE_BACKEND_BASE) {
+        try {
+          const fallbackData = await queryInfoFromServer(YE_BACKEND_BASE, url);
+          activeServerBase = YE_BACKEND_BASE;
+          renderVideoCard(fallbackData, url);
+          return;
+        } catch {
+          /* fallback also failed, surface primary error */
+        }
+      }
+      if (!isSupportedMediaUrl(url)) {
+        // For non-YouTube/Instagram links (e.g. redirect/CDN file URLs without extension),
+        // fall back to Chrome's direct file downloader.
+        downloadDirectFile(url);
+        return;
+      }
+      showError(primaryErr.message || "Failed to inspect video streams.");
     } finally {
       loadingEl.classList.add("hidden");
     }
   }
 
   function renderVideoCard(data, sourceUrl) {
+    if (actionButtonsEl) actionButtonsEl.classList.remove("hidden");
+    if (extraToolsGridEl) extraToolsGridEl.classList.remove("hidden");
+    if (sectionTitleEl) sectionTitleEl.textContent = "Quick Downloads:";
     titleEl.textContent = data.title || "Video";
     thumbEl.src = data.thumbnail || "https://toolversee.pages.dev/icon.png";
     metaEl.textContent = [
@@ -338,7 +756,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (directUrl) {
       params.set("direct_url", directUrl);
     }
-    const downloadUrl = `${BACKEND_BASE}/api/download?${params.toString()}`;
+    const downloadUrl = `${activeServerBase}/api/download?${params.toString()}`;
     chrome.downloads.download({
       url: downloadUrl,
       saveAs: true,
@@ -349,7 +767,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return /youtube\.com\/watch\?v=|youtu\.be\/[A-Za-z0-9_-]{11}|youtube\.com\/shorts\/|instagram\.com\/(?:reel|reels|p|stories|story)\//i.test(url);
   }
 
-  // Pre-fill active video URL into the input without auto-fetching
+  // Pre-fill active supported video URL into the input without auto-fetching
   chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
     if (tabs && tabs[0] && tabs[0].url) {
       const activeUrl = tabs[0].url;
@@ -360,16 +778,19 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   btnFetch.addEventListener("click", () => {
-    const val = urlInput.value.trim();
-    if (val) {
-      fetchVideoInfo(val);
-    }
+    handleUrlSubmit(urlInput.value);
   });
 
   urlInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
-      const val = urlInput.value.trim();
-      if (val) fetchVideoInfo(val);
+      handleUrlSubmit(urlInput.value);
+    }
+  });
+
+  urlInput.addEventListener("paste", (e) => {
+    const pasted = e.clipboardData?.getData("text")?.trim();
+    if (pasted && isDirectDownloadUrl(pasted)) {
+      setTimeout(() => handleUrlSubmit(urlInput.value), 0);
     }
   });
 });

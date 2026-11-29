@@ -22,19 +22,16 @@
   },
   "permissions": [
     "activeTab",
+    "scripting",
     "storage",
     "downloads",
+    "downloads.ui",
+    "offscreen",
     "contextMenus"
   ],
   "host_permissions": [
-    "https://toolverse-backend.centralindia.cloudapp.azure.com/*",
-    "https://toolverse-yt-api-cyg1.onrender.com/*",
-    "https://toolversee.pages.dev/*",
-    "https://i.ytimg.com/*",
-    "*://*.youtube.com/*",
-    "*://*.instagram.com/*",
-    "*://*.cdninstagram.com/*",
-    "*://*.fbcdn.net/*"
+    "https://*/*",
+    "http://*/*"
   ],
   "content_scripts": [
     {
