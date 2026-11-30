@@ -63,7 +63,7 @@ export default function Home() {
       />
 
       <Container
-        className="relative pt-14 pb-3 text-center sm:py-20 lg:py-24"
+        className="relative pt-5 pb-3 text-center sm:py-20 lg:py-24"
       >
         {/* ==================================================================
             BADGE

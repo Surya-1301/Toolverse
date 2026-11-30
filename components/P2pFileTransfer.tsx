@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { formatFileSize } from "@/lib/formatFileSize";
-import { copyTextNative } from "@/lib/capacitor";
+import { copyTextNative, isNative, saveBlobNative } from "@/lib/capacitor";
 import { fetchApi } from "@/lib/apiBase";
 
 const DEFAULT_CHUNK_SIZE = 64 * 1024;
@@ -597,7 +597,11 @@ export function P2pFileTransfer() {
     const { roomId, offer, senderIce, fileName } = pendingOfferRoom;
 
     let fileWritable: FileSystemWritableFileStream | null = null;
-    if (typeof window !== "undefined" && "showSaveFilePicker" in window) {
+    if (
+      !isNative() &&
+      typeof window !== "undefined" &&
+      "showSaveFilePicker" in window
+    ) {
       try {
         const picker = window.showSaveFilePicker as (options?: {
           suggestedName?: string;
@@ -712,9 +716,20 @@ export function P2pFileTransfer() {
                 setStatusMessage("Received");
                 setPendingOfferRoom(null);
 
+                const fileName = meta?.name || "toolverse-file";
+                if (isNative()) {
+                  try {
+                    await saveBlobNative(blob, fileName);
+                    setStatusMessage("Saved to Downloads");
+                    return;
+                  } catch {
+                    // fall back to anchor download
+                  }
+                }
+
                 const a = document.createElement("a");
                 a.href = blobUrl;
-                a.download = meta?.name || "toolverse-file";
+                a.download = fileName;
                 document.body.appendChild(a);
                 a.click();
                 a.remove();
