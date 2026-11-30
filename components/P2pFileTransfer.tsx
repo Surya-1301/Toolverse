@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import {
   ArrowDownToLine,
+  Camera,
   Check,
   Copy,
   FileArchive,
@@ -108,6 +109,14 @@ function formatSpeed(bytesPerSec: number): string {
   return `${Math.max(1, Math.round(bytesPerSec / 1024))} KB/s`;
 }
 
+function formatEta(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds <= 0) return "—";
+  if (seconds < 60) return `${Math.ceil(seconds)}s left`;
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.ceil(seconds % 60);
+  return `${mins}m ${secs}s left`;
+}
+
 export function P2pFileTransfer() {
   const [role, setRole] = useState<P2pRole>("send");
   const [status, setStatus] = useState<TransferStatus>("idle");
@@ -122,7 +131,6 @@ export function P2pFileTransfer() {
   const [shareUrl, setShareUrl] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
   const [canNativeShare, setCanNativeShare] = useState(false);
 
   // Receiver state
@@ -140,13 +148,18 @@ export function P2pFileTransfer() {
     mime: string;
   } | null>(null);
   const [receivedUrl, setReceivedUrl] = useState("");
+  const [isScanningQr, setIsScanningQr] = useState(false);
 
   // Progress & telemetry
   const [progress, setProgress] = useState(0);
   const [transferredBytes, setTransferredBytes] = useState(0);
   const [speedBps, setSpeedBps] = useState(0);
+  const [etaSeconds, setEtaSeconds] = useState(0);
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const scanStreamRef = useRef<MediaStream | null>(null);
+  const scanTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const dcRef = useRef<RTCDataChannel | null>(null);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -201,12 +214,30 @@ export function P2pFileTransfer() {
     }
   }, []);
 
+  const stopQrScanner = useCallback(() => {
+    if (scanTimerRef.current) {
+      clearInterval(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+    if (scanStreamRef.current) {
+      for (const track of scanStreamRef.current.getTracks()) {
+        track.stop();
+      }
+      scanStreamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setIsScanningQr(false);
+  }, []);
+
   useEffect(() => {
     return () => {
+      stopQrScanner();
       cleanupRtc(true);
       if (receivedUrl) URL.revokeObjectURL(receivedUrl);
     };
-  }, [cleanupRtc, receivedUrl]);
+  }, [cleanupRtc, receivedUrl, stopQrScanner]);
 
   const streamFileOverDataChannel = useCallback(
     async (dc: RTCDataChannel, pc: RTCPeerConnection, selectedFile: File) => {
@@ -302,8 +333,10 @@ export function P2pFileTransfer() {
           if (now - lastUiUpdate >= UI_UPDATE_INTERVAL_MS || offset >= total) {
             lastUiUpdate = now;
             const elapsedSec = Math.max(0.05, (now - transferStartRef.current) / 1000);
+            const bps = offset / elapsedSec;
             setTransferredBytes(offset);
-            setSpeedBps(offset / elapsedSec);
+            setSpeedBps(bps);
+            setEtaSeconds(bps > 0 ? Math.max(0, total - offset) / bps : 0);
             setProgress(
               total > 0 ? Math.min(100, Math.round((offset / total) * 100)) : 100,
             );
@@ -721,9 +754,13 @@ export function P2pFileTransfer() {
             ) {
               lastRxUiUpdateRef.current = now;
               const elapsedSec = Math.max(0.05, (now - transferStartRef.current) / 1000);
+              const bps = receivedBytesRef.current / elapsedSec;
               setTransferredBytes(receivedBytesRef.current);
-              setSpeedBps(receivedBytesRef.current / elapsedSec);
+              setSpeedBps(bps);
               if (total > 0) {
+                setEtaSeconds(
+                  bps > 0 ? Math.max(0, total - receivedBytesRef.current) / bps : 0,
+                );
                 setProgress(
                   Math.min(100, Math.round((receivedBytesRef.current / total) * 100)),
                 );
@@ -822,7 +859,81 @@ export function P2pFileTransfer() {
     }
   }, [previewIncomingRoom]);
 
+  const startQrScanner = useCallback(async () => {
+    if (isScanningQr) {
+      stopQrScanner();
+      return;
+    }
+    setError("");
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia
+    ) {
+      setError("Camera access is not supported in this browser.");
+      return;
+    }
+
+    try {
+      const [{ default: jsQR }, stream] = await Promise.all([
+        import("jsqr"),
+        navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false,
+        }),
+      ]);
+
+      scanStreamRef.current = stream;
+      setIsScanningQr(true);
+
+      // Wait a tick for <video> to mount
+      await new Promise((r) => setTimeout(r, 60));
+      const video = videoRef.current;
+      if (!video) {
+        stopQrScanner();
+        return;
+      }
+
+      video.srcObject = stream;
+      await video.play();
+
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+      scanTimerRef.current = setInterval(() => {
+        if (!video || video.readyState < 2 || !ctx) return;
+        const w = video.videoWidth;
+        const h = video.videoHeight;
+        if (!w || !h) return;
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        ctx.drawImage(video, 0, 0, w, h);
+        const imageData = ctx.getImageData(0, 0, w, h);
+        const result = jsQR(imageData.data, w, h, {
+          inversionAttempts: "dontInvert",
+        });
+        if (result?.data) {
+          const code = normalizeRoomInput(result.data);
+          if (code) {
+            stopQrScanner();
+            setJoinCode(code);
+            void previewIncomingRoom(code);
+          }
+        }
+      }, 180);
+    } catch (err) {
+      stopQrScanner();
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Could not open camera. Please allow camera permission.",
+      );
+    }
+  }, [isScanningQr, previewIncomingRoom, stopQrScanner]);
+
   function resetAll() {
+    stopQrScanner();
     cleanupRtc(role === "send");
     setFile(null);
     setBundledCount(0);
@@ -843,15 +954,10 @@ export function P2pFileTransfer() {
     setError("");
   }
 
-  async function handleCopy(text: string, which: "link" | "code") {
+  async function handleCopy(text: string) {
     if (!(await copyTextNative(text))) return;
-    if (which === "link") {
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 1500);
-    } else {
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 1500);
-    }
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 1500);
   }
 
   async function handleNativeShare() {
@@ -999,21 +1105,21 @@ export function P2pFileTransfer() {
 
                     {status !== "idle" && (
                       <div className="mt-4 border-t border-white/10 pt-3.5 light:border-slate-200">
-                        <div className="flex items-center justify-between text-xs text-slate-300 light:text-slate-700">
-                          <span className="inline-flex items-center gap-2">
+                        <div className="flex items-center justify-between gap-2 text-xs text-slate-300 light:text-slate-700">
+                          <span className="inline-flex min-w-0 flex-1 items-center gap-2">
                             {(status === "preparing" ||
                               status === "initializing" ||
                               status === "waiting" ||
                               status === "connecting" ||
                               status === "transferring") && (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />
+                              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-slate-400" />
                             )}
                             {status === "completed" && (
-                              <Check className="h-3.5 w-3.5 text-emerald-400" />
+                              <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                             )}
-                            {statusMessage}
+                            <span className="truncate">{statusMessage}</span>
                           </span>
-                          <span className="font-mono tabular-nums text-slate-400">
+                          <span className="shrink-0 whitespace-nowrap font-mono tabular-nums text-slate-400">
                             {status === "transferring"
                               ? `${formatSpeed(speedBps)} · ${progress}%`
                               : `${progress}%`}
@@ -1025,72 +1131,69 @@ export function P2pFileTransfer() {
                             style={{ width: `${progress}%` }}
                           />
                         </div>
+                        <div className="mt-2 flex items-center justify-between text-[11px] tabular-nums text-slate-400">
+                          <span>
+                            {formatFileSize(transferredBytes)} / {formatFileSize(file.size)}
+                          </span>
+                          {status === "transferring" && (
+                            <span>{formatEta(etaSeconds)}</span>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>
 
                   {/* Share Details */}
                   {roomCode && (
-                    <div className="grid gap-4 rounded-xl border border-white/10 bg-slate-950/50 p-4 sm:grid-cols-[1fr_auto] sm:items-center light:border-slate-200 light:bg-slate-50">
+                    <div className="grid gap-4 overflow-hidden rounded-xl border border-white/10 bg-slate-950/50 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center light:border-slate-200 light:bg-slate-50">
                       <div className="min-w-0 space-y-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs text-slate-400">Room Code</span>
-                          <button
-                            type="button"
-                            onClick={() => void handleCopy(roomCode, "code")}
-                            className="inline-flex items-center gap-1 text-xs text-slate-300 hover:text-white light:text-slate-700"
-                          >
-                            {copiedCode ? (
-                              <Check className="h-3 w-3" />
-                            ) : (
-                              <Copy className="h-3 w-3" />
-                            )}
-                            {copiedCode ? "Copied" : "Copy"}
-                          </button>
-                        </div>
+                        <span className="block text-xs text-slate-400">Share Code</span>
                         <div className="rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-center font-mono text-lg font-semibold tracking-widest text-white light:border-slate-200 light:bg-white light:text-slate-900">
                           {roomCode}
                         </div>
 
-                        <div className="flex gap-2">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                           <input
                             type="text"
                             readOnly
                             value={shareUrl}
-                            className="w-full rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-xs text-slate-300 outline-none light:border-slate-200 light:bg-white light:text-slate-700"
+                            className="w-full min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-xs text-slate-300 outline-none light:border-slate-200 light:bg-white light:text-slate-700"
                           />
-                          <button
-                            type="button"
-                            onClick={() => void handleCopy(shareUrl, "link")}
-                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-medium text-slate-950 transition hover:bg-slate-200 light:bg-slate-900 light:text-white"
-                          >
-                            {copiedLink ? (
-                              <Check className="h-3.5 w-3.5" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5" />
-                            )}
-                            {copiedLink ? "Copied" : "Copy"}
-                          </button>
-                          {canNativeShare && (
+                          <div className="flex shrink-0 gap-2">
                             <button
                               type="button"
-                              onClick={() => void handleNativeShare()}
-                              title="Share"
-                              className="inline-flex shrink-0 items-center justify-center rounded-lg border border-white/10 px-2.5 py-2 text-slate-300 hover:bg-white/5 light:border-slate-300 light:text-slate-700"
+                              onClick={() => void handleCopy(shareUrl)}
+                              className="inline-flex flex-1 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-medium text-slate-950 transition hover:bg-slate-200 sm:flex-none light:bg-slate-900 light:text-white"
                             >
-                              <Share2 className="h-3.5 w-3.5" />
+                              {copiedLink ? (
+                                <Check className="h-3.5 w-3.5" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                              {copiedLink ? "Copied" : "Copy Link"}
                             </button>
-                          )}
+                            {canNativeShare && (
+                              <button
+                                type="button"
+                                onClick={() => void handleNativeShare()}
+                                title="Share"
+                                className="inline-flex flex-1 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-white/5 sm:flex-none sm:px-2.5 light:border-slate-300 light:text-slate-700"
+                              >
+                                <Share2 className="h-3.5 w-3.5" />
+                                <span className="sm:hidden">Share</span>
+                              </button>
+                            )}
+                          </div>
                         </div>
                       </div>
 
                       {qrDataUrl && (
-                        <div className="flex flex-col items-center gap-1.5 sm:border-l sm:border-white/10 sm:pl-4 light:sm:border-slate-200">
+                        <div className="flex flex-col items-center gap-1.5 border-t border-white/10 pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4 light:border-slate-200">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={qrDataUrl}
                             alt="QR code"
-                            className="h-24 w-24 rounded-lg bg-white p-1"
+                            className="h-28 w-28 rounded-lg bg-white p-1.5 sm:h-24 sm:w-24 sm:p-1"
                           />
                           <span className="text-[11px] text-slate-400">
                             Scan to receive
@@ -1113,26 +1216,60 @@ export function P2pFileTransfer() {
           {role === "receive" && (
             <div className="space-y-4">
               <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="text"
-                  value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") void previewIncomingRoom(joinCode);
-                  }}
-                  placeholder="Enter room code (e.g. tv-a7k9m2) or paste link"
-                  className="w-full rounded-lg border border-white/10 bg-slate-950/60 px-3.5 py-2.5 text-sm text-white outline-none focus:border-white/30 light:border-slate-300 light:bg-white light:text-slate-900"
-                />
+                <div className="flex flex-1 gap-2">
+                  <input
+                    type="text"
+                    value={joinCode}
+                    onChange={(e) => setJoinCode(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") void previewIncomingRoom(joinCode);
+                    }}
+                    placeholder="Enter share code (e.g. tv-a7k9m2) or paste link"
+                    className="w-full min-w-0 rounded-lg border border-white/10 bg-slate-950/60 px-3.5 py-2.5 text-sm text-white outline-none focus:border-white/30 light:border-slate-300 light:bg-white light:text-slate-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void startQrScanner()}
+                    disabled={status === "connecting" || status === "transferring"}
+                    aria-label={isScanningQr ? "Close QR scanner" : "Scan QR code"}
+                    className="inline-flex shrink-0 items-center justify-center rounded-lg border border-white/15 bg-white/5 px-3 py-2.5 text-slate-200 transition hover:bg-white/10 disabled:opacity-50 sm:hidden light:border-slate-300 light:bg-slate-100 light:text-slate-800"
+                  >
+                    {isScanningQr ? (
+                      <X className="h-4 w-4" />
+                    ) : (
+                      <Camera className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={() => void previewIncomingRoom(joinCode)}
                   disabled={status === "connecting" || status === "transferring"}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-medium text-slate-950 transition hover:bg-slate-200 disabled:opacity-50 light:bg-slate-900 light:text-white"
+                  className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-medium text-slate-950 transition hover:bg-slate-200 disabled:opacity-50 sm:w-auto light:bg-slate-900 light:text-white"
                 >
                   <ArrowDownToLine className="h-4 w-4" />
                   Connect
                 </button>
               </div>
+
+              {isScanningQr && (
+                <div className="overflow-hidden rounded-xl border border-white/15 bg-black p-2">
+                  <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-slate-950">
+                    <video
+                      ref={videoRef}
+                      playsInline
+                      muted
+                      className="h-full w-full object-cover"
+                    />
+                    <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                      <div className="h-40 w-40 rounded-xl border-2 border-white/70 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
+                    </div>
+                  </div>
+                  <p className="mt-2 text-center text-xs text-slate-400">
+                    Point your camera at the sender&apos;s QR code
+                  </p>
+                </div>
+              )}
 
               {/* Accept / Decline Prompt */}
               {status === "prompt" && pendingOfferRoom && (
@@ -1170,21 +1307,21 @@ export function P2pFileTransfer() {
               )}
 
               {status !== "idle" && status !== "prompt" && (
-                <div className="rounded-xl border border-white/10 bg-slate-950/50 p-4 light:border-slate-200 light:bg-slate-50">
-                  <div className="flex items-center justify-between text-xs text-slate-300 light:text-slate-700">
-                    <span className="inline-flex items-center gap-2">
+                <div className="overflow-hidden rounded-xl border border-white/10 bg-slate-950/50 p-4 light:border-slate-200 light:bg-slate-50">
+                  <div className="flex items-center justify-between gap-2 text-xs text-slate-300 light:text-slate-700">
+                    <span className="inline-flex min-w-0 flex-1 items-center gap-2">
                       {(status === "initializing" ||
                         status === "connecting" ||
                         status === "waiting" ||
                         status === "transferring") && (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-slate-400" />
                       )}
                       {status === "completed" && (
-                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                        <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
                       )}
-                      {statusMessage}
+                      <span className="truncate">{statusMessage}</span>
                     </span>
-                    <span className="font-mono tabular-nums text-slate-400">
+                    <span className="shrink-0 whitespace-nowrap font-mono tabular-nums text-slate-400">
                       {status === "transferring"
                         ? `${formatSpeed(speedBps)} · ${progress}%`
                         : `${progress}%`}
@@ -1197,10 +1334,15 @@ export function P2pFileTransfer() {
                     />
                   </div>
                   {incomingMeta && (
-                    <p className="mt-2 text-[11px] text-slate-400">
-                      {formatFileSize(transferredBytes)} /{" "}
-                      {formatFileSize(incomingMeta.size)}
-                    </p>
+                    <div className="mt-2 flex items-center justify-between text-[11px] tabular-nums text-slate-400">
+                      <span>
+                        {formatFileSize(transferredBytes)} /{" "}
+                        {formatFileSize(incomingMeta.size)}
+                      </span>
+                      {status === "transferring" && (
+                        <span>{formatEta(etaSeconds)}</span>
+                      )}
+                    </div>
                   )}
                 </div>
               )}

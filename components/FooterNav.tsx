@@ -58,7 +58,11 @@ export function FooterNav() {
   return (
     <nav
       aria-label="Footer navigation"
-      className="grid grid-cols-3 gap-x-3 gap-y-3 sm:flex sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-2"
+      className={
+        native
+          ? "flex items-center justify-between gap-2 sm:flex-wrap sm:justify-start sm:gap-x-5 sm:gap-y-2"
+          : "grid grid-cols-3 gap-x-3 gap-y-3 sm:flex sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-2"
+      }
     >
       {visibleLinks.map((item) => {
         const Icon = item.icon;
