@@ -4,7 +4,7 @@
   "use strict";
 
   const BACKEND_BASE = "https://toolverse-backend.centralindia.cloudapp.azure.com";
-  const TOOLVERSE_WEB = "https://toolversee.pages.dev";
+  const TOOLVERSE_WEB = "https://toolversee.site";
 
   function getYouTubeVideoId(url) {
     const s = String(url || window.location.href);

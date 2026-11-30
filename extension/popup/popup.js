@@ -2,7 +2,7 @@
 
 const BACKEND_BASE = "https://toolverse-backend.centralindia.cloudapp.azure.com";
 const YE_BACKEND_BASE = "https://toolverse-ye-api.onrender.com";
-const TOOLVERSE_WEB = "https://toolversee.pages.dev";
+const TOOLVERSE_WEB = "https://toolversee.site";
 
 document.addEventListener("DOMContentLoaded", () => {
   const loadingEl = document.getElementById("loading");
@@ -280,7 +280,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function renderPageDownloadsCard(pageData, sourceUrl) {
     titleEl.textContent = pageData.title || "Downloadable Links";
-    thumbEl.src = "https://toolversee.pages.dev/icon.png";
+    thumbEl.src = "https://toolversee.site/icon.png";
     metaEl.textContent = `${pageData.links.length} download ${pageData.links.length === 1 ? "link" : "links"} found`;
 
     if (actionButtonsEl) actionButtonsEl.classList.add("hidden");
@@ -569,7 +569,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (extraToolsGridEl) extraToolsGridEl.classList.remove("hidden");
     if (sectionTitleEl) sectionTitleEl.textContent = "Quick Downloads:";
     titleEl.textContent = data.title || "Video";
-    thumbEl.src = data.thumbnail || "https://toolversee.pages.dev/icon.png";
+    thumbEl.src = data.thumbnail || "https://toolversee.site/icon.png";
     metaEl.textContent = [
       data.uploader,
       data.duration ? `${Math.floor(data.duration / 60)}:${String(Math.round(data.duration % 60)).padStart(2, "0")}` : null,
@@ -712,7 +712,7 @@ document.addEventListener("DOMContentLoaded", () => {
       btnDownloadThumb.onclick = () => {
         const thumbUrl = ytId
           ? `https://i.ytimg.com/vi/${ytId}/maxresdefault.jpg`
-          : data.thumbnail || "https://toolversee.pages.dev/icon.png";
+          : data.thumbnail || "https://toolversee.site/icon.png";
         chrome.downloads.download({
           url: thumbUrl,
           filename: `${safeTitle}_thumb.jpg`,

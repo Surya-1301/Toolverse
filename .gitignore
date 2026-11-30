@@ -65,4 +65,9 @@ skills-lock.json
 !*cookies.README.txt
 *.pem
 *.key
+*.jks
+*.keystore
+android/keystore.properties
+*.apk
+*.aab
 

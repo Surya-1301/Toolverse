@@ -1,7 +1,7 @@
 // Toolverse Chrome Extension - Background Service Worker
 
 const BACKEND_BASE = "https://toolverse-backend.centralindia.cloudapp.azure.com";
-const TOOLVERSE_WEB = "https://toolversee.pages.dev";
+const TOOLVERSE_WEB = "https://toolversee.site";
 
 function getYouTubeId(url) {
   if (!url) return null;

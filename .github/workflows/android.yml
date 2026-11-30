@@ -99,23 +99,47 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
-      - name: Build debug APK
+      - name: Configure release signing
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/toolverse-release.jks
+          cat <<EOF > android/keystore.properties
+          storeFile=toolverse-release.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+
+      - name: Build APK
         run: |
           cd android
           chmod +x gradlew
+          if [ -f keystore.properties ]; then
+            TASK="assembleRelease"
+            APK_PATH="app/build/outputs/apk/release/app-release.apk"
+          else
+            TASK="assembleDebug"
+            APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          fi
           # Maven Central sometimes rate-limits GitHub runners (429s) — retry a few times
           for i in 1 2 3; do
-            if ./gradlew assembleDebug; then
-              echo "Gradle build succeeded on attempt $i"
+            if ./gradlew "$TASK"; then
+              echo "Gradle build ($TASK) succeeded on attempt $i"
               break
             fi
             echo "Gradle attempt $i failed, waiting 90s before retry..."
             sleep 90
           done
-          test -f app/build/outputs/apk/debug/app-debug.apk
+          test -f "$APK_PATH"
+          echo "APK_PATH=android/$APK_PATH" >> $GITHUB_ENV
 
       - name: Rename APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk "toolverse-${{ github.ref_name }}.apk"
+        run: cp "$APK_PATH" "toolverse-${{ github.ref_name }}.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
