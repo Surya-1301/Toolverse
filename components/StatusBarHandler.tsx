@@ -9,6 +9,10 @@ export function StatusBarHandler() {
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return;
 
+    if (Capacitor.getPlatform() === "android") {
+      document.documentElement.classList.add("platform-android");
+    }
+
     const configureStatusBar = async () => {
       try {
         if (Capacitor.getPlatform() === "ios") {

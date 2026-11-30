@@ -689,7 +689,7 @@ export function P2pFileTransfer() {
                 transferStartRef.current = performance.now();
                 lastRxUiUpdateRef.current = 0;
                 setStatus("transferring");
-                setStatusMessage(`Receiving ${parsed.name}...`);
+                setStatusMessage(parsed.name);
                 return;
               }
               if (parsed.type === "done") {
