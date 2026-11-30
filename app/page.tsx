@@ -63,7 +63,7 @@ export default function Home() {
       />
 
       <Container
-        className="relative py-16 text-center sm:py-20 lg:py-24"
+        className="relative pt-14 pb-3 text-center sm:py-20 lg:py-24"
       >
         {/* ==================================================================
             BADGE
@@ -126,7 +126,7 @@ export default function Home() {
         ================================================================== */}
 
         <div
-          className="mx-auto mt-14 grid max-w-5xl gap-5 md:grid-cols-3"
+          className="mx-auto mt-10 grid max-w-5xl gap-3.5 sm:mt-14 sm:gap-5 md:grid-cols-3"
         >
           {features.map((feature) => {
             const Icon = feature.icon;
@@ -134,7 +134,7 @@ export default function Home() {
             return (
               <div
                 key={feature.title}
-                className="apple-glass group relative overflow-hidden rounded-3xl p-6 text-left shadow-2xl transition-all duration-200 hover:-translate-y-1 hover:border-sky-400/40 max-sm:p-5 light:shadow-slate-900/5"
+                className="apple-glass group relative overflow-hidden rounded-3xl p-6 text-left shadow-2xl transition-all duration-200 hover:-translate-y-1 hover:border-sky-400/40 max-sm:rounded-2xl max-sm:p-4 light:shadow-slate-900/5"
               >
                 {/* Specular Top Reflection Line */}
                 <div className="apple-specular" />
@@ -175,28 +175,28 @@ export default function Home() {
                 ========================================================== */}
 
                 <div
-                  className="relative flex items-start gap-4 sm:hidden"
+                  className="relative flex items-center gap-3.5 sm:hidden"
                 >
                   <div
-                    className="flex h-[76px] w-[76px] shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-sky-500/20 to-cyan-500/20 text-sky-300 border border-sky-400/20 shadow-md shadow-sky-500/10 transition group-hover:scale-105 group-hover:text-sky-200 light:text-sky-600 light:border-sky-500/20"
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500/20 to-cyan-500/20 text-sky-300 border border-sky-400/20 shadow-md shadow-sky-500/10 transition group-hover:scale-105 group-hover:text-sky-200 light:text-sky-600 light:border-sky-500/20"
                   >
                     <Icon
                       aria-hidden="true"
-                      className="h-9 w-9"
+                      className="h-5 w-5"
                     />
                   </div>
 
                   <div
-                    className="min-w-0 flex-1 pt-1"
+                    className="min-w-0 flex-1"
                   >
                     <h2
-                      className="text-[20px] font-bold leading-[1.3] tracking-tight text-white light:text-slate-900"
+                      className="text-base font-semibold leading-snug tracking-tight text-white light:text-slate-900"
                     >
                       {feature.title}
                     </h2>
 
                     <p
-                      className="mt-3 text-[16px] leading-7 text-slate-400 light:text-slate-600"
+                      className="mt-1 text-xs leading-5 text-slate-400 light:text-slate-600"
                     >
                       {feature.description}
                     </p>

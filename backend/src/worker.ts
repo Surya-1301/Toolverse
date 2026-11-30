@@ -5,7 +5,7 @@ export interface Env {
 
 type ExpiryValue = "never" | "1h" | "1d" | "7d" | "30d";
 
-const FRONTEND_ORIGIN = "https://toolversee.pages.dev";
+const FRONTEND_ORIGIN = "https://toolversee.site";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -1506,9 +1506,213 @@ async function synthesizeNeuralTTSFull(
   return notFound("Route not found.");
 }
 
+let p2pTablesReady = false;
+
+async function ensureP2pTables(db: D1Database) {
+  if (p2pTablesReady) return;
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS p2p_rooms (
+      room_id TEXT PRIMARY KEY,
+      offer TEXT,
+      answer TEXT,
+      sender_ice TEXT NOT NULL DEFAULT '[]',
+      receiver_ice TEXT NOT NULL DEFAULT '[]',
+      file_name TEXT,
+      file_size INTEGER,
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL
+    )
+  `).run();
+  p2pTablesReady = true;
+}
+
+async function handleP2pRoutes(
+  pathname: string,
+  request: Request,
+  env: Env,
+): Promise<Response | null> {
+  if (!pathname.startsWith("/api/p2p/")) return null;
+
+  await ensureP2pTables(env.DB);
+  const now = Date.now();
+
+  // Create or update signaling room
+  if (pathname === "/api/p2p/room" && request.method === "POST") {
+    const body = (await request.json().catch(() => null)) as {
+      roomId?: string;
+      offer?: unknown;
+      senderIce?: unknown[];
+      fileName?: string;
+      fileSize?: number;
+    } | null;
+
+    const roomId = body?.roomId?.trim().toLowerCase();
+    if (!roomId || !/^[a-z0-9-]{4,32}$/.test(roomId)) {
+      return error("Invalid roomId.", 400);
+    }
+
+    await env.DB.prepare("DELETE FROM p2p_rooms WHERE expires_at < ?")
+      .bind(now)
+      .run();
+
+    await env.DB.prepare(
+      `
+      INSERT INTO p2p_rooms (room_id, offer, answer, sender_ice, receiver_ice, file_name, file_size, created_at, expires_at)
+      VALUES (?, ?, NULL, ?, '[]', ?, ?, ?, ?)
+      ON CONFLICT(room_id) DO UPDATE SET
+        offer = excluded.offer,
+        answer = NULL,
+        sender_ice = excluded.sender_ice,
+        receiver_ice = '[]',
+        file_name = excluded.file_name,
+        file_size = excluded.file_size,
+        expires_at = excluded.expires_at
+      `,
+    )
+      .bind(
+        roomId,
+        body?.offer ? JSON.stringify(body.offer) : null,
+        JSON.stringify(Array.isArray(body?.senderIce) ? body.senderIce : []),
+        body?.fileName || "file",
+        typeof body?.fileSize === "number" ? body.fileSize : 0,
+        now,
+        now + 15 * 60 * 1000,
+      )
+      .run();
+
+    return json({ ok: true, roomId });
+  }
+
+  // Get room state (offer/answer/ICE/metadata)
+  const roomGetMatch = pathname.match(/^\/api\/p2p\/room\/([^/]+)$/);
+  if (roomGetMatch && request.method === "GET") {
+    const roomId = roomGetMatch[1].trim().toLowerCase();
+    const row = await env.DB.prepare(
+      `SELECT room_id, offer, answer, sender_ice, receiver_ice, file_name, file_size, expires_at
+       FROM p2p_rooms WHERE room_id = ?`,
+    )
+      .bind(roomId)
+      .first<{
+        room_id: string;
+        offer: string | null;
+        answer: string | null;
+        sender_ice: string;
+        receiver_ice: string;
+        file_name: string | null;
+        file_size: number | null;
+        expires_at: number;
+      }>();
+
+    if (!row || row.expires_at < now) {
+      return notFound("Room not found or expired.");
+    }
+
+    return json({
+      roomId: row.room_id,
+      offer: row.offer ? JSON.parse(row.offer) : null,
+      answer: row.answer ? JSON.parse(row.answer) : null,
+      senderIce: JSON.parse(row.sender_ice || "[]"),
+      receiverIce: JSON.parse(row.receiver_ice || "[]"),
+      fileName: row.file_name,
+      fileSize: row.file_size,
+    });
+  }
+
+  // Delete room
+  if (roomGetMatch && request.method === "DELETE") {
+    const roomId = roomGetMatch[1].trim().toLowerCase();
+    await env.DB.prepare("DELETE FROM p2p_rooms WHERE room_id = ?")
+      .bind(roomId)
+      .run();
+    return json({ ok: true });
+  }
+
+  // Post receiver answer
+  const answerMatch = pathname.match(/^\/api\/p2p\/room\/([^/]+)\/answer$/);
+  if (answerMatch && request.method === "POST") {
+    const roomId = answerMatch[1].trim().toLowerCase();
+    const body = (await request.json().catch(() => null)) as {
+      answer?: unknown;
+      receiverIce?: unknown[];
+    } | null;
+
+    if (!body?.answer) return error("Missing SDP answer.", 400);
+
+    const existing = await env.DB.prepare(
+      "SELECT receiver_ice, expires_at FROM p2p_rooms WHERE room_id = ?",
+    )
+      .bind(roomId)
+      .first<{ receiver_ice: string; expires_at: number }>();
+
+    if (!existing || existing.expires_at < now) {
+      return notFound("Room not found or expired.");
+    }
+
+    const mergedIce = [
+      ...(JSON.parse(existing.receiver_ice || "[]") as unknown[]),
+      ...(Array.isArray(body.receiverIce) ? body.receiverIce : []),
+    ];
+
+    await env.DB.prepare(
+      "UPDATE p2p_rooms SET answer = ?, receiver_ice = ? WHERE room_id = ?",
+    )
+      .bind(JSON.stringify(body.answer), JSON.stringify(mergedIce), roomId)
+      .run();
+
+    return json({ ok: true });
+  }
+
+  // Append ICE candidates
+  const iceMatch = pathname.match(/^\/api\/p2p\/room\/([^/]+)\/ice$/);
+  if (iceMatch && request.method === "POST") {
+    const roomId = iceMatch[1].trim().toLowerCase();
+    const body = (await request.json().catch(() => null)) as {
+      role?: "sender" | "receiver";
+      candidates?: unknown[];
+    } | null;
+
+    if (
+      !body ||
+      (body.role !== "sender" && body.role !== "receiver") ||
+      !Array.isArray(body.candidates)
+    ) {
+      return error("Invalid ICE payload.", 400);
+    }
+
+    const row = await env.DB.prepare(
+      "SELECT sender_ice, receiver_ice, expires_at FROM p2p_rooms WHERE room_id = ?",
+    )
+      .bind(roomId)
+      .first<{ sender_ice: string; receiver_ice: string; expires_at: number }>();
+
+    if (!row || row.expires_at < now) {
+      return notFound("Room not found or expired.");
+    }
+
+    const col = body.role === "sender" ? "sender_ice" : "receiver_ice";
+    const current = JSON.parse(
+      body.role === "sender" ? row.sender_ice : row.receiver_ice,
+    ) as unknown[];
+    const next = [...current, ...body.candidates].slice(0, 64);
+
+    await env.DB.prepare(`UPDATE p2p_rooms SET ${col} = ? WHERE room_id = ?`)
+      .bind(JSON.stringify(next), roomId)
+      .run();
+
+    return json({ ok: true });
+  }
+
+  return notFound("P2P route not found.");
+}
+
 export default {
   async fetch(request: Request, env: Env) {
     try {
+      const url = new URL(request.url);
+      if (request.method !== "OPTIONS" && url.pathname.startsWith("/api/p2p/")) {
+        const p2pResponse = await handleP2pRoutes(url.pathname, request, env);
+        if (p2pResponse) return p2pResponse;
+      }
       return await route(request, env);
     } catch (caughtError) {
       console.error(caughtError);

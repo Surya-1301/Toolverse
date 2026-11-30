@@ -10,12 +10,12 @@ import { Container } from "./Container";
 import { ThemeToggle } from "./ThemeToggle";
 
 const mainLinks = [
-  { href: "https://pdfverse.pages.dev/", label: "PDF" },
-  { href: "/file-share/", label: "Upload" },
+  { href: "https://pdfverse.site/", label: "PDF" },
+  { href: "/file-share/", label: "File Sharing" },
   { href: "/image-compressor/", label: "Compress" },
   { href: "/paste/", label: "Paste" },
   { href: "/qr-generator/", label: "QR" },
-  { href: "/url-shortener/", label: "Shorten" },
+  { href: "/youtube-downloader/", label: "YT Downloader" },
 ];
 
 const toolLinks = [

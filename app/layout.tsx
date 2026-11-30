@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Script from "next/script";
-import { Download, FileText, Flag, Mail, Newspaper, ShieldCheck } from "lucide-react";
 import { Header } from "@/components/Header";
+import { FooterNav } from "@/components/FooterNav";
 import { BackButtonHandler } from "@/components/BackButtonHandler";
 import { DownloadInterceptor } from "@/components/DownloadInterceptor";
 import { StatusBarHandler } from "@/components/StatusBarHandler";
@@ -108,39 +108,6 @@ const jsonLd = {
   },
 };
 
-const footerLinks = [
-  {
-    label: "Blog",
-    href: "/blog/",
-    icon: Newspaper,
-  },
-  {
-    label: "Privacy",
-    href: "/privacy/",
-    icon: ShieldCheck,
-  },
-  {
-    label: "Terms",
-    href: "/terms/",
-    icon: FileText,
-  },
-  {
-    label: "Contact",
-    href: "/contact/",
-    icon: Mail,
-  },
-  {
-    label: "Abuse",
-    href: "/report-abuse/",
-    icon: Flag,
-  },
-  {
-    label: "Download app",
-    href: "https://downloadtoolverse.dpdns.org/",
-    icon: Download,
-  },
-];
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -198,31 +165,7 @@ export default function RootLayout({
                   </p>
                 </div>
 
-                <nav
-                  aria-label="Footer navigation"
-                  className="grid grid-cols-3 gap-x-4 gap-y-3 sm:flex sm:flex-wrap sm:items-center sm:gap-x-5 sm:gap-y-2"
-                >
-                  {footerLinks.map((item) => {
-                    const Icon = item.icon;
-
-                    return (
-                      <Link
-                        key={item.href}
-                        href={item.href}
-                        {...(item.href.startsWith("http")
-                          ? {
-                              target: "_blank",
-                              rel: "noopener noreferrer",
-                            }
-                          : {})}
-                        className="group inline-flex items-center gap-2 whitespace-nowrap text-sm font-medium text-slate-500 transition hover:text-sky-300 light:text-slate-600 light:hover:text-sky-700 light:text-slate-500"
-                      >
-                        <Icon className="h-4 w-4 text-slate-400 transition group-hover:text-sky-300 light:text-slate-500" />
-                        <span>{item.label}</span>
-                      </Link>
-                    );
-                  })}
-                </nav>
+                <FooterNav />
               </div>
             </div>
           </footer>
