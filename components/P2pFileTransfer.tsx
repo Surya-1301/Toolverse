@@ -20,10 +20,10 @@ import { formatFileSize } from "@/lib/formatFileSize";
 import { copyTextNative } from "@/lib/capacitor";
 import { fetchApi } from "@/lib/apiBase";
 
-const DEFAULT_CHUNK_SIZE = 128 * 1024;
-const READ_BLOCK_SIZE = 4 * 1024 * 1024;
-const MAX_BUFFERED_AMOUNT = 8 * 1024 * 1024;
-const LOW_BUFFER_THRESHOLD = 2 * 1024 * 1024;
+const DEFAULT_CHUNK_SIZE = 64 * 1024;
+const READ_BLOCK_SIZE = 2 * 1024 * 1024;
+const MAX_BUFFERED_AMOUNT = 1024 * 1024; // 1 MB safe across all browsers/mobile
+const LOW_BUFFER_THRESHOLD = 256 * 1024; // 256 KB resume threshold
 const UI_UPDATE_INTERVAL_MS = 80;
 const ROOM_PREFIX = "tv-";
 
@@ -154,6 +154,8 @@ export function P2pFileTransfer() {
 
   const receivedChunksRef = useRef<ArrayBuffer[]>([]);
   const receivedBytesRef = useRef(0);
+  const writableRef = useRef<FileSystemWritableFileStream | null>(null);
+  const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
   const incomingMetaRef = useRef<{ name: string; size: number; mime: string } | null>(
     null,
   );
@@ -181,6 +183,11 @@ export function P2pFileTransfer() {
       pcRef.current?.close();
     } catch {
       // ignore
+    }
+    if (writableRef.current) {
+      const w = writableRef.current;
+      writableRef.current = null;
+      void w.abort().catch(() => {});
     }
     dcRef.current = null;
     pcRef.current = null;
@@ -273,12 +280,22 @@ export function P2pFileTransfer() {
             throw new Error("Connection closed during transfer.");
           }
 
-          if (dc.bufferedAmount > MAX_BUFFERED_AMOUNT) {
+          while (dc.bufferedAmount > MAX_BUFFERED_AMOUNT) {
             await waitForBufferDrain();
           }
 
           const end = Math.min(blockBytes.byteLength, pos + chunkSize);
-          dc.send(blockBytes.subarray(pos, end));
+          const chunk = blockBytes.subarray(pos, end);
+          try {
+            dc.send(chunk);
+          } catch {
+            // Safety net if send queue momentarily hits browser cap
+            await new Promise((r) => setTimeout(r, 50));
+            if (dc.readyState !== "open") {
+              throw new Error("Connection closed during transfer.");
+            }
+            dc.send(chunk);
+          }
 
           offset += end - pos;
           const now = performance.now();
@@ -544,8 +561,30 @@ export function P2pFileTransfer() {
   // Step 2 for receiver: User clicked Accept
   const acceptPendingTransfer = useCallback(async () => {
     if (!pendingOfferRoom) return;
-    const { roomId, offer, senderIce } = pendingOfferRoom;
+    const { roomId, offer, senderIce, fileName } = pendingOfferRoom;
 
+    let fileWritable: FileSystemWritableFileStream | null = null;
+    if (typeof window !== "undefined" && "showSaveFilePicker" in window) {
+      try {
+        const picker = window.showSaveFilePicker as (options?: {
+          suggestedName?: string;
+        }) => Promise<FileSystemFileHandle>;
+        const handle = await picker({ suggestedName: fileName });
+        fileWritable = await handle.createWritable();
+      } catch (pickerErr) {
+        if (
+          pickerErr instanceof DOMException &&
+          pickerErr.name === "AbortError"
+        ) {
+          return;
+        }
+        // Fallback to in-memory Blob save if picker fails
+        fileWritable = null;
+      }
+    }
+
+    writableRef.current = fileWritable;
+    writeQueueRef.current = Promise.resolve();
     activeRoomRef.current = roomId;
     receivedChunksRef.current = [];
     receivedBytesRef.current = 0;
@@ -618,6 +657,18 @@ export function P2pFileTransfer() {
               }
               if (parsed.type === "done") {
                 const meta = incomingMetaRef.current;
+                if (writableRef.current) {
+                  const w = writableRef.current;
+                  writableRef.current = null;
+                  await writeQueueRef.current;
+                  await w.close();
+                  setProgress(100);
+                  setStatus("completed");
+                  setStatusMessage("Saved directly to your device");
+                  setPendingOfferRoom(null);
+                  return;
+                }
+
                 const blob = new Blob(receivedChunksRef.current, {
                   type: meta?.mime || "application/octet-stream",
                 });
@@ -654,7 +705,13 @@ export function P2pFileTransfer() {
           }
 
           if (chunkBuffer) {
-            receivedChunksRef.current.push(chunkBuffer);
+            if (writableRef.current) {
+              const w = writableRef.current;
+              const buf = chunkBuffer;
+              writeQueueRef.current = writeQueueRef.current.then(() => w.write(buf));
+            } else {
+              receivedChunksRef.current.push(chunkBuffer);
+            }
             receivedBytesRef.current += chunkBuffer.byteLength;
             const total = incomingMetaRef.current?.size || 0;
             const now = performance.now();
