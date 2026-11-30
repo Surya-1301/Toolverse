@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   description:
     "Free video and audio downloader tools: YouTube downloader, Instagram reels downloader, music downloader, and audio converter.",
   alternates: {
-    canonical: "https://toolversee.pages.dev/tools/download-tools/",
+    canonical: "https://toolversee.site/tools/download-tools/",
   },
 };
 

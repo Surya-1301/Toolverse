@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   description:
     "Explore all Toolverse tools including JSON Formatter, QR Generator, Image Compressor, Paste, URL Shortener, Image Host, and File Share.",
   alternates: {
-    canonical: "https://toolversee.pages.dev/tools/",
+    canonical: "https://toolversee.site/tools/",
   },
 };
 

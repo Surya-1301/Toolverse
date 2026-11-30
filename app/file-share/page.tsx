@@ -256,7 +256,7 @@ export default function FileSharePage() {
         return;
       }
 
-      const frontendOrigin = "https://toolversee.pages.dev";
+      const frontendOrigin = "https://toolversee.site";
       const backendOrigin = getApiBaseUrl();
       const keyHash = `#key=${encodeURIComponent(encrypted.key)}`;
 

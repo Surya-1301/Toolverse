@@ -10,7 +10,7 @@ import { CommandPalette } from "@/components/CommandPalette";
 import { PwaRegister } from "@/components/PwaRegister";
 import "./globals.css";
 
-const siteUrl = "https://toolversee.pages.dev";
+const siteUrl = "https://toolversee.site";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

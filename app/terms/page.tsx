@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   description:
     "Terms of Use for Toolverse explaining acceptable use, user responsibilities, uploaded content, intellectual property, service availability, security, and legal terms.",
   alternates: {
-    canonical: "https://toolversee.pages.dev/terms/",
+    canonical: "https://toolversee.site/terms/",
   },
 };
 

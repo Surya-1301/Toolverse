@@ -8,6 +8,6 @@ export default function robots(): MetadataRoute.Robots {
       userAgent: "*",
       allow: "/",
     },
-    sitemap: "https://toolversee.pages.dev/sitemap.xml",
+    sitemap: "https://toolversee.site/sitemap.xml",
   };
 }

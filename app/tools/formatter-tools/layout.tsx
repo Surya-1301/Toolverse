@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   description:
     "Format, beautify, and minify HTML, CSS, JavaScript, TypeScript, JSON, and SQL code online for free on Toolverse.",
   alternates: {
-    canonical: "https://toolversee.pages.dev/tools/formatter-tools/",
+    canonical: "https://toolversee.site/tools/formatter-tools/",
   },
 };
 

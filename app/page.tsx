@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   description:
     "Use free online tools like JSON Formatter, QR Generator, Image Compressor, Paste, URL Shortener, Image Host, and File Share.",
   alternates: {
-    canonical: "https://toolversee.pages.dev/",
+    canonical: "https://toolversee.site/",
   },
 };
 

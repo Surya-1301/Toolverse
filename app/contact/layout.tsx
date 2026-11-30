@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   description:
     "Get in touch with the Toolverse team for support, bug reports, product feedback, and policy questions.",
   alternates: {
-    canonical: "https://toolversee.pages.dev/contact/",
+    canonical: "https://toolversee.site/contact/",
   },
 };
 

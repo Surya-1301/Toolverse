@@ -8,12 +8,12 @@ export const metadata: Metadata = {
   title: seo.title,
   description: seo.description,
   alternates: {
-    canonical: `https://toolversee.pages.dev/${seo.slug}/`,
+    canonical: `https://toolversee.site/${seo.slug}/`,
   },
   openGraph: {
     title: seo.title,
     description: seo.description,
-    url: `https://toolversee.pages.dev/${seo.slug}/`,
+    url: `https://toolversee.site/${seo.slug}/`,
   },
 };
 
@@ -27,7 +27,7 @@ export default function FileShareLayout({
       {children}
       <SeoFaq
         faq={seo.faq}
-        pageUrl="https://toolversee.pages.dev/file-share/"
+        pageUrl="https://toolversee.site/file-share/"
       />
     </>
   );

@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   description:
     "Free online developer utilities: IP lookup, UUID generator, password generator, hash generator, JWT decoder, HTTP tester, and regex tester.",
   alternates: {
-    canonical: "https://toolversee.pages.dev/tools/developer-tools/",
+    canonical: "https://toolversee.site/tools/developer-tools/",
   },
 };
 

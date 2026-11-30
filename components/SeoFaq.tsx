@@ -78,8 +78,8 @@ export default function SeoFaq({ faq, pageUrl, crumbs, pageName, heading, subhea
     crumbs?.map((crumb) => ({ ...crumb, url: withSlash(crumb.url) })) ??
     (() => {
       const segments = pageUrl
-        .replace("https://toolversee.pages.dev/", "")
-        .replace("https://toolversee.pages.dev", "")
+        .replace("https://toolversee.site/", "")
+        .replace("https://toolversee.site", "")
         .split("/")
         .filter(Boolean);
       const slug = segments[0] || "";
@@ -87,16 +87,16 @@ export default function SeoFaq({ faq, pageUrl, crumbs, pageName, heading, subhea
 
       const base: { name: string; url: string }[] = category
         ? [
-            { name: "Home", url: "https://toolversee.pages.dev/" },
-            { name: "Tools", url: "https://toolversee.pages.dev/tools/" },
+            { name: "Home", url: "https://toolversee.site/" },
+            { name: "Tools", url: "https://toolversee.site/tools/" },
             {
               name: category.parent,
-              url: withSlash(`https://toolversee.pages.dev${category.parentUrl}`),
+              url: withSlash(`https://toolversee.site${category.parentUrl}`),
             },
           ]
         : [
-            { name: "Home", url: "https://toolversee.pages.dev/" },
-            { name: "Tools", url: "https://toolversee.pages.dev/tools/" },
+            { name: "Home", url: "https://toolversee.site/" },
+            { name: "Tools", url: "https://toolversee.site/tools/" },
           ];
 
       return [

@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   description:
     "Convert Markdown, CSV, JSON, YAML, Excel, XML, colors, and regex online for free on Toolverse.",
   alternates: {
-    canonical: "https://toolversee.pages.dev/tools/conversion-tools/",
+    canonical: "https://toolversee.site/tools/conversion-tools/",
   },
 };
 

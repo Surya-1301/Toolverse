@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   description:
     "Free online text utilities: word counter, case converter, duplicate line remover, text compare, and text-to-speech.",
   alternates: {
-    canonical: "https://toolversee.pages.dev/tools/text-tools/",
+    canonical: "https://toolversee.site/tools/text-tools/",
   },
 };
 

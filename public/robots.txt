@@ -1,5 +1,5 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://toolversee.pages.dev/sitemap.xml
+Sitemap: https://toolversee.site/sitemap.xml
 

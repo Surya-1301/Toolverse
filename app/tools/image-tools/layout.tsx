@@ -5,7 +5,7 @@ export const metadata: Metadata = {
   description:
     "Compress, convert, resize, crop, blur, upscale, and remove backgrounds from images online for free on Toolverse.",
   alternates: {
-    canonical: "https://toolversee.pages.dev/tools/image-tools/",
+    canonical: "https://toolversee.site/tools/image-tools/",
   },
 };
 

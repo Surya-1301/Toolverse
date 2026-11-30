@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { toolSeo } from "@/lib/seoTools";
 import { blogPosts } from "@/lib/blogPosts";
 
-const siteUrl = "https://toolversee.pages.dev";
+const siteUrl = "https://toolversee.site";
 
 export const dynamic = "force-static";
 

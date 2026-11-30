@@ -36,7 +36,7 @@ export function isNative() {
 }
 
 export function getFrontendOrigin() {
-  return isNative() ? "https://toolversee.pages.dev" : window.location.origin;
+  return isNative() ? "https://toolversee.site" : window.location.origin;
 }
 
 export async function openInBrowser(url: string) {

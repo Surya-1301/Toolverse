@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   description:
     "Report abuse, harmful content, phishing, malware, illegal files, copyright concerns, or exposed private information on Toolverse.",
   alternates: {
-    canonical: "https://toolversee.pages.dev/report-abuse/",
+    canonical: "https://toolversee.site/report-abuse/",
   },
 };
 
