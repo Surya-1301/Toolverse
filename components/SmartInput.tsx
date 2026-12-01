@@ -8,7 +8,6 @@ import {
   AudioLines,
   Braces,
   CaseSensitive,
-  Check,
   Clapperboard,
   Clock,
   Code,
@@ -629,7 +628,6 @@ export default function SmartInput() {
   const [isFocused, setIsFocused] = useState(false);
   const [detection, setDetection] = useState<SmartDetection | null>(null);
   const [fileName, setFileName] = useState("");
-  const [copied, setCopied] = useState(false);
   const router = useRouter();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -637,7 +635,6 @@ export default function SmartInput() {
   function analyzeText(nextValue: string) {
     setValue(nextValue);
     setFileName("");
-    setCopied(false);
 
     if (nextValue.trim()) {
       setDetection(detectContent(nextValue));
@@ -701,17 +698,6 @@ export default function SmartInput() {
     if (image) {
       event.preventDefault();
       handleFile(image);
-    }
-  }
-
-  async function copyInput() {
-    if (!value) return;
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
     }
   }
 
@@ -802,31 +788,14 @@ export default function SmartInput() {
 
             <div className="flex items-center gap-2">
               {value ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => analyzeText("")}
-                    className="inline-flex min-h-[32px] items-center gap-1 rounded-lg px-2.5 py-1 text-xs text-slate-400 transition hover:bg-white/[0.05] hover:text-white light:text-slate-600 light:hover:bg-slate-200/60 light:hover:text-slate-900"
-                    title="Clear input"
-                  >
-                    Clear
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={copyInput}
-                    className="inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-slate-300 transition hover:border-sky-400/30 hover:bg-white/[0.08] hover:text-white light:border-slate-300 light:bg-white light:text-slate-700 light:hover:bg-slate-100"
-                  >
-                    {copied ? (
-                      <>
-                        <Check aria-hidden="true" className="h-3.5 w-3.5 text-emerald-400" />
-                        <span>Copied</span>
-                      </>
-                    ) : (
-                      <span>Copy</span>
-                    )}
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={() => analyzeText("")}
+                  className="inline-flex min-h-[32px] items-center gap-1 rounded-lg px-2.5 py-1 text-xs text-slate-400 transition hover:bg-white/[0.05] hover:text-white light:text-slate-600 light:hover:bg-slate-200/60 light:hover:text-slate-900"
+                  title="Clear input"
+                >
+                  Clear
+                </button>
               ) : null}
 
               <button
