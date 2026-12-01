@@ -63,7 +63,7 @@ Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 5
 | Paste | Share text & code with a link, viewer included |
 | URL Shortener | Short links with redirect tracking & expiry |
 | Image Hosting | Host images with a direct link |
-| File Sharing | Share files with a download link |
+| File Sharing (Hosted & P2P) | Hosted file links or direct browser-to-browser WebRTC transfers with QR pairing, multi-file zipping & TURN fallback |
 | Owner Dashboard | Manage your hosted files & images |
 | Encrypted Uploads | Client-side encryption for shared uploads |
 
@@ -140,6 +140,8 @@ HTML Formatter · CSS Formatter · JavaScript Formatter · TypeScript Formatter 
 | Text Compare & Diff | Side-by-side text diff |
 | Email, Phone & IBAN Validator | Validate emails, phones, IBANs |
 | QR Generator | Generate QR codes for any text or URL |
+| Meta Tag Generator | Generate SEO & Open Graph meta tags |
+| Robots.txt Generator | Build and validate `robots.txt` rules |
 
 </div>
 
@@ -167,13 +169,15 @@ Conversion Tools category.
 
 **Browser-first architecture.** The vast majority of tools run 100% client-side — formatters, converters, generators, and image tools never upload your input.
 
+**P2P File Transfer.** Direct browser-to-browser file sharing via WebRTC data channels with DTLS encryption, QR/code pairing, multi-file auto-zipping, direct-to-disk streaming, and TURN relay fallback.
+
 **Cloudflare Worker API.** Sharing tools (paste, URL shortener, image/file hosting) run on the Toolverse API — Cloudflare Workers with D1 metadata and R2 file storage.
 
 **Download backend.** Media downloaders (YouTube 4K/1080p, Instagram Reels, MP3 audio) are handled by a dedicated Node.js + `yt-dlp` + `ffmpeg` microservice running in Docker on an Azure Linux VM, terminated with automated Let's Encrypt HTTPS via Caddy.
 
 **Image backend.** Background removal and PDF compression run on the Toolverse image API (FastAPI + remove.bg + Ghostscript).
 
-**Chrome Extension.** A Manifest V3 companion extension injects download controls directly into video platforms and connects to Toolverse for rapid media conversion.
+**Chrome Extension.** A Manifest V3 companion extension injects download controls directly into video platforms, connects to Toolverse for rapid media conversion, and syncs with the `/downloads` manager (pause, resume, cancel, and speed/ETA tracking).
 
 **PDF editor.** The standalone PDF editor lives on [PDFVerse](https://pdfverse.pages.dev/); the Toolverse `/pdf-editor` and `/pdf-to-markdown` routes redirect there.
 
@@ -207,6 +211,7 @@ Deployed in Docker on an Azure Linux VM with Caddy reverse proxy:
 - **Manifest V3** Chrome & Edge extension
 - **In-page injected controls** for YouTube video player
 - **Auto video detection** & quick download popup
+- **Download Manager bridge** for `/downloads` with pause, resume, cancel, and progress tracking
 
 ### Cloudflare API Worker (`backend/`)
 
@@ -236,7 +241,8 @@ Toolverse/
 │  ├─ instagram-reels-downloader/# Instagram Reels & media downloader UI
 │  ├─ music-downloader/          # Music & high-bitrate MP3 extractor
 │  ├─ paste/, paste-view/        # Paste creation & viewing
-│  ├─ file/, file-share/         # File management & sharing
+│  ├─ file/, file-share/         # Hosted & P2P WebRTC file sharing
+│  ├─ downloads/                 # Extension download manager UI
 │  ├─ image-*/                   # Image processing tools
 │  └─ *-formatter/               # Code & data formatters
 ├─ components/                   # Shared React components & UI primitives
@@ -282,6 +288,8 @@ Create a `.env.local` file in the project root:
 ```env
 NEXT_PUBLIC_API_BASE_URL=....
 NEXT_PUBLIC_IMAGE_API_BASE_URL=....
+NEXT_PUBLIC_YT_BACKEND=....
+```
 
 > For local backend development, point these at your local servers (Worker `http://localhost:8787`, image `http://localhost:8000`).
 
