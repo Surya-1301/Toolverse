@@ -38,9 +38,9 @@ const popularTools = [
     status: "live" as const,
   },
   {
-    title: "Upload & Share",
+    title: "File Sharing",
     description:
-      "Upload images or files and get temporary shareable links.",
+      "Transfer files directly device-to-device with zero server upload.",
     href: "/file-share/",
     icon: <FileUp className="h-6 w-6" />,
     status: "live" as const,

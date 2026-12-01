@@ -24,6 +24,7 @@
     "activeTab",
     "scripting",
     "storage",
+    "unlimitedStorage",
     "downloads",
     "downloads.ui",
     "offscreen",
@@ -40,6 +41,15 @@
         "*://*.instagram.com/*"
       ],
       "js": ["content.js"],
+      "run_at": "document_end"
+    },
+    {
+      "matches": [
+        "https://toolversee.site/*",
+        "http://localhost/*",
+        "https://*.devtunnels.ms/*"
+      ],
+      "js": ["downloads-bridge.js"],
       "run_at": "document_end"
     }
   ]

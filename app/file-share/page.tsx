@@ -40,7 +40,7 @@ const howToSteps = [
   {
     title: "Send another anytime",
     description:
-      "Click Reset to start a fresh room without reloading the page.",
+      "Click Reset to start a fresh server without reloading the page.",
     icon: <Copy className="h-5 w-5" />,
   },
 ];

@@ -1,6 +1,8 @@
 export interface Env {
   DB: D1Database;
   FILES_BUCKET: R2Bucket;
+  TURN_KEY_ID?: string;
+  TURN_KEY_API_TOKEN?: string;
 }
 
 type ExpiryValue = "never" | "1h" | "1d" | "7d" | "30d";
@@ -1532,6 +1534,58 @@ async function handleP2pRoutes(
   env: Env,
 ): Promise<Response | null> {
   if (!pathname.startsWith("/api/p2p/")) return null;
+
+  if (pathname === "/api/p2p/ice-servers" && request.method === "GET") {
+    const fallbackStun = [
+      { urls: "stun:stun.cloudflare.com:3478" },
+      { urls: "stun:stun.l.google.com:19302" },
+      { urls: "stun:stun1.l.google.com:19302" },
+    ];
+
+    const turnKeyId = env.TURN_KEY_ID?.trim();
+    const turnToken = env.TURN_KEY_API_TOKEN?.trim();
+    if (!turnKeyId || !turnToken) {
+      return json({ iceServers: fallbackStun, turnEnabled: false });
+    }
+
+    try {
+      const cfRes = await fetch(
+        `https://rtc.live.cloudflare.com/v1/turn/keys/${encodeURIComponent(turnKeyId)}/credentials/generate-ice-servers`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${turnToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ ttl: 3600 }),
+        },
+      );
+
+      if (!cfRes.ok) {
+        return json({ iceServers: fallbackStun, turnEnabled: false });
+      }
+
+      const data = (await cfRes.json()) as {
+        iceServers?: unknown;
+      };
+      const rawServers = Array.isArray(data.iceServers)
+        ? data.iceServers
+        : data.iceServers
+          ? [data.iceServers]
+          : [];
+
+      if (rawServers.length === 0) {
+        return json({ iceServers: fallbackStun, turnEnabled: false });
+      }
+
+      return json({
+        iceServers: [...rawServers, ...fallbackStun],
+        turnEnabled: true,
+      });
+    } catch {
+      return json({ iceServers: fallbackStun, turnEnabled: false });
+    }
+  }
 
   await ensureP2pTables(env.DB);
   const now = Date.now();

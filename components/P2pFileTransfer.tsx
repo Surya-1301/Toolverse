@@ -26,13 +26,82 @@ const READ_BLOCK_SIZE = 2 * 1024 * 1024;
 const MAX_BUFFERED_AMOUNT = 1024 * 1024; // 1 MB safe across all browsers/mobile
 const LOW_BUFFER_THRESHOLD = 256 * 1024; // 256 KB resume threshold
 const UI_UPDATE_INTERVAL_MS = 80;
+const ICE_CHECK_TIMEOUT_MS = 20_000;
 const ROOM_PREFIX = "tv-";
 
-const ICE_SERVERS: RTCIceServer[] = [
+const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
   { urls: "stun:stun.cloudflare.com:3478" },
   { urls: "stun:stun.l.google.com:19302" },
   { urls: "stun:stun1.l.google.com:19302" },
 ];
+
+function getIceServers(): RTCIceServer[] {
+  const servers: RTCIceServer[] = [...DEFAULT_STUN_SERVERS];
+  const turnUrl = process.env.NEXT_PUBLIC_TURN_URL?.trim();
+  if (turnUrl) {
+    const turnServer: RTCIceServer = { urls: turnUrl };
+    const username = process.env.NEXT_PUBLIC_TURN_USERNAME?.trim();
+    const credential = process.env.NEXT_PUBLIC_TURN_CREDENTIAL?.trim();
+    if (username) turnServer.username = username;
+    if (credential) turnServer.credential = credential;
+    servers.push(turnServer);
+  }
+  return servers;
+}
+
+async function fetchIceServers(): Promise<RTCIceServer[]> {
+  const localServers = getIceServers();
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const res = await fetchApi("/api/p2p/ice-servers", {
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) return localServers;
+    const data = (await res.json()) as { iceServers?: RTCIceServer[] };
+    if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+      return [...data.iceServers, ...localServers];
+    }
+  } catch {
+    // fall back to local STUN/TURN config
+  }
+  return localServers;
+}
+
+function createIceTrickler(roomId: string, role: "sender" | "receiver") {
+  const candidates: RTCIceCandidateInit[] = [];
+  let sentCount = 0;
+  let ready = false;
+
+  const flush = () => {
+    if (!ready || sentCount >= candidates.length) return;
+    const batch = candidates.slice(sentCount);
+    sentCount = candidates.length;
+    void fetchApi(`/api/p2p/room/${encodeURIComponent(roomId)}/ice`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ role, candidates: batch }),
+    }).catch(() => {});
+  };
+
+  return {
+    addCandidate(cand: RTCIceCandidateInit) {
+      candidates.push(cand);
+      flush();
+    },
+    snapshotInitial() {
+      const initial = candidates.slice();
+      sentCount = initial.length;
+      return initial;
+    },
+    markReady() {
+      ready = true;
+      flush();
+    },
+  };
+}
 
 function waitForIceGathering(pc: RTCPeerConnection, timeoutMs = 1200): Promise<void> {
   if (pc.iceGatheringState === "complete") return Promise.resolve();
@@ -120,6 +189,10 @@ function formatEta(seconds: number): string {
 export function P2pFileTransfer() {
   const [role, setRole] = useState<P2pRole>("send");
   const [status, setStatus] = useState<TransferStatus>("idle");
+  const statusRef = useRef<TransferStatus>("idle");
+  useEffect(() => {
+    statusRef.current = status;
+  }, [status]);
   const [statusMessage, setStatusMessage] = useState("");
   const [error, setError] = useState("");
   const [isDragging, setIsDragging] = useState(false);
@@ -163,6 +236,7 @@ export function P2pFileTransfer() {
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const dcRef = useRef<RTCDataChannel | null>(null);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const iceCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeRoomRef = useRef<string>("");
 
   const receivedChunksRef = useRef<ArrayBuffer[]>([]);
@@ -182,11 +256,34 @@ export function P2pFileTransfer() {
     );
   }, []);
 
-  const cleanupRtc = useCallback((deleteRemoteRoom = false) => {
-    if (pollTimerRef.current) {
-      clearInterval(pollTimerRef.current);
-      pollTimerRef.current = null;
+  const clearIceCheckTimer = useCallback(() => {
+    if (iceCheckTimerRef.current) {
+      clearTimeout(iceCheckTimerRef.current);
+      iceCheckTimerRef.current = null;
     }
+  }, []);
+
+  const startIceCheckTimer = useCallback(
+    (pc: RTCPeerConnection, timeoutMessage: string, failEvenIfOpen = false) => {
+      clearIceCheckTimer();
+      iceCheckTimerRef.current = setTimeout(() => {
+        if (pcRef.current !== pc) return;
+        const dcState = dcRef.current?.readyState;
+        if (!failEvenIfOpen && dcState === "open") return;
+        setStatus("error");
+        setError(timeoutMessage);
+      }, ICE_CHECK_TIMEOUT_MS);
+    },
+    [clearIceCheckTimer],
+  );
+
+  const cleanupRtc = useCallback(
+    (deleteRemoteRoom = false) => {
+      clearIceCheckTimer();
+      if (pollTimerRef.current) {
+        clearInterval(pollTimerRef.current);
+        pollTimerRef.current = null;
+      }
     try {
       dcRef.current?.close();
     } catch {
@@ -212,7 +309,7 @@ export function P2pFileTransfer() {
         method: "DELETE",
       }).catch(() => {});
     }
-  }, []);
+  }, [clearIceCheckTimer]);
 
   const stopQrScanner = useCallback(() => {
     if (scanTimerRef.current) {
@@ -235,9 +332,14 @@ export function P2pFileTransfer() {
     return () => {
       stopQrScanner();
       cleanupRtc(true);
+    };
+  }, [cleanupRtc, stopQrScanner]);
+
+  useEffect(() => {
+    return () => {
       if (receivedUrl) URL.revokeObjectURL(receivedUrl);
     };
-  }, [cleanupRtc, receivedUrl, stopQrScanner]);
+  }, [receivedUrl]);
 
   const streamFileOverDataChannel = useCallback(
     async (dc: RTCDataChannel, pc: RTCPeerConnection, selectedFile: File) => {
@@ -385,7 +487,7 @@ export function P2pFileTransfer() {
 
       setFile(targetFile);
       setStatus("initializing");
-      setStatusMessage("Creating room...");
+      setStatusMessage("Creating server...");
 
       const code = generateRoomCode();
       activeRoomRef.current = code;
@@ -410,37 +512,44 @@ export function P2pFileTransfer() {
       }
 
       try {
-        const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+        const iceServers = await fetchIceServers();
+        const pc = new RTCPeerConnection({ iceServers });
         pcRef.current = pc;
 
         const dc = pc.createDataChannel("toolverse-file", { ordered: true });
         dc.binaryType = "arraybuffer";
         dcRef.current = dc;
 
-        const localIce: RTCIceCandidateInit[] = [];
-        let roomCreated = false;
+        const iceTrickler = createIceTrickler(code, "sender");
 
         pc.onicecandidate = (event) => {
           if (event.candidate) {
-            const cand = event.candidate.toJSON();
-            localIce.push(cand);
-            if (roomCreated) {
-              void fetchApi(`/api/p2p/room/${encodeURIComponent(code)}/ice`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ role: "sender", candidates: [cand] }),
-              }).catch(() => {});
-            }
+            iceTrickler.addCandidate(event.candidate.toJSON());
           }
         };
 
         pc.oniceconnectionstatechange = () => {
+          if (statusRef.current === "completed") return;
           const state = pc.iceConnectionState;
+          const dcOpen = dcRef.current?.readyState === "open";
           if (state === "checking") {
-            setStatusMessage("Checking direct peer route...");
+            if (!dcOpen) setStatusMessage("Checking direct peer route...");
+            startIceCheckTimer(
+              pc,
+              "Direct peer connection timed out. Both devices may be on separate NAT/firewall networks without a TURN relay, or WebRTC may be blocked (e.g. Brave Shields / VPN). Try the same Wi-Fi network.",
+            );
           } else if (state === "connected" || state === "completed") {
-            setStatusMessage("Peer route established. Opening channel...");
+            clearIceCheckTimer();
+            if (!dcOpen) setStatusMessage("Peer route established. Opening channel...");
+          } else if (state === "disconnected") {
+            if (!dcOpen) setStatusMessage("Peer route interrupted. Waiting to reconnect...");
+            startIceCheckTimer(
+              pc,
+              "Peer connection was lost before transfer could finish.",
+              true,
+            );
           } else if (state === "failed") {
+            clearIceCheckTimer();
             setStatus("error");
             setError(
               "Direct connection failed. If using Brave, check Shields/WebRTC settings or ensure both devices are on the same network.",
@@ -448,10 +557,27 @@ export function P2pFileTransfer() {
           }
         };
 
+        pc.onconnectionstatechange = () => {
+          if (statusRef.current === "completed") return;
+          if (pc.connectionState === "failed") {
+            clearIceCheckTimer();
+            setStatus("error");
+            setError("Peer DTLS/connection failed. Please reset and try again.");
+          }
+        };
+
         let transferStarted = false;
+        dc.onerror = () => {
+          if (statusRef.current === "completed") return;
+          clearIceCheckTimer();
+          setStatus("error");
+          setError("Data channel error during transfer.");
+        };
+
         dc.onopen = () => {
           if (transferStarted) return;
           transferStarted = true;
+          clearIceCheckTimer();
           if (pollTimerRef.current) {
             clearInterval(pollTimerRef.current);
             pollTimerRef.current = null;
@@ -472,16 +598,16 @@ export function P2pFileTransfer() {
           body: JSON.stringify({
             roomId: code,
             offer: pc.localDescription || offer,
-            senderIce: localIce,
+            senderIce: iceTrickler.snapshotInitial(),
             fileName: targetFile.name,
             fileSize: targetFile.size,
           }),
         });
 
         if (!res.ok) {
-          throw new Error("Could not register room on signaling server.");
+          throw new Error("Could not register on signaling server.");
         }
-        roomCreated = true;
+        iceTrickler.markReady();
 
         setStatus("waiting");
         setStatusMessage("Waiting for receiver...");
@@ -526,135 +652,152 @@ export function P2pFileTransfer() {
         }, 800);
       } catch (err) {
         setStatus("error");
-        setError(err instanceof Error ? err.message : "Failed to create room.");
+        setError(err instanceof Error ? err.message : "Failed to create server.");
       }
     },
-    [cleanupRtc, streamFileOverDataChannel],
+    [cleanupRtc, clearIceCheckTimer, startIceCheckTimer, streamFileOverDataChannel],
   );
 
-  // Step 1 for receiver: Fetch room metadata & show Accept / Decline prompt
-  const previewIncomingRoom = useCallback(
-    async (rawCode: string) => {
-      const targetRoom = normalizeRoomInput(rawCode);
-      if (!targetRoom) {
-        setError("Enter a valid room code or share link.");
+  const sendFiles = useCallback(
+    async (files: FileList | File[]) => {
+      const list = Array.from(files);
+      if (list.length === 0) return;
+
+      const dc = dcRef.current;
+      const pc = pcRef.current;
+      if (dc && pc && dc.readyState === "open") {
+        setError("");
+        setProgress(0);
+        setTransferredBytes(0);
+        setSpeedBps(0);
+
+        let targetFile: File;
+        if (list.length === 1) {
+          setBundledCount(0);
+          targetFile = list[0];
+        } else {
+          setBundledCount(list.length);
+          setStatus("preparing");
+          setStatusMessage(`Zipping ${list.length} files...`);
+          const { default: JSZip } = await import("jszip");
+          const zip = new JSZip();
+          for (const f of list) {
+            zip.file(f.name, f);
+          }
+          const blob = await zip.generateAsync({ type: "blob" });
+          targetFile = new File([blob], "toolverse-files.zip", {
+            type: "application/zip",
+          });
+        }
+
+        setFile(targetFile);
+        statusRef.current = "transferring";
+        try {
+          await streamFileOverDataChannel(dc, pc, targetFile);
+        } catch (err) {
+          setStatus("error");
+          setError(err instanceof Error ? err.message : "Transfer failed.");
+        }
         return;
       }
 
-      cleanupRtc(false);
-      if (receivedUrl) {
-        URL.revokeObjectURL(receivedUrl);
-        setReceivedUrl("");
-      }
-      setPendingOfferRoom(null);
-      setIncomingMeta(null);
-      setError("");
-      setProgress(0);
-      setTransferredBytes(0);
-      setSpeedBps(0);
-      setStatus("initializing");
-      setStatusMessage(`Looking up room ${targetRoom}...`);
-
-      try {
-        const res = await fetchApi(`/api/p2p/room/${encodeURIComponent(targetRoom)}`, {
-          cache: "no-store",
-        });
-        if (!res.ok) {
-          throw new Error("Room not found or expired. Make sure sender tab is open.");
-        }
-        const data = (await res.json()) as {
-          roomId: string;
-          offer: RTCSessionDescriptionInit | null;
-          senderIce: RTCIceCandidateInit[];
-          fileName: string;
-          fileSize: number;
-        };
-
-        if (!data.offer) {
-          throw new Error("Sender is still initializing the room. Try again.");
-        }
-
-        setPendingOfferRoom({
-          roomId: data.roomId,
-          fileName: data.fileName || "file",
-          fileSize: data.fileSize || 0,
-          offer: data.offer,
-          senderIce: Array.isArray(data.senderIce) ? data.senderIce : [],
-        });
-        setStatus("prompt");
-        setStatusMessage("Ready to receive");
-      } catch (err) {
-        setStatus("error");
-        setError(err instanceof Error ? err.message : "Could not find room.");
-      }
+      await prepareAndSendFiles(list);
     },
-    [cleanupRtc, receivedUrl],
+    [prepareAndSendFiles, streamFileOverDataChannel],
   );
 
-  // Step 2 for receiver: User clicked Accept
-  const acceptPendingTransfer = useCallback(async () => {
-    if (!pendingOfferRoom) return;
-    const { roomId, offer, senderIce, fileName } = pendingOfferRoom;
+  const startReceivingRoom = useCallback(
+    async (offerRoom: {
+      roomId: string;
+      fileName: string;
+      fileSize: number;
+      offer: RTCSessionDescriptionInit;
+      senderIce: RTCIceCandidateInit[];
+    }) => {
+      const { roomId, offer, senderIce, fileName } = offerRoom;
 
-    let fileWritable: FileSystemWritableFileStream | null = null;
-    if (
-      !isNative() &&
-      typeof window !== "undefined" &&
-      "showSaveFilePicker" in window
-    ) {
-      try {
-        const picker = window.showSaveFilePicker as (options?: {
-          suggestedName?: string;
-        }) => Promise<FileSystemFileHandle>;
-        const handle = await picker({ suggestedName: fileName });
-        fileWritable = await handle.createWritable();
-      } catch (pickerErr) {
-        if (
-          pickerErr instanceof DOMException &&
-          pickerErr.name === "AbortError"
-        ) {
-          return;
+      let fileWritable: FileSystemWritableFileStream | null = null;
+      if (
+        !isNative() &&
+        typeof window !== "undefined" &&
+        "showSaveFilePicker" in window
+      ) {
+        try {
+          const picker = window.showSaveFilePicker as (options?: {
+            suggestedName?: string;
+          }) => Promise<FileSystemFileHandle>;
+          const handle = await picker({ suggestedName: fileName });
+          fileWritable = await handle.createWritable();
+        } catch (pickerErr) {
+          if (
+            pickerErr instanceof DOMException &&
+            pickerErr.name === "AbortError"
+          ) {
+            setStatus("idle");
+            setStatusMessage("");
+            return;
+          }
+          // Fallback to in-memory Blob save if picker fails or lacks user gesture
+          fileWritable = null;
         }
-        // Fallback to in-memory Blob save if picker fails
-        fileWritable = null;
       }
-    }
 
-    writableRef.current = fileWritable;
-    writeQueueRef.current = Promise.resolve();
-    activeRoomRef.current = roomId;
-    receivedChunksRef.current = [];
-    receivedBytesRef.current = 0;
-    incomingMetaRef.current = null;
-    setError("");
-    setStatus("connecting");
-    setStatusMessage("Connecting...");
+      writableRef.current = fileWritable;
+      writeQueueRef.current = Promise.resolve();
+      activeRoomRef.current = roomId;
+      receivedChunksRef.current = [];
+      receivedBytesRef.current = 0;
+      incomingMetaRef.current = null;
+      setError("");
+      setStatus("connecting");
+      setStatusMessage("Connecting...");
 
     try {
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const iceServers = await fetchIceServers();
+      const pc = new RTCPeerConnection({ iceServers });
       pcRef.current = pc;
 
-      const localIce: RTCIceCandidateInit[] = [];
-      let answerSent = false;
+      const iceTrickler = createIceTrickler(roomId, "receiver");
 
       pc.onicecandidate = (event) => {
         if (event.candidate) {
-          const cand = event.candidate.toJSON();
-          localIce.push(cand);
-          if (answerSent) {
-            void fetchApi(`/api/p2p/room/${encodeURIComponent(roomId)}/ice`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ role: "receiver", candidates: [cand] }),
-            }).catch(() => {});
-          }
+          iceTrickler.addCandidate(event.candidate.toJSON());
         }
       };
 
       pc.oniceconnectionstatechange = () => {
-        if (pc.iceConnectionState === "failed") {
+        if (statusRef.current === "completed") return;
+        const state = pc.iceConnectionState;
+        const dcOpen = dcRef.current?.readyState === "open";
+        if (state === "checking") {
+          if (!dcOpen) setStatusMessage("Checking direct peer route...");
+          startIceCheckTimer(
+            pc,
+            "Direct peer connection timed out. Both devices may be on separate NAT/firewall networks without a TURN relay, or WebRTC may be blocked (e.g. Brave Shields / VPN). Try the same Wi-Fi network.",
+          );
+        } else if (state === "connected" || state === "completed") {
+          clearIceCheckTimer();
+          if (!dcOpen) setStatusMessage("Peer route established. Opening channel...");
+        } else if (state === "disconnected") {
+          if (!dcOpen) setStatusMessage("Peer route interrupted. Waiting to reconnect...");
+          startIceCheckTimer(
+            pc,
+            "Peer connection was lost before transfer could finish.",
+            true,
+          );
+        } else if (state === "failed") {
+          clearIceCheckTimer();
           setStatus("error");
           setError("Direct connection failed (firewall/NAT or browser shield).");
+        }
+      };
+
+      pc.onconnectionstatechange = () => {
+        if (statusRef.current === "completed") return;
+        if (pc.connectionState === "failed") {
+          clearIceCheckTimer();
+          setStatus("error");
+          setError("Peer DTLS/connection failed. Please reset and try again.");
         }
       };
 
@@ -663,7 +806,15 @@ export function P2pFileTransfer() {
         dc.binaryType = "arraybuffer";
         dcRef.current = dc;
 
+        dc.onerror = () => {
+          if (statusRef.current === "completed") return;
+          clearIceCheckTimer();
+          setStatus("error");
+          setError("Data channel error during transfer.");
+        };
+
         dc.onopen = () => {
+          clearIceCheckTimer();
           if (pollTimerRef.current) {
             clearInterval(pollTimerRef.current);
             pollTimerRef.current = null;
@@ -686,8 +837,17 @@ export function P2pFileTransfer() {
                 setIncomingMeta(incomingMetaRef.current);
                 receivedChunksRef.current = [];
                 receivedBytesRef.current = 0;
+                setProgress(0);
+                setTransferredBytes(0);
+                setSpeedBps(0);
+                setEtaSeconds(0);
+                setReceivedUrl((prev) => {
+                  if (prev) URL.revokeObjectURL(prev);
+                  return "";
+                });
                 transferStartRef.current = performance.now();
                 lastRxUiUpdateRef.current = 0;
+                statusRef.current = "transferring";
                 setStatus("transferring");
                 setStatusMessage(parsed.name);
                 return;
@@ -813,13 +973,13 @@ export function P2pFileTransfer() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           answer: pc.localDescription || answer,
-          receiverIce: localIce,
+          receiverIce: iceTrickler.snapshotInitial(),
         }),
       });
       if (!ansRes.ok) {
         throw new Error("Could not send answer to signaling server.");
       }
-      answerSent = true;
+      iceTrickler.markReady();
 
       // Poll any late trickle ICE candidates from sender
       let appliedSenderIceCount = senderIce.length;
@@ -851,15 +1011,69 @@ export function P2pFileTransfer() {
       setStatus("error");
       setError(err instanceof Error ? err.message : "Connection failed.");
     }
-  }, [pendingOfferRoom]);
+  }, [clearIceCheckTimer, startIceCheckTimer]);
 
-  const declinePendingTransfer = useCallback(() => {
-    cleanupRtc(false);
-    setPendingOfferRoom(null);
-    setStatus("idle");
-    setStatusMessage("");
-    setError("");
-  }, [cleanupRtc]);
+  const previewIncomingRoom = useCallback(
+    async (rawCode: string) => {
+      const targetRoom = normalizeRoomInput(rawCode);
+      if (!targetRoom) {
+        setError("Enter a valid server code or share link.");
+        return;
+      }
+
+      cleanupRtc(false);
+      if (receivedUrl) {
+        URL.revokeObjectURL(receivedUrl);
+        setReceivedUrl("");
+      }
+      setPendingOfferRoom(null);
+      setIncomingMeta(null);
+      setError("");
+      setProgress(0);
+      setTransferredBytes(0);
+      setSpeedBps(0);
+      setStatus("initializing");
+      setStatusMessage(`Looking up server ${targetRoom}...`);
+
+      try {
+        const res = await fetchApi(`/api/p2p/room/${encodeURIComponent(targetRoom)}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          throw new Error("Server not found or expired. Make sure sender tab is open.");
+        }
+        const data = (await res.json()) as {
+          roomId: string;
+          offer: RTCSessionDescriptionInit | null;
+          senderIce: RTCIceCandidateInit[];
+          fileName: string;
+          fileSize: number;
+        };
+
+        if (!data.offer) {
+          throw new Error("Sender is still initializing the server. Try again.");
+        }
+
+        const offerRoom = {
+          roomId: data.roomId,
+          fileName: data.fileName || "file",
+          fileSize: data.fileSize || 0,
+          offer: data.offer,
+          senderIce: Array.isArray(data.senderIce) ? data.senderIce : [],
+        };
+        setIncomingMeta({
+          name: offerRoom.fileName,
+          size: offerRoom.fileSize,
+          mime: "application/octet-stream",
+        });
+        await startReceivingRoom(offerRoom);
+      } catch (err) {
+        setStatus("error");
+        setError(err instanceof Error ? err.message : "Could not find server.");
+      }
+    },
+    [cleanupRtc, receivedUrl, startReceivingRoom],
+  );
 
   // Auto-preview Receive tab if ?room=... is in URL
   useEffect(() => {
@@ -980,7 +1194,7 @@ export function P2pFileTransfer() {
     try {
       await navigator.share({
         title: file ? `Receive ${file.name}` : "Toolverse File Share",
-        text: `Room code: ${roomCode}`,
+        text: `Server code: ${roomCode}`,
         url: shareUrl,
       });
     } catch {
@@ -1042,7 +1256,7 @@ export function P2pFileTransfer() {
                 className="hidden"
                 onChange={(e) => {
                   if (e.target.files && e.target.files.length > 0) {
-                    void prepareAndSendFiles(e.target.files);
+                    void sendFiles(e.target.files);
                   }
                   e.target.value = "";
                 }}
@@ -1108,14 +1322,25 @@ export function P2pFileTransfer() {
                           </p>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        onClick={resetAll}
-                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-300 transition hover:bg-white/5 light:border-slate-300 light:text-slate-700"
-                      >
-                        <RefreshCw className="h-3 w-3" />
-                        Reset
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={resetAll}
+                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-300 transition hover:bg-white/5 light:border-slate-300 light:text-slate-700"
+                        >
+                          <RefreshCw className="h-3 w-3" />
+                          Reset
+                        </button>
+                        <button
+                          type="button"
+                          onClick={resetAll}
+                          aria-label="Remove file"
+                          title="Remove file"
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 text-slate-400 transition hover:bg-white/10 hover:text-white light:border-slate-300 light:text-slate-600 light:hover:bg-slate-200 light:hover:text-slate-900"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </div>
 
                     {status !== "idle" && (
@@ -1154,6 +1379,47 @@ export function P2pFileTransfer() {
                             <span>{formatEta(etaSeconds)}</span>
                           )}
                         </div>
+                      </div>
+                    )}
+
+                    {status === "completed" && (
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => inputRef.current?.click()}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            inputRef.current?.click();
+                          }
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          setIsDragging(true);
+                        }}
+                        onDragLeave={() => setIsDragging(false)}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          setIsDragging(false);
+                          if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                            void sendFiles(e.dataTransfer.files);
+                          }
+                        }}
+                        className={`mt-4 flex cursor-pointer items-center justify-between gap-3 rounded-lg border border-dashed px-3.5 py-2.5 transition ${
+                          isDragging
+                            ? "border-sky-400 bg-sky-500/10"
+                            : "border-white/15 bg-white/[0.02] hover:border-white/30 hover:bg-white/[0.04] light:border-slate-300 light:bg-white light:hover:bg-slate-100"
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <FileUp className="h-4 w-4 shrink-0 text-sky-400" />
+                          <span className="truncate text-xs text-slate-300 light:text-slate-700">
+                            Drop files here or click to add more files
+                          </span>
+                        </div>
+                        <span className="apple-pill-btn shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold text-white shadow-sm shadow-sky-500/25">
+                          Add files
+                        </span>
                       </div>
                     )}
                   </div>
@@ -1260,7 +1526,7 @@ export function P2pFileTransfer() {
                   type="button"
                   onClick={() => void previewIncomingRoom(joinCode)}
                   disabled={status === "connecting" || status === "transferring"}
-                  className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-medium text-slate-950 transition hover:bg-slate-200 disabled:opacity-50 sm:w-auto light:bg-slate-900 light:text-white"
+                  className="apple-pill-btn inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-white shadow-md shadow-sky-500/25 transition hover:shadow-sky-500/40 hover:brightness-110 disabled:opacity-50 sm:w-auto"
                 >
                   <ArrowDownToLine className="h-4 w-4" />
                   Connect
@@ -1286,42 +1552,7 @@ export function P2pFileTransfer() {
                 </div>
               )}
 
-              {/* Accept / Decline Prompt */}
-              {status === "prompt" && pendingOfferRoom && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/15 bg-slate-950/60 p-4 light:border-slate-200 light:bg-slate-50">
-                  <div className="min-w-0">
-                    <p className="text-xs text-slate-400">
-                      Incoming file
-                    </p>
-                    <p className="truncate text-sm font-medium text-white light:text-slate-900">
-                      {pendingOfferRoom.fileName}
-                    </p>
-                    <p className="text-xs text-slate-400">
-                      {formatFileSize(pendingOfferRoom.fileSize)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void acceptPendingTransfer()}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2 text-xs font-medium text-slate-950 transition hover:bg-slate-200 light:bg-slate-900 light:text-white"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                      Accept
-                    </button>
-                    <button
-                      type="button"
-                      onClick={declinePendingTransfer}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3.5 py-2 text-xs text-slate-300 hover:bg-white/5 light:border-slate-300 light:text-slate-700"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                      Decline
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {status !== "idle" && status !== "prompt" && (
+              {status !== "idle" && (
                 <div className="overflow-hidden rounded-xl border border-white/10 bg-slate-950/50 p-4 light:border-slate-200 light:bg-slate-50">
                   <div className="flex items-center justify-between gap-2 text-xs text-slate-300 light:text-slate-700">
                     <span className="inline-flex min-w-0 flex-1 items-center gap-2">

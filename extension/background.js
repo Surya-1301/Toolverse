@@ -9,16 +9,40 @@ function getYouTubeId(url) {
   return m ? m[1] : null;
 }
 
+let contextMenuSetupPromise = null;
+
 // Setup Right-Click Context Menu (single auto-detect action)
 function setupContextMenu() {
-  chrome.contextMenus.removeAll(() => {
-    chrome.contextMenus.create({
-      id: "toolverse-auto-download",
-      title: "⚡ Download with Toolverse",
-      contexts: ["page", "link", "video", "audio", "image"],
+  if (contextMenuSetupPromise) return contextMenuSetupPromise;
+  contextMenuSetupPromise = new Promise((resolve) => {
+    chrome.contextMenus.removeAll(() => {
+      void chrome.runtime.lastError;
+      chrome.contextMenus.create(
+        {
+          id: "toolverse-auto-download",
+          title: "⚡ Download with Toolverse",
+          contexts: ["page", "link", "video", "audio", "image"],
+        },
+        () => {
+          void chrome.runtime.lastError;
+          contextMenuSetupPromise = null;
+          resolve();
+        },
+      );
     });
   });
+  return contextMenuSetupPromise;
 }
+
+const pendingFilenamesByUrl = new Map(); // blobUrl -> safeFilename
+
+chrome.downloads.onDeterminingFilename?.addListener((item, suggest) => {
+  const desired = pendingFilenamesByUrl.get(item.url);
+  if (desired) {
+    pendingFilenamesByUrl.delete(item.url);
+    suggest({ filename: desired, conflictAction: "uniquify" });
+  }
+});
 
 chrome.runtime.onInstalled.addListener(() => {
   setupContextMenu();
@@ -26,6 +50,12 @@ chrome.runtime.onInstalled.addListener(() => {
 
 chrome.runtime.onStartup.addListener(() => {
   setupContextMenu();
+});
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === "offscreen-keepalive") {
+    port.onMessage.addListener(() => {});
+  }
 });
 
 let offscreenReadyPromise = null;
@@ -52,7 +82,7 @@ async function getExtDownloads() {
 }
 
 async function setExtDownloads(list) {
-  await chrome.storage.local.set({ extDownloads: list.slice(0, 15) });
+  await chrome.storage.local.set({ extDownloads: list.slice(0, 100) });
   updateDownloadBadgeFromList(list);
 }
 
@@ -174,15 +204,80 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
+  if (request.action === "pauseOffscreenDownload") {
+    chrome.runtime.sendMessage({ action: "offscreenPauseDownload", id: request.id }).catch(() => {});
+    getExtDownloads().then(async (list) => {
+      const idx = list.findIndex((d) => d.id === request.id);
+      if (idx >= 0) {
+        list[idx] = { ...list[idx], state: "paused", speedBps: 0 };
+        await setExtDownloads(list);
+      }
+      sendResponse({ success: true });
+    });
+    return true;
+  }
+
+  if (request.action === "resumeOffscreenDownload") {
+    getExtDownloads().then(async (list) => {
+      const idx = list.findIndex((d) => d.id === request.id);
+      if (idx < 0) {
+        sendResponse({ success: false });
+        return;
+      }
+      const item = list[idx];
+      list[idx] = { ...item, state: "downloading", speedBps: 0 };
+      await setExtDownloads(list);
+      await ensureOffscreen();
+      chrome.runtime.sendMessage({
+        action: "offscreenStartDownload",
+        id: item.id,
+        url: item.url,
+        filename: item.filename || null,
+        resumeFromBytes: item.receivedBytes || 0,
+      });
+      sendResponse({ success: true });
+    });
+    return true;
+  }
+
   if (request.action === "cancelOffscreenDownload") {
     chrome.runtime.sendMessage({ action: "offscreenCancelDownload", id: request.id }).catch(() => {});
-    sendResponse({ success: true });
+    getExtDownloads().then(async (list) => {
+      const idx = list.findIndex((d) => d.id === request.id);
+      if (idx >= 0) {
+        list[idx] = { ...list[idx], state: "canceled", speedBps: 0 };
+        await setExtDownloads(list);
+      }
+      sendResponse({ success: true });
+    });
     return true;
   }
 
   if (request.action === "removeExtDownload") {
     getExtDownloads().then(async (list) => {
       await setExtDownloads(list.filter((d) => d.id !== request.id));
+      sendResponse({ success: true });
+    });
+    return true;
+  }
+
+  if (request.action === "clearCompletedDownloads") {
+    getExtDownloads().then(async (list) => {
+      await setExtDownloads(
+        list.filter((d) => d.state === "downloading" || d.state === "saving" || d.state === "paused"),
+      );
+      sendResponse({ success: true });
+    });
+    return true;
+  }
+
+  if (request.action === "showExtDownload" && request.downloadId) {
+    chrome.downloads.search({ id: request.downloadId }, (items) => {
+      if (items && items[0] && items[0].exists) {
+        chrome.downloads.show(request.downloadId);
+      } else {
+        chrome.downloads.showDefaultFolder();
+      }
       sendResponse({ success: true });
     });
     return true;
@@ -203,27 +298,56 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
   if (request.action === "offscreenSaveToDownloads") {
     try {
-      chrome.downloads.setUiOptions?.({ enabled: false }, () => void chrome.runtime.lastError);
+      chrome.downloads.setUiOptions?.({ enabled: true }, () => void chrome.runtime.lastError);
     } catch {}
-    chrome.downloads.download(
-      { url: request.blobUrl, filename: request.filename || "download", saveAs: false },
-      (downloadId) => {
-        if (chrome.runtime.lastError || !downloadId) {
-          sendResponse({ success: false, error: chrome.runtime.lastError?.message || "Save failed" });
-          return;
-        }
-        const onChanged = (delta) => {
-          if (delta.id === downloadId && delta.state?.current === "complete") {
-            chrome.downloads.onChanged.removeListener(onChanged);
-            sendResponse({ success: true, downloadId });
-          } else if (delta.id === downloadId && delta.state?.current === "interrupted") {
-            chrome.downloads.onChanged.removeListener(onChanged);
-            sendResponse({ success: false, error: delta.error?.current || "Save interrupted" });
+
+    const safeFilename = String(request.filename || "toolverse_download")
+      .replace(/[<>:"/\\|?*\x00-\x1F]/g, "_")
+      .replace(/^[\s.]+|[\s.]+$/g, "")
+      .slice(0, 180) || "toolverse_download";
+
+    const tryDownload = (saveAs) => {
+      pendingFilenamesByUrl.set(request.blobUrl, safeFilename);
+      chrome.downloads.download(
+        {
+          url: request.blobUrl,
+          filename: safeFilename,
+          conflictAction: "uniquify",
+          saveAs,
+        },
+        (downloadId) => {
+          if (chrome.runtime.lastError || !downloadId) {
+            pendingFilenamesByUrl.delete(request.blobUrl);
+            const errMsg = chrome.runtime.lastError?.message || "Save failed";
+            if (!saveAs && /cancel/i.test(errMsg)) {
+              tryDownload(true);
+              return;
+            }
+            sendResponse({ success: false, error: errMsg });
+            return;
           }
-        };
-        chrome.downloads.onChanged.addListener(onChanged);
-      }
-    );
+          const onChanged = (delta) => {
+            if (delta.id === downloadId && delta.state?.current === "complete") {
+              chrome.downloads.onChanged.removeListener(onChanged);
+              pendingFilenamesByUrl.delete(request.blobUrl);
+              sendResponse({ success: true, downloadId });
+            } else if (delta.id === downloadId && delta.state?.current === "interrupted") {
+              chrome.downloads.onChanged.removeListener(onChanged);
+              pendingFilenamesByUrl.delete(request.blobUrl);
+              const errCode = delta.error?.current || "Save interrupted";
+              if (!saveAs && errCode === "USER_CANCELED") {
+                tryDownload(true);
+                return;
+              }
+              sendResponse({ success: false, error: errCode });
+            }
+          };
+          chrome.downloads.onChanged.addListener(onChanged);
+        }
+      );
+    };
+
+    tryDownload(false);
     return true;
   }
 

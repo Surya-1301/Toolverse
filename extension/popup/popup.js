@@ -111,6 +111,8 @@ document.addEventListener("DOMContentLoaded", () => {
             ? `Completed • ${formatBytes(d.receivedBytes || total)}`
             : d.state === "saving"
             ? `Saving to Downloads folder…`
+            : d.state === "paused"
+            ? `Paused • ${formatBytes(d.receivedBytes)}${total ? ` / ${formatBytes(total)} (${pct}%)` : ""}`
             : d.state === "canceled"
             ? `Canceled`
             : d.state === "error"
@@ -131,10 +133,31 @@ document.addEventListener("DOMContentLoaded", () => {
         row.querySelector(".dl-meta").textContent = statusText;
 
         const actionsEl = row.querySelector(".dl-actions");
-        if (d.state === "downloading") {
+        if (d.state === "downloading" || d.state === "paused") {
+          const toggleBtn = document.createElement("button");
+          toggleBtn.className = "btn-mini btn-mini-close";
+          if (d.state === "downloading") {
+            toggleBtn.title = "Pause";
+            toggleBtn.setAttribute("aria-label", "Pause download");
+            toggleBtn.innerHTML = `<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`;
+            toggleBtn.addEventListener("click", () => {
+              chrome.runtime.sendMessage({ action: "pauseOffscreenDownload", id: d.id });
+            });
+          } else {
+            toggleBtn.title = "Resume";
+            toggleBtn.setAttribute("aria-label", "Resume download");
+            toggleBtn.innerHTML = `<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>`;
+            toggleBtn.addEventListener("click", () => {
+              chrome.runtime.sendMessage({ action: "resumeOffscreenDownload", id: d.id });
+            });
+          }
+          actionsEl.appendChild(toggleBtn);
+
           const cancelBtn = document.createElement("button");
-          cancelBtn.className = "btn-mini";
-          cancelBtn.textContent = "Cancel";
+          cancelBtn.className = "btn-mini btn-mini-close";
+          cancelBtn.title = "Cancel";
+          cancelBtn.setAttribute("aria-label", "Cancel download");
+          cancelBtn.textContent = "✕";
           cancelBtn.addEventListener("click", () => {
             chrome.runtime.sendMessage({ action: "cancelOffscreenDownload", id: d.id });
           });
@@ -147,7 +170,7 @@ document.addEventListener("DOMContentLoaded", () => {
           actionsEl.appendChild(showBtn);
         }
 
-        if (d.state !== "downloading" && d.state !== "saving") {
+        if (d.state !== "downloading" && d.state !== "saving" && d.state !== "paused") {
           const removeBtn = document.createElement("button");
           removeBtn.className = "btn-mini btn-mini-close";
           removeBtn.title = "Remove from list";
@@ -580,6 +603,11 @@ document.addEventListener("DOMContentLoaded", () => {
     qualitiesListEl.innerHTML = "";
 
     const isIg = /instagram\.com/i.test(sourceUrl);
+    const safeTitle = (data.title || "video")
+      .replace(/[<>:"/\\|?*\x00-\x1F#]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 140) || "video";
     const resources = data.resources || [];
     const allVideos = resources.filter((r) => !r.audioOnly && !r.isImage);
     const allPhotos = resources.filter((r) => r.isImage);
@@ -597,7 +625,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <button class="btn-dl-row" data-id="${v.id}">Download</button>
           `;
           row.querySelector("button").addEventListener("click", () => {
-            triggerDownload(sourceUrl, v.id, "0", v.quality, v.directUrl);
+            triggerDownload(sourceUrl, v.id, "0", v.quality, v.directUrl, `${safeTitle}.mp4`);
           });
           qualitiesListEl.appendChild(row);
         });
@@ -616,7 +644,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <button class="btn-dl-row" data-id="${p.id}">Download</button>
           `;
           row.querySelector("button").addEventListener("click", () => {
-            triggerDownload(sourceUrl, p.id, "0", null, p.directUrl);
+            triggerDownload(sourceUrl, p.id, "0", null, p.directUrl, `${safeTitle}${allPhotos.length > 1 ? `_${idx + 1}` : ""}.jpg`);
           });
           qualitiesListEl.appendChild(row);
         });
@@ -631,7 +659,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <button class="btn-dl-row" data-id="${audioRes?.id || ''}">Download</button>
         `;
         audioRow.querySelector("button").addEventListener("click", () => {
-          triggerDownload(sourceUrl, audioRes?.id || "", "1");
+          triggerDownload(sourceUrl, audioRes?.id || "", "1", null, null, `${safeTitle}.mp3`);
         });
         qualitiesListEl.appendChild(audioRow);
       }
@@ -657,7 +685,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <button class="btn-dl-row" data-id="${matchedRes?.id || ''}">Download</button>
           `;
           row.querySelector("button").addEventListener("click", () => {
-            triggerDownload(sourceUrl, matchedRes?.id || "", "0", q);
+            triggerDownload(sourceUrl, matchedRes?.id || "", "0", q, null, `${safeTitle}.mp4`);
           });
           qualitiesListEl.appendChild(row);
         });
@@ -669,7 +697,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <button class="btn-dl-row">Download</button>
         `;
         row.querySelector("button").addEventListener("click", () => {
-          triggerDownload(sourceUrl, "", "0", 720);
+          triggerDownload(sourceUrl, "", "0", 720, null, `${safeTitle}.mp4`);
         });
         qualitiesListEl.appendChild(row);
       }
@@ -682,7 +710,7 @@ document.addEventListener("DOMContentLoaded", () => {
           <button class="btn-dl-row" data-id="${audioRes?.id || ''}">Download</button>
         `;
         audioRow.querySelector("button").addEventListener("click", () => {
-          triggerDownload(sourceUrl, audioRes?.id || "", "1");
+          triggerDownload(sourceUrl, audioRes?.id || "", "1", null, null, `${safeTitle}.mp3`);
         });
         qualitiesListEl.appendChild(audioRow);
       }
@@ -705,7 +733,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const ytId = getYouTubeVideoId(sourceUrl);
-    const safeTitle = (data.title || "video").replace(/[/\\?%*:|"<>#]/g, "-").slice(0, 70);
 
     if (btnDownloadThumb) {
       btnDownloadThumb.textContent = isIg ? "🖼️ Cover / Photo" : "🖼️ HD Thumbnail";
@@ -742,7 +769,7 @@ document.addEventListener("DOMContentLoaded", () => {
     cardEl.classList.remove("hidden");
   }
 
-  function triggerDownload(url, formatId, isAudio, quality, directUrl) {
+  function triggerDownload(url, formatId, isAudio, quality, directUrl, suggestedFilename) {
     const params = new URLSearchParams({
       url,
       audio: isAudio,
@@ -757,10 +784,7 @@ document.addEventListener("DOMContentLoaded", () => {
       params.set("direct_url", directUrl);
     }
     const downloadUrl = `${activeServerBase}/api/download?${params.toString()}`;
-    chrome.downloads.download({
-      url: downloadUrl,
-      saveAs: true,
-    });
+    downloadDirectFile(downloadUrl, suggestedFilename || null);
   }
 
   function isSpecificVideoUrl(url) {
