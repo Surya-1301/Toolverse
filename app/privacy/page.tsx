@@ -172,7 +172,8 @@ const sections = [
     content: [
       "Where the DPDP Act provisions relating to children apply, Toolverse will handle children's personal data subject to the applicable statutory requirements.",
       "Toolverse will not knowingly undertake prohibited tracking, behavioural monitoring, or targeted advertising involving children where such conduct is restricted by applicable law.",
-      "Toolverse may use third-party infrastructure or service providers for hosting, storage, security, analytics, communication, or other operational purposes.",
+      "Toolverse may use third-party infrastructure or service providers for hosting, storage, security, or operational purposes, including Cloudflare (Workers, D1, and R2 for sharing tools and P2P signaling), Microsoft Azure (media download microservice), and Render / remove.bg (background removal and PDF compression).",
+      "If you optionally provide your own YouTube or Instagram session cookies in the media downloader tools, those cookies are stored only in your browser's localStorage and sent solely to the Toolverse download backend to fulfill your requested download.",
       "Where third parties process personal data on behalf of Toolverse, appropriate contractual and technical safeguards are intended to be used as required by applicable law.",
       "Toolverse may disclose information where necessary to comply with applicable law, lawful government requests, court orders, security requirements, fraud prevention, or enforcement of its Terms of Use.",
       "Third-party websites and services linked from Toolverse operate under their own privacy policies.",
@@ -185,7 +186,8 @@ const sections = [
     icon: Mail,
     content: [
       "You can contact Toolverse regarding personal-data access, correction, deletion, consent withdrawal, privacy concerns, or grievances.",
-      `Privacy requests may be sent to ${supportEmail}.`,
+      `Privacy requests and DPDP grievances may be sent to the Grievance Officer (Toolverse) at ${supportEmail}.`,
+      "We aim to acknowledge privacy and grievance requests within 72 hours and resolve them within 30 days (or any shorter statutory timeline prescribed under the DPDP Rules).",
       "When submitting a privacy request, provide enough information for Toolverse to understand and process the request, but do not unnecessarily include sensitive personal information.",
       "Toolverse may request reasonable identity verification before acting on a privacy request.",
       "We aim to handle privacy requests and grievances according to applicable law and the applicable provisions of the DPDP Act and DPDP Rules.",
@@ -211,7 +213,7 @@ export default function PrivacyPage() {
             HEADER
         ================================================================ */}
 
-        <header className="rounded-3xl border border-white/10 bg-gradient-to-b from-white/[0.06] to-white/[0.025] p-6 shadow-2xl shadow-black/10 sm:p-8 light:border-slate-900/10 light:from-slate-100 light:to-slate-100 light:shadow-slate-900/10">
+        <div className="rounded-3xl border border-white/10 bg-gradient-to-b from-white/[0.06] to-white/[0.025] p-6 shadow-2xl shadow-black/10 sm:p-8 light:border-slate-900/10 light:from-slate-100 light:to-slate-100 light:shadow-slate-900/10">
 
           <div>
             <p className="mb-4 inline-flex rounded-full border border-sky-400/20 bg-sky-500/10 px-3 py-1 text-sm font-medium text-sky-200">
@@ -260,7 +262,7 @@ export default function PrivacyPage() {
 
           </div>
 
-        </header>
+        </div>
 
         {/* ================================================================
             DPDP NOTICE

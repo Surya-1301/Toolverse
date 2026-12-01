@@ -19,6 +19,7 @@ import {
   Send,
 } from "lucide-react";
 import { Container } from "@/components/Container";
+import { DpdpNotice } from "@/components/DpdpNotice";
 import { HowToUse } from "@/components/HowToUse";
 import { apiUrl, fetchApi } from "@/lib/apiBase";
 import { copyTextNative, getFrontendOrigin, isNative, openInBrowser } from "@/lib/capacitor";
@@ -512,6 +513,10 @@ export default function PastePage() {
             Clear
           </button>
         </div>
+        <DpdpNotice
+          className="mt-3"
+          purpose="Your paste content and selected expiry are stored on Toolverse's Cloudflare backend to generate a shareable link."
+        />
 
 {/* Recent Pastes Stats (persisted per-browser) */}
       {hasHydrated && recentPastes.length > 0 ? (

@@ -210,7 +210,7 @@ export default function TermsPage() {
             HEADER
         ================================================================ */}
 
-        <header className="rounded-3xl border border-white/10 bg-gradient-to-b from-white/[0.06] to-white/[0.025] p-6 shadow-2xl shadow-black/10 sm:p-8 light:border-slate-900/10 light:from-slate-100 light:to-slate-100 light:shadow-slate-900/10">
+        <div className="rounded-3xl border border-white/10 bg-gradient-to-b from-white/[0.06] to-white/[0.025] p-6 shadow-2xl shadow-black/10 sm:p-8 light:border-slate-900/10 light:from-slate-100 light:to-slate-100 light:shadow-slate-900/10">
 
           <div>
             <p className="mb-4 inline-flex rounded-full border border-sky-400/20 bg-sky-500/10 px-3 py-1 text-sm font-medium text-sky-200">
@@ -259,7 +259,7 @@ export default function TermsPage() {
 
           </div>
 
-        </header>
+        </div>
 
         {/* ================================================================
             IMPORTANT NOTICE

@@ -17,5 +17,9 @@
       "binding": "FILES_BUCKET",
       "bucket_name": "toolversex-assets"
     }
-  ]
+  ],
+
+  "triggers": {
+    "crons": ["0 * * * *"]
+  }
 }

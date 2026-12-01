@@ -98,26 +98,126 @@ function updateDownloadBadgeFromList(list) {
   chrome.action.setBadgeText({ text: d.state === "saving" ? "99%" : d.totalBytes > 0 ? `${pct}%` : "↓" });
 }
 
+function sanitizeDownloadFilename(name) {
+  if (!name) return "";
+  return (
+    String(name)
+      .replace(/[<>:"/\\|?*\x00-\x1F]/g, "_")
+      .replace(/^[\s.]+|[\s.]+$/g, "")
+      .slice(0, 180) || ""
+  );
+}
+
+const trackedNativeDownloads = new Map(); // downloadId -> { id, timer, lastBytes, lastTime }
+
+function stopTrackingNativeDownload(downloadId) {
+  const entry = trackedNativeDownloads.get(downloadId);
+  if (entry?.timer) clearInterval(entry.timer);
+  trackedNativeDownloads.delete(downloadId);
+}
+
+function trackNativeDownload(id, downloadId) {
+  stopTrackingNativeDownload(downloadId);
+  const state = { id, timer: null, lastBytes: 0, lastTime: Date.now() };
+  const poll = () => {
+    chrome.downloads.search({ id: downloadId }, async (items) => {
+      if (chrome.runtime.lastError || !items || !items[0]) {
+        stopTrackingNativeDownload(downloadId);
+        return;
+      }
+      const item = items[0];
+      const now = Date.now();
+      const dt = (now - state.lastTime) / 1000;
+      const receivedBytes = item.bytesReceived || 0;
+      const totalBytes = item.totalBytes > 0 ? item.totalBytes : 0;
+      const speedBps =
+        item.state === "in_progress" && !item.paused && dt > 0
+          ? Math.max(0, Math.round((receivedBytes - state.lastBytes) / dt))
+          : 0;
+      state.lastBytes = receivedBytes;
+      state.lastTime = now;
+
+      const baseName = item.filename ? item.filename.split(/[\\/]/).pop() : "";
+      const mappedState =
+        item.state === "complete"
+          ? "complete"
+          : item.state === "interrupted"
+          ? item.error === "USER_CANCELED"
+            ? "canceled"
+            : "error"
+          : item.paused
+          ? "paused"
+          : "downloading";
+
+      const list = await getExtDownloads();
+      const idx = list.findIndex((d) => d.id === id);
+      if (idx >= 0) {
+        list[idx] = {
+          ...list[idx],
+          downloadId,
+          ...(baseName ? { filename: baseName } : {}),
+          receivedBytes,
+          totalBytes,
+          speedBps,
+          state: mappedState,
+          ...(mappedState === "error" ? { error: item.error || "Download failed" } : {}),
+          lastUpdatedAt: now,
+        };
+        await setExtDownloads(list);
+      }
+
+      if (mappedState === "complete" || mappedState === "canceled" || mappedState === "error") {
+        stopTrackingNativeDownload(downloadId);
+      }
+    });
+  };
+
+  state.timer = setInterval(poll, 500);
+  trackedNativeDownloads.set(downloadId, state);
+  poll();
+}
+
 async function startExtensionDownload(opts) {
   const id = `dl_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-  const initialJob = {
-    id,
+  const safeFilename = sanitizeDownloadFilename(opts.filename);
+  const initialFilename =
+    safeFilename || opts.url.split("/").pop()?.split("?")[0] || "Downloading...";
+
+  try {
+    chrome.downloads.setUiOptions?.({ enabled: false }, () => void chrome.runtime.lastError);
+  } catch {}
+
+  const downloadOpts = {
     url: opts.url,
-    filename: opts.filename || opts.url.split("/").pop()?.split("?")[0] || "Downloading...",
-    totalBytes: 0,
-    receivedBytes: 0,
-    speedBps: 0,
-    state: "downloading",
-    startTime: Date.now(),
+    conflictAction: "uniquify",
+    saveAs: opts.saveAs !== false,
+    ...(safeFilename ? { filename: safeFilename } : {}),
   };
-  const list = await getExtDownloads();
-  await setExtDownloads([initialJob, ...list]);
-  await ensureOffscreen();
-  chrome.runtime.sendMessage({
-    action: "offscreenStartDownload",
-    id,
-    url: opts.url,
-    filename: opts.filename || null,
+
+  return new Promise((resolve) => {
+    chrome.downloads.download(downloadOpts, async (downloadId) => {
+      if (chrome.runtime.lastError || !downloadId) {
+        const errMsg = chrome.runtime.lastError?.message || "Download canceled";
+        resolve({ success: false, error: errMsg });
+        return;
+      }
+
+      const initialJob = {
+        id,
+        downloadId,
+        url: opts.url,
+        filename: initialFilename,
+        totalBytes: 0,
+        receivedBytes: 0,
+        speedBps: 0,
+        state: "downloading",
+        startTime: Date.now(),
+      };
+      const list = await getExtDownloads();
+      await setExtDownloads([initialJob, ...list]);
+      trackNativeDownload(id, downloadId);
+      resolve({ success: true, id, downloadId });
+    });
   });
 }
 
@@ -133,7 +233,7 @@ async function resolveAndDownloadInBackground(url) {
       (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml"))
     ) {
       controller.abort();
-      startExtensionDownload({ url: res.url || url, saveAs: false });
+      startExtensionDownload({ url: res.url || url, saveAs: true });
       return;
     }
 
@@ -144,7 +244,7 @@ async function resolveAndDownloadInBackground(url) {
     const refreshMatch = html.match(/<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*url=([^"'\s>]+)/i);
     if (refreshMatch && refreshMatch[1]) {
       const nextUrl = new URL(refreshMatch[1].trim(), baseUrl).toString();
-      startExtensionDownload({ url: nextUrl, saveAs: false });
+      startExtensionDownload({ url: nextUrl, saveAs: true });
       return;
     }
 
@@ -155,7 +255,7 @@ async function resolveAndDownloadInBackground(url) {
       try {
         const absUrl = new URL(m[1], baseUrl).toString();
         if (fileExtRe.test(absUrl)) {
-          startExtensionDownload({ url: absUrl, saveAs: false });
+          startExtensionDownload({ url: absUrl, saveAs: true });
           return;
         }
       } catch {
@@ -163,9 +263,9 @@ async function resolveAndDownloadInBackground(url) {
       }
     }
 
-    startExtensionDownload({ url: baseUrl, saveAs: false });
+    startExtensionDownload({ url: baseUrl, saveAs: true });
   } catch {
-    startExtensionDownload({ url, saveAs: false });
+    startExtensionDownload({ url, saveAs: true });
   }
 }
 
@@ -178,7 +278,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 
   // Direct media/image element or non-YT/IG link: auto-resolve & download directly
   if (info.srcUrl && !/youtube\.com|youtu\.be|instagram\.com/i.test(info.srcUrl)) {
-    startExtensionDownload({ url: info.srcUrl, saveAs: false });
+    startExtensionDownload({ url: info.srcUrl, saveAs: true });
     return;
   }
 
@@ -198,18 +298,23 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 // Listen for messages from popup, offscreen, or content scripts
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === "startOffscreenDownload") {
-    startExtensionDownload({ url: request.url, filename: request.filename }).then(() => {
-      sendResponse({ success: true });
+    startExtensionDownload({ url: request.url, filename: request.filename, saveAs: true }).then((result) => {
+      sendResponse(result);
     });
     return true;
   }
 
   if (request.action === "pauseOffscreenDownload") {
-    chrome.runtime.sendMessage({ action: "offscreenPauseDownload", id: request.id }).catch(() => {});
     getExtDownloads().then(async (list) => {
       const idx = list.findIndex((d) => d.id === request.id);
       if (idx >= 0) {
-        list[idx] = { ...list[idx], state: "paused", speedBps: 0 };
+        const item = list[idx];
+        if (item.downloadId) {
+          chrome.downloads.pause(item.downloadId, () => void chrome.runtime.lastError);
+        } else {
+          chrome.runtime.sendMessage({ action: "offscreenPauseDownload", id: request.id }).catch(() => {});
+        }
+        list[idx] = { ...item, state: "paused", speedBps: 0 };
         await setExtDownloads(list);
       }
       sendResponse({ success: true });
@@ -225,6 +330,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         return;
       }
       const item = list[idx];
+      if (item.downloadId) {
+        chrome.downloads.resume(item.downloadId, () => void chrome.runtime.lastError);
+        list[idx] = { ...item, state: "downloading", speedBps: 0 };
+        await setExtDownloads(list);
+        trackNativeDownload(item.id, item.downloadId);
+        sendResponse({ success: true });
+        return;
+      }
       list[idx] = { ...item, state: "downloading", speedBps: 0 };
       await setExtDownloads(list);
       await ensureOffscreen();
@@ -241,11 +354,17 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   }
 
   if (request.action === "cancelOffscreenDownload") {
-    chrome.runtime.sendMessage({ action: "offscreenCancelDownload", id: request.id }).catch(() => {});
     getExtDownloads().then(async (list) => {
       const idx = list.findIndex((d) => d.id === request.id);
       if (idx >= 0) {
-        list[idx] = { ...list[idx], state: "canceled", speedBps: 0 };
+        const item = list[idx];
+        if (item.downloadId) {
+          chrome.downloads.cancel(item.downloadId, () => void chrome.runtime.lastError);
+          stopTrackingNativeDownload(item.downloadId);
+        } else {
+          chrome.runtime.sendMessage({ action: "offscreenCancelDownload", id: request.id }).catch(() => {});
+        }
+        list[idx] = { ...item, state: "canceled", speedBps: 0 };
         await setExtDownloads(list);
       }
       sendResponse({ success: true });
@@ -347,35 +466,29 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       );
     };
 
-    tryDownload(false);
+    tryDownload(true);
     return true;
   }
 
   if (request.action === "downloadMedia") {
-    chrome.downloads.download(
-      {
-        url: request.url,
-        filename: request.filename || "toolverse_download.mp4",
-        saveAs: true,
-      },
-      (downloadId) => {
-        if (chrome.runtime.lastError) {
-          sendResponse({ success: false, error: chrome.runtime.lastError.message });
-        } else {
-          sendResponse({ success: true, downloadId });
-        }
-      }
-    );
+    startExtensionDownload({
+      url: request.url,
+      filename: request.filename || "toolverse_download.mp4",
+      saveAs: true,
+    }).then((result) => {
+      sendResponse(result);
+    });
     return true; // Keep message channel open for async response
   }
 
   if (request.action === "downloadThumbnail" && request.videoId) {
-    chrome.downloads.download({
+    startExtensionDownload({
       url: `https://i.ytimg.com/vi/${request.videoId}/maxresdefault.jpg`,
       filename: `youtube_thumb_${request.videoId}.jpg`,
       saveAs: true,
+    }).then((result) => {
+      sendResponse(result);
     });
-    sendResponse({ success: true });
     return true;
   }
 });

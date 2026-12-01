@@ -18,6 +18,7 @@ import {
   Send,
 } from "lucide-react";
 import { Container } from "@/components/Container";
+import { DpdpNotice } from "@/components/DpdpNotice";
 import { HowToUse } from "@/components/HowToUse";
 import { apiUrl, fetchApi } from "@/lib/apiBase";
 import { copyTextNative, getFrontendOrigin } from "@/lib/capacitor";
@@ -636,6 +637,10 @@ function UrlShortenerContent() {
             </button>
             
           </div>
+          <DpdpNotice
+            className="mt-3"
+            purpose="The destination URL and selected expiry are stored on Toolverse's Cloudflare backend to serve the short link."
+          />
           {/* Recent Shortened URLs (persisted per-browser) */}
       {hasHydrated && recentUrls.length > 0 ? (
         <div className="mx-auto mt-5 max-w-6xl">

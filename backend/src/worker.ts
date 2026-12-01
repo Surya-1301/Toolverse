@@ -1759,6 +1759,57 @@ async function handleP2pRoutes(
   return notFound("P2P route not found.");
 }
 
+async function purgeExpiredRecords(env: Env) {
+  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
+
+  await env.DB.prepare(
+    "DELETE FROM pastes WHERE expires_at IS NOT NULL AND expires_at <= ?",
+  )
+    .bind(nowIso)
+    .run();
+
+  await env.DB.prepare(
+    "DELETE FROM links WHERE expires_at IS NOT NULL AND expires_at <= ?",
+  )
+    .bind(nowIso)
+    .run();
+
+  const expiredImages = await env.DB.prepare(
+    "SELECT id, r2_key FROM images WHERE expires_at IS NOT NULL AND expires_at <= ? LIMIT 100",
+  )
+    .bind(nowIso)
+    .all<{ id: string; r2_key: string | null }>();
+
+  for (const row of expiredImages.results ?? []) {
+    if (row.r2_key) {
+      await env.FILES_BUCKET.delete(row.r2_key).catch(() => {});
+    }
+    await env.DB.prepare("DELETE FROM images WHERE id = ?").bind(row.id).run();
+  }
+
+  const expiredFiles = await env.DB.prepare(
+    "SELECT id, r2_key FROM files WHERE expires_at IS NOT NULL AND expires_at <= ? LIMIT 100",
+  )
+    .bind(nowIso)
+    .all<{ id: string; r2_key: string | null }>();
+
+  for (const row of expiredFiles.results ?? []) {
+    if (row.r2_key) {
+      await env.FILES_BUCKET.delete(row.r2_key).catch(() => {});
+    }
+    await env.DB.prepare("DELETE FROM files WHERE id = ?").bind(row.id).run();
+  }
+
+  try {
+    await env.DB.prepare("DELETE FROM p2p_rooms WHERE expires_at <= ?")
+      .bind(nowMs)
+      .run();
+  } catch {
+    // p2p_rooms table is created lazily on first P2P session
+  }
+}
+
 export default {
   async fetch(request: Request, env: Env) {
     try {
@@ -1783,5 +1834,13 @@ export default {
         },
       );
     }
+  },
+
+  async scheduled(
+    _controller: ScheduledController,
+    env: Env,
+    ctx: ExecutionContext,
+  ) {
+    ctx.waitUntil(purgeExpiredRecords(env));
   },
 };

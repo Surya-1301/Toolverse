@@ -13,6 +13,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { Container } from "@/components/Container";
+import { DpdpNotice } from "@/components/DpdpNotice";
 import { HowToUse } from "@/components/HowToUse";
 
 function getImageApiBaseUrl() {
@@ -297,6 +298,10 @@ export default function BackgroundRemoverPage() {
               Clear
             </button>
           </div>
+          <DpdpNotice
+            className="mt-3"
+            purpose="Your image is sent to the Toolverse image API (Render + remove.bg) solely to remove the background and is not retained after processing."
+          />
         </div>
 
         <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 light:border-slate-900/10 light:bg-white">

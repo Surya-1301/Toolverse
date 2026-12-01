@@ -16,6 +16,7 @@ import {
   Music,
 } from "lucide-react";
 import { Container } from "@/components/Container";
+import { DpdpNotice } from "@/components/DpdpNotice";
 import { HowToUse } from "@/components/HowToUse";
 import {
   PRIVATE_YT_BACKEND,
@@ -531,6 +532,7 @@ export default function YoutubeDownloaderPage() {
                   </button>
                 ) : null}
               </div>
+              <DpdpNotice purpose="Optional cookies are stored only in your browser's localStorage and sent to the Toolverse download server solely to fetch your requested video." />
             </div>
           ) : null}
         </div>

@@ -64,7 +64,7 @@ const responseNotes = [
   },
 ];
 
-const SUPPORT_EMAIL = "contact.toolverse@gmail.com";
+const SUPPORT_EMAIL = "support.toolversee@gmail.com";
 
 export default function ContactPage() {
   const [form, setForm] = useState({
@@ -202,7 +202,7 @@ export default function ContactPage() {
             <p className="text-sm text-slate-500 light:text-slate-500">Recommended email format</p>
 
             <p className="mt-1 break-all font-mono text-sm text-slate-200 light:text-slate-800">
-              contact.toolverse@gmail.com
+              support.toolversee@gmail.com
             </p>
           </div>
         </div>

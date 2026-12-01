@@ -15,6 +15,7 @@ import {
   Music,
 } from "lucide-react";
 import { Container } from "@/components/Container";
+import { DpdpNotice } from "@/components/DpdpNotice";
 import { HowToUse } from "@/components/HowToUse";
 import { PRIVATE_YT_BACKEND, PRIVATE_YT_KEY } from "@/lib/downloadServers";
 import { apiFetch, downloadFile, isNative, readTextNative } from "@/lib/capacitor";
@@ -597,6 +598,7 @@ export default function InstagramReelsDownloaderPage() {
                   </button>
                 ) : null}
               </div>
+              <DpdpNotice purpose="Optional session cookies are stored only in your browser's localStorage and sent to the Toolverse download server solely to fetch your requested media." />
             </div>
           ) : null}
         </div>

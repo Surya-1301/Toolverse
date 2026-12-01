@@ -15,6 +15,7 @@ import {
   Upload,
 } from "lucide-react";
 import { Container } from "@/components/Container";
+import { DpdpNotice } from "@/components/DpdpNotice";
 import { HowToUse } from "@/components/HowToUse";
 import { formatFileSize } from "@/lib/formatFileSize";
 import { fetchApi, getApiBaseUrl } from "@/lib/apiBase";
@@ -315,6 +316,10 @@ export default function ImageHostPage() {
               Clear
             </button>
           </div>
+          <DpdpNotice
+            className="mt-3"
+            purpose="Your uploaded image and metadata are stored on Toolverse's Cloudflare backend (D1 + R2) until expiry or deletion."
+          />
         </div>
 
         <div className="min-w-0 rounded-3xl border border-white/10 bg-white/[0.03] p-4 sm:p-6 light:border-slate-900/10 light:bg-white">
