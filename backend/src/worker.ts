@@ -8,8 +8,24 @@ export interface Env {
 type ExpiryValue = "never" | "1h" | "1d" | "7d" | "30d";
 
 const FRONTEND_ORIGIN = "https://toolversee.site";
+const ALLOWED_ORIGINS = new Set([
+  "https://toolversee.site",
+  "https://www.toolversee.site",
+  "https://toolversee.pages.dev",
+  "http://localhost:3000",
+  "https://localhost",
+  "capacitor://localhost",
+]);
+
+function resolveCorsOrigin(request?: Request) {
+  const origin = request?.headers.get("Origin")?.replace(/\/+$/, "");
+  if (origin && ALLOWED_ORIGINS.has(origin)) {
+    return origin;
+  }
+  return FRONTEND_ORIGIN;
+}
+
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
   "Access-Control-Allow-Headers":
     "Content-Type, Authorization, X-Requested-With, Accept, Origin",
@@ -21,6 +37,23 @@ function withCors(headers?: HeadersInit) {
     ...corsHeaders,
     ...(headers || {}),
   };
+}
+
+function applyResponseHeaders(response: Response, request: Request): Response {
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", resolveCorsOrigin(request));
+  headers.set("Vary", "Origin");
+  if (!headers.has("X-Content-Type-Options")) {
+    headers.set("X-Content-Type-Options", "nosniff");
+  }
+  if (!headers.has("Referrer-Policy")) {
+    headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
 }
 
 function json(data: unknown, init?: ResponseInit) {
@@ -858,8 +891,13 @@ async function synthesizeNeuralTTSFull(
       return error("Image file is required.");
     }
 
-    if (!encrypted && !file.type.startsWith("image/")) {
-      return error("Please upload a valid image file.");
+    if (
+      !encrypted &&
+      (!file.type.startsWith("image/") || file.type === "image/svg+xml")
+    ) {
+      return error(
+        "Please upload a valid raster image file (PNG, JPG, WebP, GIF, AVIF).",
+      );
     }
 
     const maxSize = 25 * 1024 * 1024;
@@ -1068,12 +1106,20 @@ async function synthesizeNeuralTTSFull(
       .bind(id)
       .run();
 
+    const contentType = image.encrypted
+      ? "application/octet-stream"
+      : image.mime_type || "application/octet-stream";
+    const extraHeaders: Record<string, string> = {};
+    if (contentType === "image/svg+xml") {
+      extraHeaders["Content-Security-Policy"] = "sandbox";
+      extraHeaders["Content-Disposition"] = "attachment";
+    }
+
     return new Response(object.body, {
-      headers: cacheHeaders(
-        image.encrypted
-          ? "application/octet-stream"
-          : image.mime_type || "application/octet-stream",
-      ),
+      headers: {
+        ...cacheHeaders(contentType),
+        ...extraHeaders,
+      },
     });
   }
 
@@ -1816,22 +1862,26 @@ export default {
       const url = new URL(request.url);
       if (request.method !== "OPTIONS" && url.pathname.startsWith("/api/p2p/")) {
         const p2pResponse = await handleP2pRoutes(url.pathname, request, env);
-        if (p2pResponse) return p2pResponse;
+        if (p2pResponse) return applyResponseHeaders(p2pResponse, request);
       }
-      return await route(request, env);
+      const response = await route(request, env);
+      return applyResponseHeaders(response, request);
     } catch (caughtError) {
       console.error(caughtError);
 
-      return json(
-        {
-          error:
-            caughtError instanceof Error
-              ? caughtError.message
-              : "Internal server error.",
-        },
-        {
-          status: 500,
-        },
+      return applyResponseHeaders(
+        json(
+          {
+            error:
+              caughtError instanceof Error
+                ? caughtError.message
+                : "Internal server error.",
+          },
+          {
+            status: 500,
+          },
+        ),
+        request,
       );
     }
   },

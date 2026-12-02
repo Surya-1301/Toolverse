@@ -18,6 +18,8 @@ app = FastAPI(
 
 ALLOWED_ORIGINS = [
     "http://localhost:3000",
+    "https://toolversee.site",
+    "https://www.toolversee.site",
     "https://toolversee.pages.dev",
     "https://localhost",
     "capacitor://localhost",

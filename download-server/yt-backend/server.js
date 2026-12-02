@@ -1514,7 +1514,17 @@ app.get("/api/test-embed", async (req, res) => {
   res.json(results);
 });
 
-app.get("/api/diag", async (req, res) => {
+function requireDebugEnabled(req, res, next) {
+  const debugEnabled =
+    process.env.ENABLE_DEBUG === "true" ||
+    process.env.NODE_ENV !== "production";
+  if (!debugEnabled) {
+    return res.status(404).json({ error: "Not found." });
+  }
+  return next();
+}
+
+app.get("/api/diag", requireDebugEnabled, async (req, res) => {
   try {
     let rawCookies = "";
     if (fs.existsSync(COOKIES_PATH)) {
@@ -1577,7 +1587,7 @@ app.get("/api/diag", async (req, res) => {
   }
 });
 
-app.get("/api/debug-direct", async (req, res) => {
+app.get("/api/debug-direct", requireDebugEnabled, async (req, res) => {
   const videoId = String(req.query.v || "ni78Ft1bXPU").trim();
   const logs = [];
   const activeCookieHeader = SERVER_COOKIE_HEADER;
@@ -1630,7 +1640,7 @@ app.get("/api/debug-direct", async (req, res) => {
   res.json({ logs, hasProxy: !!process.env.PROXY_URL, proxyDispatcher: !!proxyDispatcher, proxyInitError, rawProxyUrl: process.env.PROXY_URL ? process.env.PROXY_URL.replace(/:[^:@]+@/, ":***@") : null });
 });
 
-app.get("/api/debug-player", async (req, res) => {
+app.get("/api/debug-player", requireDebugEnabled, async (req, res) => {
   const videoId = String(req.query.v || "Ph9WRhlPacY").trim();
   const activeCookieHeader = SERVER_COOKIE_HEADER;
   const sapisidHash = getSapisidHash(activeCookieHeader);
@@ -1714,7 +1724,7 @@ app.get("/api/debug-player", async (req, res) => {
   });
 });
 
-app.get("/api/debug-ytdlp", async (req, res) => {
+app.get("/api/debug-ytdlp", requireDebugEnabled, async (req, res) => {
   const videoId = String(req.query.v || "Ph9WRhlPacY").trim();
   const testUrl = `https://www.youtube.com/watch?v=${videoId}`;
   const startTime = Date.now();

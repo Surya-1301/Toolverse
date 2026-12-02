@@ -21,7 +21,17 @@ function escapeHtml(value: string) {
   return value
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function sanitizeHref(rawUrl: string) {
+  const decoded = rawUrl.replace(/&amp;/g, "&").trim();
+  if (/^(https?:\/\/|mailto:|\/|#)/i.test(decoded)) {
+    return rawUrl;
+  }
+  return "#";
 }
 
 function inlineMarkdown(value: string) {
@@ -29,7 +39,9 @@ function inlineMarkdown(value: string) {
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|\W)\*([^*\n]+)\*/g, "$1<em>$2</em>")
-    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, text, href) => {
+      return `<a href="${sanitizeHref(href)}" rel="noopener noreferrer">${text}</a>`;
+    });
 }
 
 type Block =
