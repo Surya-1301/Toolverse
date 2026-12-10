@@ -1068,10 +1068,10 @@ async function synthesizeNeuralTTSFull(
    * IMAGE DIRECT
    */
 
-  const imageDirectMatch = pathname.match(/^\/api\/image\/([^/]+)\/direct$/);
+  const imageDirectMatch = pathname.match(/^\/(?:api\/image\/([^/]+)\/direct|i\/([^/]+))$/);
 
   if (imageDirectMatch && request.method === "GET") {
-    const id = imageDirectMatch[1];
+    const id = imageDirectMatch[1] || imageDirectMatch[2];
 
     const image = await env.DB.prepare(
       `
@@ -1305,10 +1305,10 @@ async function synthesizeNeuralTTSFull(
    * FILE DOWNLOAD
    */
 
-  const fileDownloadMatch = pathname.match(/^\/api\/file\/([^/]+)\/download$/);
+  const fileDownloadMatch = pathname.match(/^\/(?:api\/file\/([^/]+)\/download|f\/([^/]+))$/);
 
   if (fileDownloadMatch && request.method === "GET") {
-    const id = fileDownloadMatch[1];
+    const id = fileDownloadMatch[1] || fileDownloadMatch[2];
 
     const file = await env.DB.prepare(
       `

@@ -21,7 +21,7 @@ import { formatFileSize } from "@/lib/formatFileSize";
 import { fetchApi, getApiBaseUrl } from "@/lib/apiBase";
 import { copyTextNative } from "@/lib/capacitor";
 
-const uploadExpiry = "72h";
+const uploadExpiry = "1h";
 
 export default function QrGeneratorPage() {
   return (
@@ -154,8 +154,8 @@ function QrGeneratorContent() {
 
       const apiBase = getApiBaseUrl();
       const fullUrl = isImage
-        ? `${apiBase}/api/image/${data.id}/direct`
-        : `${apiBase}/api/file/${data.id}/download`;
+        ? `${apiBase}/i/${data.id}`
+        : `${apiBase}/f/${data.id}`;
 
       setText(fullUrl);
     } catch (caughtError) {
