@@ -23,7 +23,7 @@ jobs:
             APP_DIR="${APP_DIR:-$HOME/Toolverse}"
             cd "$APP_DIR"
             git pull origin main
-            npm ci
+            npm install --no-audit --no-fund
             npm run build
             if command -v pm2 >/dev/null 2>&1; then
               pm2 reload toolverse || pm2 start npm --name toolverse -- start
@@ -33,7 +33,7 @@ jobs:
 
             if [ -d "$APP_DIR/backend" ]; then
               cd "$APP_DIR/backend"
-              npm ci
+              npm install --no-audit --no-fund
               if command -v pm2 >/dev/null 2>&1; then
                 pm2 reload toolverse-backend || pm2 start "npx wrangler dev --ip 0.0.0.0 --port 8787" --name toolverse-backend
               fi
