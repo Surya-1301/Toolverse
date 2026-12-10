@@ -1,5 +1,9 @@
 # Cloudflare Pages 301 Redirects for moved/deleted routes
 
+# Redirect www to apex domain
+https://www.toolversee.site/* https://toolversee.site/:splat 301
+http://www.toolversee.site/* https://toolversee.site/:splat 301
+
 # Renamed & split categories
 /tools/text-developer-tools /tools/developer-tools/ 301
 /tools/text-developer-tools/ /tools/developer-tools/ 301
