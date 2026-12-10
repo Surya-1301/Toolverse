@@ -19,9 +19,9 @@ import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
 import { formatFileSize } from "@/lib/formatFileSize";
 import { fetchApi, getApiBaseUrl } from "@/lib/apiBase";
-import { copyTextNative, getFrontendOrigin } from "@/lib/capacitor";
+import { copyTextNative } from "@/lib/capacitor";
 
-const uploadExpiry = "never";
+const uploadExpiry = "72h";
 
 export default function QrGeneratorPage() {
   return (
@@ -157,32 +157,7 @@ function QrGeneratorContent() {
         ? `${apiBase}/api/image/${data.id}/direct`
         : `${apiBase}/api/file/${data.id}/download`;
 
-      let finalUrl = fullUrl;
-      try {
-        const shortenRes = await fetchApi("/api/shorten", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            longUrl: fullUrl,
-            expiry: uploadExpiry,
-          }),
-        });
-        if (shortenRes.ok) {
-          const shortenData = (await shortenRes.json()) as {
-            shortUrl?: string;
-            slug?: string;
-          };
-          if (shortenData.slug) {
-            finalUrl = `${getFrontendOrigin()}/go/${shortenData.slug}`;
-          } else if (shortenData.shortUrl) {
-            finalUrl = shortenData.shortUrl;
-          }
-        }
-      } catch {
-        // Fall back to the direct URL if shortening fails
-      }
-
-      setText(finalUrl);
+      setText(fullUrl);
     } catch (caughtError) {
       console.error(caughtError);
       setError(
