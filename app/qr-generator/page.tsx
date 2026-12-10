@@ -18,8 +18,8 @@ import {
 import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
 import { formatFileSize } from "@/lib/formatFileSize";
-import { fetchApi } from "@/lib/apiBase";
-import { copyTextNative, getFrontendOrigin } from "@/lib/capacitor";
+import { fetchApi, getApiBaseUrl } from "@/lib/apiBase";
+import { copyTextNative } from "@/lib/capacitor";
 
 const uploadExpiry = "never";
 
@@ -152,10 +152,37 @@ function QrGeneratorContent() {
         return;
       }
 
-      const frontendOrigin = getFrontendOrigin();
-      const fullUrl = `${frontendOrigin}/share-file?id=${data.id}`;
+      const apiBase = getApiBaseUrl();
+      const fullUrl = isImage
+        ? `${apiBase}/api/image/${data.id}/direct`
+        : `${apiBase}/api/file/${data.id}/download`;
 
-      setText(fullUrl);
+      let finalUrl = fullUrl;
+      try {
+        const shortenRes = await fetchApi("/api/shorten", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            longUrl: fullUrl,
+            expiry: uploadExpiry,
+          }),
+        });
+        if (shortenRes.ok) {
+          const shortenData = (await shortenRes.json()) as {
+            shortUrl?: string;
+            slug?: string;
+          };
+          if (shortenData.shortUrl) {
+            finalUrl = shortenData.shortUrl;
+          } else if (shortenData.slug) {
+            finalUrl = `${apiBase}/go/${shortenData.slug}`;
+          }
+        }
+      } catch {
+        // Fall back to the direct URL if shortening fails
+      }
+
+      setText(finalUrl);
     } catch (caughtError) {
       console.error(caughtError);
       setError(
@@ -229,8 +256,7 @@ function QrGeneratorContent() {
         </h1>
 
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
-          Create QR codes for URLs, text, PDFs, images, and files. Upload a file
-          to generate a QR code for its shareable link.
+          QR codes for links, text, and files — upload one to QR its share link.
         </p>
       </div>
 
