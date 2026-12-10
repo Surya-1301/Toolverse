@@ -19,7 +19,7 @@ import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
 import { formatFileSize } from "@/lib/formatFileSize";
 import { fetchApi, getApiBaseUrl } from "@/lib/apiBase";
-import { copyTextNative } from "@/lib/capacitor";
+import { copyTextNative, getFrontendOrigin } from "@/lib/capacitor";
 
 const uploadExpiry = "never";
 
@@ -172,10 +172,10 @@ function QrGeneratorContent() {
             shortUrl?: string;
             slug?: string;
           };
-          if (shortenData.shortUrl) {
+          if (shortenData.slug) {
+            finalUrl = `${getFrontendOrigin()}/go/${shortenData.slug}`;
+          } else if (shortenData.shortUrl) {
             finalUrl = shortenData.shortUrl;
-          } else if (shortenData.slug) {
-            finalUrl = `${apiBase}/go/${shortenData.slug}`;
           }
         }
       } catch {

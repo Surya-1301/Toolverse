@@ -1,0 +1,39 @@
+name: Deploy to Oracle VM
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy via SSH to Oracle VM
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.ORACLE_HOST }}
+          username: ${{ secrets.ORACLE_USER }}
+          key: ${{ secrets.ORACLE_SSH_KEY }}
+          port: ${{ secrets.ORACLE_PORT || 22 }}
+          script: |
+            set -e
+            APP_DIR="${{ secrets.ORACLE_APP_DIR }}"
+            APP_DIR="${APP_DIR:-$HOME/Toolverse}"
+            cd "$APP_DIR"
+            git pull origin main
+            npm ci
+            npm run build
+            if command -v pm2 >/dev/null 2>&1; then
+              pm2 reload toolverse || pm2 start npm --name toolverse -- start
+            else
+              echo "pm2 not found; please restart your app process."
+            fi
+
+            if [ -d "$APP_DIR/backend" ]; then
+              cd "$APP_DIR/backend"
+              npm ci
+              if command -v pm2 >/dev/null 2>&1; then
+                pm2 reload toolverse-backend || pm2 start "npx wrangler dev --ip 0.0.0.0 --port 8787" --name toolverse-backend
+              fi
+            fi
