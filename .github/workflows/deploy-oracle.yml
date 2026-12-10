@@ -16,6 +16,7 @@ jobs:
           username: ${{ secrets.ORACLE_USER }}
           key: ${{ secrets.ORACLE_SSH_KEY }}
           port: ${{ secrets.ORACLE_PORT || 22 }}
+          command_timeout: 30m
           script: |
             set -e
             APP_DIR="${{ secrets.ORACLE_APP_DIR }}"
