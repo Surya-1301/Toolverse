@@ -35,8 +35,8 @@ export function getApiBaseCandidates() {
   return unique([
     normalizeConfiguredUrl(process.env.NEXT_PUBLIC_API_BASE_URL),
 
-    // Use only the deployed Cloudflare Worker API.
-    "https://toolverse-api.toolversee.workers.dev",
+    // Use the deployed Cloudflare Worker custom domain.
+    "https://api.toolversee.site",
   ]);
 }
 
