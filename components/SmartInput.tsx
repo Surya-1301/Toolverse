@@ -116,6 +116,42 @@ function detectContent(value: string): SmartDetection {
     };
   }
 
+  // 2b. TikTok, X (Twitter), Reddit, LinkedIn Link
+  const socialMatch = trimmed.match(
+    /(?:https?:\/\/)?(?:www\.|vm\.|vt\.|m\.)?(?:tiktok\.com|x\.com|twitter\.com|reddit\.com|redd\.it|linkedin\.com|lnkd\.in)\/\S+/i
+  );
+  if (socialMatch) {
+    return {
+      type: "video-downloader",
+      label: "Social Media Link detected",
+      badge: "Video / Image",
+      badgeColor: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+      description:
+        "Download TikTok, X (Twitter), Reddit, or LinkedIn videos and images in HD.",
+      icon: Clapperboard,
+      iconColor: "text-sky-400",
+      iconBg: "bg-sky-500/15 border-sky-500/30",
+      actions: [
+        {
+          label: "Download Video / Image",
+          href: `/video-downloader/?url=${encoded}`,
+          icon: Clapperboard,
+          primary: true,
+        },
+        {
+          label: "Shorten Link",
+          href: `/url-shortener/?url=${encoded}`,
+          icon: Scissors,
+        },
+        {
+          label: "Create QR Code",
+          href: `/qr-generator/?text=${encoded}`,
+          icon: QrCode,
+        },
+      ],
+    };
+  }
+
   // 2a. Pinterest Link
   const pinMatch = trimmed.match(
     /(?:https?:\/\/)?(?:[a-z]{2,3}\.)?(?:pinterest\.[a-z.]+|pin\.it)\/\S+/i

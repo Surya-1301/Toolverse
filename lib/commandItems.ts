@@ -488,6 +488,22 @@ export const COMMAND_ITEMS: CommandItem[] = [
     keywords: ["music downloader", "mp3 download", "audio downloader"],
   },
   {
+    id: "video-downloader",
+    title: "All-in-One Video Downloader",
+    description: "Download videos and images from TikTok, X (Twitter), Reddit, and LinkedIn.",
+    href: "/video-downloader/",
+    category: "Download",
+    keywords: [
+      "tiktok",
+      "twitter",
+      "x.com",
+      "reddit",
+      "linkedin",
+      "video downloader",
+      "social media downloader",
+    ],
+  },
+  {
     id: "pinterest-downloader",
     title: "Pinterest Downloader",
     description: "Download Pinterest videos, GIFs, Idea Pins, and original images.",

@@ -1780,6 +1780,352 @@ app.get("/api/debug-ytdlp", requireDebugEnabled, async (req, res) => {
 });
 
 // Video metadata + full resource table.
+async function fetchTikTokDirect(rawUrl) {
+  try {
+    const apiUrl = `https://www.tikwm.com/api/?url=${encodeURIComponent(rawUrl)}&hd=1`;
+    const res = await fetch(apiUrl, {
+      headers: { "User-Agent": "Toolverse/1.0" },
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    const d = json?.data;
+    if (!d) return null;
+
+    const title = d.title || "TikTok Video";
+    const uploader = d.author?.nickname
+      ? `${d.author.nickname}${d.author.unique_id ? ` (@${d.author.unique_id})` : ""}`
+      : null;
+    const thumbnail = d.cover || d.origin_cover || null;
+    const resources = [];
+
+    if (d.hdplay) {
+      resources.push({
+        id: "tt-vid-hd",
+        quality: 1080,
+        ext: "mp4",
+        size: Number(d.hd_size) || 0,
+        sizeLabel: "HD (No Watermark)",
+        hasAudio: true,
+        fps: null,
+        directUrl: d.hdplay,
+      });
+    }
+    if (d.play) {
+      resources.push({
+        id: "tt-vid-sd",
+        quality: 720,
+        ext: "mp4",
+        size: Number(d.size) || 0,
+        sizeLabel: "No Watermark",
+        hasAudio: true,
+        fps: null,
+        directUrl: d.play,
+      });
+    }
+    if (Array.isArray(d.images)) {
+      d.images.forEach((imgUrl, idx) => {
+        if (imgUrl) {
+          resources.push({
+            id: `tt-img-${idx + 1}`,
+            quality: 1080,
+            ext: "jpg",
+            size: 0,
+            sizeLabel: "Original",
+            hasAudio: false,
+            fps: null,
+            isImage: true,
+            directUrl: imgUrl,
+          });
+        }
+      });
+    }
+
+    if (resources.length === 0) return null;
+    return { title, thumbnail, uploader, resources };
+  } catch (err) {
+    console.error("[tiktok] fetchTikTokDirect error:", err.message);
+    return null;
+  }
+}
+
+async function fetchLinkedInDirect(rawUrl) {
+  try {
+    const res = await fetch(rawUrl, {
+      redirect: "follow",
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      },
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+
+    let title =
+      html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+      html.match(/<title>([^<]+)<\/title>/i)?.[1] ||
+      "LinkedIn Post";
+    title = title.replace(/\s*\|\s*LinkedIn.*$/i, "").trim();
+
+    const ogImage =
+      html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)?.[1] || null;
+    const ogVideo =
+      html.match(/<meta[^>]+property=["']og:video["'][^>]+content=["']([^"']+)["']/i)?.[1] || null;
+
+    const resources = [];
+    const seen = new Set();
+    const addRes = (item) => {
+      if (!item.directUrl || seen.has(item.directUrl)) return;
+      seen.add(item.directUrl);
+      resources.push(item);
+    };
+
+    if (ogVideo) {
+      addRes({
+        id: "li-vid-1",
+        quality: 720,
+        ext: "mp4",
+        size: 0,
+        sizeLabel: null,
+        hasAudio: true,
+        fps: null,
+        directUrl: ogVideo.replace(/&amp;/g, "&"),
+      });
+    }
+
+    const mp4Matches = html.match(/https:\/\/dms\.licdn\.com\/[^"'\s\\]+\.mp4[^"'\s\\]*/gi) || [];
+    for (const m of mp4Matches) {
+      addRes({
+        id: `li-vid-${resources.length + 1}`,
+        quality: 720,
+        ext: "mp4",
+        size: 0,
+        sizeLabel: null,
+        hasAudio: true,
+        fps: null,
+        directUrl: m.replace(/&amp;/g, "&"),
+      });
+    }
+
+    if (resources.length === 0 && ogImage) {
+      addRes({
+        id: "li-img-1",
+        quality: 1080,
+        ext: "jpg",
+        size: 0,
+        sizeLabel: "Original",
+        hasAudio: false,
+        fps: null,
+        isImage: true,
+        directUrl: ogImage.replace(/&amp;/g, "&"),
+      });
+    }
+
+    if (resources.length === 0) return null;
+    return { title, thumbnail: ogImage, uploader: null, resources };
+  } catch (err) {
+    console.error("[linkedin] fetchLinkedInDirect error:", err.message);
+    return null;
+  }
+}
+
+async function fetchTwitterDirect(rawUrl) {
+  try {
+    const match = rawUrl.match(/(?:x\.com|twitter\.com)\/([^/]+)\/status\/(\d+)/i);
+    if (!match) return null;
+    const [, user, statusId] = match;
+    const apiUrl = `https://api.fxtwitter.com/${user}/status/${statusId}`;
+    const res = await fetch(apiUrl, {
+      headers: { "User-Agent": "Toolverse/1.0" },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const tweet = data?.tweet;
+    if (!tweet) return null;
+
+    const title = (tweet.text || `Tweet by @${tweet.author?.screen_name || user}`).slice(0, 120);
+    const uploader = tweet.author?.name
+      ? `${tweet.author.name} (@${tweet.author.screen_name || user})`
+      : `@${user}`;
+    let thumbnail = tweet.media?.mosaic?.formats?.jpeg || null;
+
+    const resources = [];
+    const seen = new Set();
+    const addRes = (item) => {
+      if (!item.directUrl || seen.has(item.directUrl)) return;
+      seen.add(item.directUrl);
+      resources.push(item);
+    };
+
+    // Videos & GIFs
+    if (Array.isArray(tweet.media?.videos)) {
+      for (const v of tweet.media.videos) {
+        if (v.url) {
+          addRes({
+            id: `x-vid-${resources.length + 1}`,
+            quality: Number(v.height) || 720,
+            ext: "mp4",
+            size: 0,
+            sizeLabel: null,
+            hasAudio: v.type !== "gif",
+            fps: null,
+            directUrl: v.url,
+          });
+          if (!thumbnail && v.thumbnail_url) thumbnail = v.thumbnail_url;
+        }
+      }
+    }
+
+    // Photos
+    if (Array.isArray(tweet.media?.photos)) {
+      for (const p of tweet.media.photos) {
+        if (p.url) {
+          const extMatch = p.url.match(/\.(jpg|jpeg|png|webp|gif)(?:\?|$)/i);
+          addRes({
+            id: `x-img-${resources.length + 1}`,
+            quality: Number(p.height) || 1080,
+            ext: extMatch ? extMatch[1].toLowerCase() : "jpg",
+            size: 0,
+            sizeLabel: "Original",
+            hasAudio: false,
+            fps: null,
+            isImage: true,
+            directUrl: p.url,
+          });
+          if (!thumbnail) thumbnail = p.url;
+        }
+      }
+    }
+
+    if (resources.length === 0) return null;
+    return { title, thumbnail, uploader, resources };
+  } catch (err) {
+    console.error("[twitter] fetchTwitterDirect error:", err.message);
+    return null;
+  }
+}
+
+async function fetchRedditDirect(rawUrl) {
+  try {
+    const headers = {
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+      Accept: "application/json,text/html;q=0.9,*/*;q=0.8",
+    };
+
+    // Follow redirects (especially /s/ share links and redd.it)
+    const headRes = await fetch(rawUrl, { redirect: "follow", headers });
+    const finalUrl = (headRes.url || rawUrl).split("?")[0].replace(/\/+$/, "");
+    const jsonUrl = finalUrl.endsWith(".json") ? finalUrl : `${finalUrl}.json`;
+
+    const jsonRes = await fetch(jsonUrl, { headers });
+    if (!jsonRes.ok) return null;
+    const data = await jsonRes.json();
+    const post = Array.isArray(data)
+      ? data[0]?.data?.children?.[0]?.data
+      : data?.data?.children?.[0]?.data;
+    if (!post) return null;
+
+    const target = post.crosspost_parent_list?.[0] || post;
+    const title = post.title || "Reddit Post";
+    const uploader = post.author ? `u/${post.author}` : null;
+    let thumbnail =
+      target.thumbnail && /^https?:\/\//i.test(target.thumbnail)
+        ? target.thumbnail.replace(/&amp;/g, "&")
+        : null;
+
+    const resources = [];
+    const seen = new Set();
+    const addRes = (item) => {
+      if (!item.directUrl || seen.has(item.directUrl)) return;
+      seen.add(item.directUrl);
+      resources.push(item);
+    };
+
+    // 1. Reddit-hosted video
+    const rv = target.secure_media?.reddit_video || target.media?.reddit_video;
+    if (rv?.fallback_url) {
+      const vidUrl = rv.fallback_url.replace(/&amp;/g, "&");
+      addRes({
+        id: `reddit-vid-1`,
+        quality: Number(rv.height) || 720,
+        ext: "mp4",
+        size: 0,
+        sizeLabel: null,
+        hasAudio: !rv.is_gif,
+        fps: null,
+        directUrl: vidUrl,
+      });
+    }
+
+    // 2. Gallery (multiple images)
+    if (target.is_gallery && target.media_metadata) {
+      const items = target.gallery_data?.items || Object.keys(target.media_metadata).map((id) => ({ media_id: id }));
+      for (const item of items) {
+        const meta = target.media_metadata[item.media_id];
+        const rawImg = meta?.s?.u || meta?.s?.gif;
+        if (rawImg) {
+          const imgUrl = rawImg.replace(/&amp;/g, "&");
+          const extMatch = imgUrl.match(/\.(jpg|jpeg|png|webp|gif)(?:\?|$)/i);
+          addRes({
+            id: `reddit-img-${resources.length + 1}`,
+            quality: Number(meta?.s?.y) || 1080,
+            ext: extMatch ? extMatch[1].toLowerCase() : "jpg",
+            size: 0,
+            sizeLabel: "Original",
+            hasAudio: false,
+            fps: null,
+            isImage: true,
+            directUrl: imgUrl,
+          });
+          if (!thumbnail) thumbnail = imgUrl;
+        }
+      }
+    }
+
+    // 3. Direct image URL
+    const destUrl = (target.url_overridden_by_dest || target.url || "").replace(/&amp;/g, "&");
+    if (/\.(jpg|jpeg|png|webp|gif)(?:\?|$)/i.test(destUrl)) {
+      const extMatch = destUrl.match(/\.(jpg|jpeg|png|webp|gif)(?:\?|$)/i);
+      addRes({
+        id: `reddit-img-${resources.length + 1}`,
+        quality: 1080,
+        ext: extMatch ? extMatch[1].toLowerCase() : "jpg",
+        size: 0,
+        sizeLabel: "Original",
+        hasAudio: false,
+        fps: null,
+        isImage: true,
+        directUrl: destUrl,
+      });
+      if (!thumbnail) thumbnail = destUrl;
+    }
+
+    // 4. Preview image fallback
+    if (resources.length === 0 && target.preview?.images?.[0]?.source?.url) {
+      const prevUrl = target.preview.images[0].source.url.replace(/&amp;/g, "&");
+      addRes({
+        id: "reddit-img-1",
+        quality: Number(target.preview.images[0].source.height) || 1080,
+        ext: "jpg",
+        size: 0,
+        sizeLabel: "Original",
+        hasAudio: false,
+        fps: null,
+        isImage: true,
+        directUrl: prevUrl,
+      });
+      if (!thumbnail) thumbnail = prevUrl;
+    }
+
+    if (resources.length === 0) return null;
+    return { title, thumbnail, uploader, resources };
+  } catch (err) {
+    console.error("[reddit] fetchRedditDirect error:", err.message);
+    return null;
+  }
+}
+
 async function fetchPinterestDirect(rawUrl) {
   try {
     const res = await fetch(rawUrl, {
@@ -2035,6 +2381,102 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
       }
     } catch (pinErr) {
       console.error("[pinterest] direct lookup failed, falling back to yt-dlp:", pinErr.message);
+    }
+  }
+
+  // Fast direct lookup for Reddit posts (supports /s/ share links, videos, galleries, images)
+  const isReddit = /(?:^|\.)(?:reddit\.com|redd\.it)$/i.test(
+    (() => {
+      try {
+        return new URL(key).hostname;
+      } catch {
+        return "";
+      }
+    })()
+  );
+  if (isReddit) {
+    try {
+      const redditData = await fetchRedditDirect(key);
+      if (redditData && redditData.resources && redditData.resources.length > 0) {
+        if (!tempCookiePath) {
+          parseCache.set(key, { data: redditData, expires: Date.now() + CACHE_MS });
+        }
+        return res.json(redditData);
+      }
+    } catch (redditErr) {
+      console.error("[reddit] direct lookup failed, falling back to yt-dlp:", redditErr.message);
+    }
+  }
+
+  // Fast direct lookup for X (Twitter) posts (videos, GIFs, photos)
+  const isTwitter = /(?:^|\.)(?:x\.com|twitter\.com)$/i.test(
+    (() => {
+      try {
+        return new URL(key).hostname;
+      } catch {
+        return "";
+      }
+    })()
+  );
+  if (isTwitter) {
+    try {
+      const xData = await fetchTwitterDirect(key);
+      if (xData && xData.resources && xData.resources.length > 0) {
+        if (!tempCookiePath) {
+          parseCache.set(key, { data: xData, expires: Date.now() + CACHE_MS });
+        }
+        return res.json(xData);
+      }
+    } catch (xErr) {
+      console.error("[twitter] direct lookup failed, falling back to yt-dlp:", xErr.message);
+    }
+  }
+
+  // Fast direct lookup for TikTok (no-watermark MP4 + photo slideshows)
+  const isTikTok = /(?:^|\.)tiktok\.com$/i.test(
+    (() => {
+      try {
+        return new URL(key).hostname;
+      } catch {
+        return "";
+      }
+    })()
+  );
+  if (isTikTok) {
+    try {
+      const ttData = await fetchTikTokDirect(key);
+      if (ttData && ttData.resources && ttData.resources.length > 0) {
+        if (!tempCookiePath) {
+          parseCache.set(key, { data: ttData, expires: Date.now() + CACHE_MS });
+        }
+        return res.json(ttData);
+      }
+    } catch (ttErr) {
+      console.error("[tiktok] direct lookup failed, falling back to yt-dlp:", ttErr.message);
+    }
+  }
+
+  // Fast direct lookup for LinkedIn posts (videos + images)
+  const isLinkedIn = /(?:^|\.)(?:linkedin\.com|lnkd\.in)$/i.test(
+    (() => {
+      try {
+        return new URL(key).hostname;
+      } catch {
+        return "";
+      }
+    })()
+  );
+  if (isLinkedIn) {
+    try {
+      const liData = await fetchLinkedInDirect(key);
+      if (liData && liData.resources && liData.resources.length > 0) {
+        if (!tempCookiePath) {
+          parseCache.set(key, { data: liData, expires: Date.now() + CACHE_MS });
+        }
+        return res.json(liData);
+      }
+    } catch (liErr) {
+      console.error("[linkedin] direct lookup failed, falling back to yt-dlp:", liErr.message);
     }
   }
 

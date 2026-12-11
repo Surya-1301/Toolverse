@@ -930,6 +930,34 @@ export const toolSeo: Record<string, ToolSeo> = {
       },
     ],
   },
+  "video-downloader": {
+    slug: "video-downloader",
+    title: "All-in-One Video & Image Downloader - TikTok, X, Reddit & LinkedIn",
+    description:
+      "Download TikTok, X (Twitter), Reddit, and LinkedIn videos and images in HD online for free. Fast, no watermark, no signup with Toolverse.",
+    faq: [
+      {
+        q: "Which platforms are supported?",
+        a: "You can download public videos and images from TikTok, X (Twitter), Reddit, and LinkedIn in one place.",
+      },
+      {
+        q: "Are TikTok videos downloaded without watermark?",
+        a: "Yes, TikTok videos are fetched in clean MP4 format without watermarks when available.",
+      },
+      {
+        q: "Does Reddit video download include audio?",
+        a: "Yes, Reddit videos are downloaded with audio merged into a single MP4 file.",
+      },
+      {
+        q: "Can I download X (Twitter) and LinkedIn images too?",
+        a: "Yes, both videos/GIFs and original images from supported posts are extracted for download.",
+      },
+      {
+        q: "Is this video downloader free?",
+        a: "Yes, it is 100% free with no limits and no account required.",
+      },
+    ],
+  },
   "pinterest-downloader": {
     slug: "pinterest-downloader",
     title: "Pinterest Downloader - Download Pinterest Videos, GIFs & Images in HD",
