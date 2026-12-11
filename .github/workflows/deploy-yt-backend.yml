@@ -1,0 +1,30 @@
+name: Deploy yt-backend to Azure
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "download-server/yt-backend/**"
+      - "download-server/Dockerfile.yt-backend"
+      - "download-server/docker-compose.yml"
+      - "download-server/docker-compose.azure.yml"
+      - ".github/workflows/deploy-yt-backend.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to Azure VM via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.AZURE_VM_HOST }}
+          username: ${{ secrets.AZURE_VM_USER }}
+          key: ${{ secrets.AZURE_VM_SSH_KEY }}
+          script: |
+            set -e
+            cd ~/Toolverse
+            git pull origin main
+            cd download-server
+            docker compose up -d --build yt-backend
