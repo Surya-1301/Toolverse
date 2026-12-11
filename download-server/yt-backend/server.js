@@ -2018,9 +2018,26 @@ async function fetchRedditDirect(rawUrl) {
     const finalUrl = (headRes.url || rawUrl).split("?")[0].replace(/\/+$/, "");
     const jsonUrl = finalUrl.endsWith(".json") ? finalUrl : `${finalUrl}.json`;
 
+    let data = null;
     const jsonRes = await fetch(jsonUrl, { headers });
-    if (!jsonRes.ok) return null;
-    const data = await jsonRes.json();
+    if (jsonRes.ok) {
+      data = await jsonRes.json();
+    } else {
+      // Fallback 1: old.reddit.com
+      const oldUrl = jsonUrl.replace("://www.reddit.com", "://old.reddit.com").replace("://reddit.com", "://old.reddit.com");
+      const oldRes = await fetch(oldUrl, { headers });
+      if (oldRes.ok) {
+        data = await oldRes.json();
+      } else {
+        // Fallback 2: api.reddit.com/api/info/?id=t3_<postId>
+        const idMatch = finalUrl.match(/\/comments\/([a-z0-9]+)/i);
+        if (idMatch) {
+          const apiRes = await fetch(`https://api.reddit.com/api/info/?id=t3_${idMatch[1]}`, { headers });
+          if (apiRes.ok) data = await apiRes.json();
+        }
+      }
+    }
+    if (!data) return null;
     const post = Array.isArray(data)
       ? data[0]?.data?.children?.[0]?.data
       : data?.data?.children?.[0]?.data;
