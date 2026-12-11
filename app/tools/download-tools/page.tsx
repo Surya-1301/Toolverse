@@ -22,13 +22,6 @@ const tools = [
     icon: <Clapperboard className="h-6 w-6" />,
   },
   {
-    title: "Audio Downloader",
-    description:
-      "Download audio from YouTube and other platforms as high-quality MP3 audio.",
-    href: "/music-downloader/",
-    icon: <Music className="h-6 w-6" />,
-  },
-  {
     title: "Instagram Downloader",
     description: "Download Instagram reels, posts and carousels in HD.",
     href: "/instagram-reels-downloader/",
@@ -40,6 +33,13 @@ const tools = [
       "Download Pinterest videos, GIFs, Idea Pins, and original high-resolution images.",
     href: "/pinterest-downloader/",
     icon: <ImageIcon className="h-6 w-6" />,
+  },
+  {
+    title: "Audio Downloader",
+    description:
+      "Download audio from YouTube and other platforms as high-quality MP3 audio.",
+    href: "/music-downloader/",
+    icon: <Music className="h-6 w-6" />,
   },
   {
     title: "Audio Converter",
