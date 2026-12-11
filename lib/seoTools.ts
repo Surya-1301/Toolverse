@@ -930,6 +930,34 @@ export const toolSeo: Record<string, ToolSeo> = {
       },
     ],
   },
+  "pinterest-downloader": {
+    slug: "pinterest-downloader",
+    title: "Pinterest Downloader - Download Pinterest Videos, GIFs & Images in HD",
+    description:
+      "Download Pinterest videos, Idea Pins, GIFs, and original high-resolution images online for free. Fast, no watermark, no signup with Toolverse.",
+    faq: [
+      {
+        q: "Can I download Pinterest videos and images?",
+        a: "Yes, paste any Pinterest Pin URL or pin.it shortlink to download HD MP4 videos and original-resolution images.",
+      },
+      {
+        q: "Does it support Idea Pins and GIFs?",
+        a: "Yes, Idea Pins and animated GIFs are extracted as downloadable MP4 or image files.",
+      },
+      {
+        q: "Is the Pinterest downloader free?",
+        a: "Yes, downloading Pinterest videos and images is completely free with no limits and no signup required.",
+      },
+      {
+        q: "Are downloaded Pinterest videos and images watermark-free?",
+        a: "Yes, all downloaded MP4 videos and original images are saved cleanly without any added watermarks.",
+      },
+      {
+        q: "Does it work on mobile devices and pin.it shortlinks?",
+        a: "Yes, it works on iOS, Android, and desktop browsers, and supports both full pinterest.com URLs and pin.it shortlinks.",
+      },
+    ],
+  },
   "instagram-reels-downloader": {
     slug: "instagram-reels-downloader",
     title: "Instagram Downloader - Download Reels, Videos, Posts, Photos & Stories in HD",

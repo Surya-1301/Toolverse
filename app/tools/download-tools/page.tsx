@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Clapperboard,
   Film,
+  Image as ImageIcon,
   Music,
   Waves,
 } from "lucide-react";
@@ -32,6 +33,13 @@ const tools = [
     description: "Download Instagram reels, posts and carousels in HD.",
     href: "/instagram-reels-downloader/",
     icon: <Film className="h-6 w-6" />,
+  },
+  {
+    title: "Pinterest Downloader",
+    description:
+      "Download Pinterest videos, GIFs, Idea Pins, and original high-resolution images.",
+    href: "/pinterest-downloader/",
+    icon: <ImageIcon className="h-6 w-6" />,
   },
   {
     title: "Audio Converter",

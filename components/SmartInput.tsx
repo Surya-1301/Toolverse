@@ -116,6 +116,42 @@ function detectContent(value: string): SmartDetection {
     };
   }
 
+  // 2a. Pinterest Link
+  const pinMatch = trimmed.match(
+    /(?:https?:\/\/)?(?:[a-z]{2,3}\.)?(?:pinterest\.[a-z.]+|pin\.it)\/\S+/i
+  );
+  if (pinMatch) {
+    return {
+      type: "pinterest",
+      label: "Pinterest Link detected",
+      badge: "Video / Image",
+      badgeColor: "bg-rose-500/15 text-rose-300 border-rose-500/30",
+      description:
+        "Download Pinterest videos, GIFs, Idea Pins, or original high-resolution images.",
+      icon: Clapperboard,
+      iconColor: "text-rose-400",
+      iconBg: "bg-rose-500/15 border-rose-500/30",
+      actions: [
+        {
+          label: "Download Video / Image",
+          href: `/pinterest-downloader/?url=${encoded}`,
+          icon: Clapperboard,
+          primary: true,
+        },
+        {
+          label: "Shorten Link",
+          href: `/url-shortener/?url=${encoded}`,
+          icon: Scissors,
+        },
+        {
+          label: "Create QR Code",
+          href: `/qr-generator/?text=${encoded}`,
+          icon: QrCode,
+        },
+      ],
+    };
+  }
+
   // 2. Instagram Link
   const igMatch = trimmed.match(
     /(?:https?:\/\/)?(?:www\.)?(?:instagram\.com\/(?:p|reel|tv)\/)([\w-]+)/i

@@ -111,7 +111,7 @@ const categoryCards = [
   {
     title: "Download Tools",
     description:
-      "Download YouTube videos, music, Instagram reels, and convert audio — all from your browser.",
+      "Download YouTube videos, music, Instagram reels, Pinterest videos/images, and convert audio — all from your browser.",
     href: "/tools/download-tools/",
     icon: <Download className="h-7 w-7" />,
     status: "live" as const,

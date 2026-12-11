@@ -488,6 +488,21 @@ export const COMMAND_ITEMS: CommandItem[] = [
     keywords: ["music downloader", "mp3 download", "audio downloader"],
   },
   {
+    id: "pinterest-downloader",
+    title: "Pinterest Downloader",
+    description: "Download Pinterest videos, GIFs, Idea Pins, and original images.",
+    href: "/pinterest-downloader/",
+    category: "Download",
+    keywords: [
+      "pinterest",
+      "pin.it",
+      "pinterest video",
+      "pinterest image",
+      "pinterest downloader",
+      "idea pin",
+    ],
+  },
+  {
     id: "instagram-reels-downloader",
     title: "Instagram Downloader",
     description: "Download Instagram reels, videos, posts, photos, carousels, and stories.",

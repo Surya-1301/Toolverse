@@ -1780,6 +1780,168 @@ app.get("/api/debug-ytdlp", requireDebugEnabled, async (req, res) => {
 });
 
 // Video metadata + full resource table.
+async function fetchPinterestDirect(rawUrl) {
+  try {
+    const res = await fetch(rawUrl, {
+      redirect: "follow",
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+      },
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+
+    let title = "Pinterest Pin";
+    let uploader = null;
+    let thumbnail = null;
+    const resources = [];
+    const seenUrls = new Set();
+
+    const addResource = (item) => {
+      if (!item.directUrl || seenUrls.has(item.directUrl)) return;
+      seenUrls.add(item.directUrl);
+      resources.push(item);
+    };
+
+    const metaTitle =
+      html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+      html.match(/<title>([^<]+)<\/title>/i)?.[1];
+    if (metaTitle) {
+      title = metaTitle.replace(/\s*\|\s*Pinterest.*$/i, "").trim() || title;
+    }
+
+    const ogImage =
+      html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i)?.[1];
+    if (ogImage) thumbnail = ogImage;
+
+    // 1. Parse __PWS_DATA__ JSON if present
+    const pwsMatch = html.match(/<script[^>]+id=["']__PWS_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
+    if (pwsMatch) {
+      try {
+        const pws = JSON.parse(pwsMatch[1]);
+        const stack = [pws];
+        while (stack.length > 0) {
+          const node = stack.pop();
+          if (!node || typeof node !== "object") continue;
+          if (Array.isArray(node)) {
+            for (const item of node) stack.push(item);
+            continue;
+          }
+
+          if (!uploader && node.pinner && (node.pinner.full_name || node.pinner.username)) {
+            uploader = node.pinner.full_name || node.pinner.username;
+          }
+          if (node.title && typeof node.title === "string" && node.title.trim()) {
+            title = node.title.trim();
+          } else if (node.grid_title && typeof node.grid_title === "string" && node.grid_title.trim()) {
+            title = node.grid_title.trim();
+          }
+
+          // Video list
+          if (node.videos && node.videos.video_list && typeof node.videos.video_list === "object") {
+            const entries = Object.entries(node.videos.video_list);
+            for (const [keyName, v] of entries) {
+              if (v && typeof v.url === "string" && /\.mp4/i.test(v.url)) {
+                const height = Number(v.height) || (keyName.includes("720") ? 720 : 480);
+                addResource({
+                  id: `pin-vid-${resources.length + 1}`,
+                  quality: height,
+                  ext: "mp4",
+                  size: 0,
+                  sizeLabel: null,
+                  hasAudio: true,
+                  fps: null,
+                  directUrl: v.url,
+                });
+                if (!thumbnail && v.thumbnail) thumbnail = v.thumbnail;
+              }
+            }
+          }
+
+          // Original image
+          if (node.images && node.images.orig && typeof node.images.orig.url === "string") {
+            const imgUrl = node.images.orig.url;
+            const extMatch = imgUrl.match(/\.(jpg|jpeg|png|webp|gif)(?:\?|$)/i);
+            addResource({
+              id: `pin-img-${resources.length + 1}`,
+              quality: Number(node.images.orig.height) || 1080,
+              ext: extMatch ? extMatch[1].toLowerCase() : "jpg",
+              size: 0,
+              sizeLabel: "Original",
+              hasAudio: false,
+              fps: null,
+              isImage: true,
+              directUrl: imgUrl,
+            });
+            if (!thumbnail) thumbnail = imgUrl;
+          }
+
+          for (const val of Object.values(node)) {
+            if (val && typeof val === "object") stack.push(val);
+          }
+        }
+      } catch {
+        /* ignore JSON parse errors and fall back to regex */
+      }
+    }
+
+    // 2. Fallback regex for MP4 URLs in HTML
+    if (!resources.some((r) => !r.isImage)) {
+      const mp4Matches = html.match(/https:\/\/v\d*\.pinimg\.com\/videos\/[^"'\s\\]+\.mp4/gi) || [];
+      for (const mp4 of mp4Matches) {
+        addResource({
+          id: `pin-vid-${resources.length + 1}`,
+          quality: mp4.includes("720p") ? 720 : 480,
+          ext: "mp4",
+          size: 0,
+          sizeLabel: null,
+          hasAudio: true,
+          fps: null,
+          directUrl: mp4,
+        });
+      }
+    }
+
+    // 3. Fallback to og:image (upgraded to /originals/ if possible)
+    if (resources.length === 0 && ogImage) {
+      const origUrl = ogImage.replace(/\/\d+x\d*\//, "/originals/");
+      const extMatch = origUrl.match(/\.(jpg|jpeg|png|webp|gif)(?:\?|$)/i);
+      addResource({
+        id: "pin-img-1",
+        quality: 1080,
+        ext: extMatch ? extMatch[1].toLowerCase() : "jpg",
+        size: 0,
+        sizeLabel: "Original",
+        hasAudio: false,
+        fps: null,
+        isImage: true,
+        directUrl: origUrl,
+      });
+    }
+
+    if (resources.length === 0) return null;
+    // Sort videos first (highest quality), then images
+    resources.sort((a, b) => {
+      if (Boolean(a.isImage) !== Boolean(b.isImage)) return a.isImage ? 1 : -1;
+      return (b.quality || 0) - (a.quality || 0);
+    });
+
+    return {
+      title,
+      thumbnail: thumbnail || resources[0]?.directUrl || null,
+      uploader,
+      resources,
+    };
+  } catch (err) {
+    console.error("[pinterest] fetchPinterestDirect error:", err.message);
+    return null;
+  }
+}
+
 app.post("/api/info", rateLimit(30), async (req, res) => {
   const { url, cookies } = req.body || {};
   if (!isValidUrl(url)) {
@@ -1849,6 +2011,30 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
       if (storyErr.isStoryEmpty) {
         return res.status(404).json({ error: storyErr.message });
       }
+    }
+  }
+
+  // Fast direct lookup for Pinterest Pins (videos, GIFs, images, idea pins)
+  const isPinterest = /(?:^|\.)(?:pinterest\.[a-z.]+|pin\.it)$/i.test(
+    (() => {
+      try {
+        return new URL(key).hostname;
+      } catch {
+        return "";
+      }
+    })()
+  );
+  if (isPinterest) {
+    try {
+      const pinData = await fetchPinterestDirect(key);
+      if (pinData && pinData.resources && pinData.resources.length > 0) {
+        if (!tempCookiePath) {
+          parseCache.set(key, { data: pinData, expires: Date.now() + CACHE_MS });
+        }
+        return res.json(pinData);
+      }
+    } catch (pinErr) {
+      console.error("[pinterest] direct lookup failed, falling back to yt-dlp:", pinErr.message);
     }
   }
 
