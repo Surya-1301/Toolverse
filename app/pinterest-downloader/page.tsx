@@ -200,11 +200,25 @@ export default function PinterestDownloaderPage() {
       const dlUrl = buildDownloadUrl(resItem);
       const ext = resItem.ext || (resItem.isImage ? "jpg" : "mp4");
       const filename = `${sanitizeForFilename(details?.title || "pinterest_media")}.${ext}`;
-      await downloadFile(dlUrl, filename);
+      if (isNative()) {
+        await downloadFile(dlUrl, filename);
+      } else {
+        const res = await fetch(dlUrl);
+        if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Download failed.");
     } finally {
-      setDownloadingId(null);
+      setDownloadingId((prev) => (prev === resItem.id ? null : prev));
     }
   };
 
@@ -221,8 +235,7 @@ export default function PinterestDownloaderPage() {
           Pinterest Downloader
         </h1>
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
-          Paste a Pinterest link and download videos, GIFs, Idea Pins, or
-          original high-resolution images. Free, fast and private.
+          Paste a Pinterest link to download videos, GIFs, and images in original quality. Free, fast, private.
         </p>
       </div>
 
@@ -345,14 +358,19 @@ export default function PinterestDownloaderPage() {
                         type="button"
                         onClick={() => handleDownload(v)}
                         disabled={downloadingId === v.id}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:bg-emerald-500/60 disabled:cursor-not-allowed"
                       >
                         {downloadingId === v.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <span>Downloading...</span>
+                          </>
                         ) : (
-                          <Download className="h-3.5 w-3.5" />
+                          <>
+                            <Download className="h-3.5 w-3.5" />
+                            <span>Download</span>
+                          </>
                         )}
-                        <span>Download</span>
                       </button>
                     </div>
                   ))}
@@ -384,14 +402,19 @@ export default function PinterestDownloaderPage() {
                         type="button"
                         onClick={() => handleDownload(img)}
                         disabled={downloadingId === img.id}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-rose-500 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:bg-emerald-500/60 disabled:cursor-not-allowed"
                       >
                         {downloadingId === img.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            <span>Downloading...</span>
+                          </>
                         ) : (
-                          <Download className="h-3.5 w-3.5" />
+                          <>
+                            <Download className="h-3.5 w-3.5" />
+                            <span>Download</span>
+                          </>
                         )}
-                        <span>Download</span>
                       </button>
                     </div>
                   ))}
