@@ -426,6 +426,7 @@ function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
         if (!fs.existsSync(writableServerCookies)) {
           fs.copyFileSync(COOKIES_PATH, writableServerCookies);
         }
+        fs.chmodSync(writableServerCookies, 0o600);
       } catch {
         writableServerCookies = COOKIES_PATH;
       }
