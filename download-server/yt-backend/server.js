@@ -2580,13 +2580,13 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
     } else if (!key.includes("/stories/")) {
       ytDlpArgs.push("--no-playlist");
     }
-    ytDlpArgs.push(key);
+    ytDlpArgs.push(effectiveKey);
 
     const { stdout } = await runYtDlpWithFallback(
       ytDlpArgs,
       60000,
       tempCookiePath,
-      key,
+      effectiveKey,
     );
 
     let info = null;

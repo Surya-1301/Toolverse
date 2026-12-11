@@ -148,14 +148,17 @@ export default function MusicDownloaderPage() {
       if (isNative()) {
         await downloadFile(href, filename);
       } else {
+        const res = await fetch(href);
+        if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
         const a = document.createElement("a");
-        a.href = href;
+        a.href = blobUrl;
         a.download = filename;
-        a.target = "_blank";
-        a.rel = "noopener noreferrer";
         document.body.appendChild(a);
         a.click();
-        document.body.removeChild(a);
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
       }
     } catch (err: unknown) {
       setError((err as Error).message || "Download failed.");
