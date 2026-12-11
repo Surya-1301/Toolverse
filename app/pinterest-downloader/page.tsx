@@ -358,7 +358,11 @@ export default function PinterestDownloaderPage() {
                         type="button"
                         onClick={() => handleDownload(v)}
                         disabled={downloadingId === v.id}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:bg-emerald-500/60 disabled:cursor-not-allowed"
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition ${
+                          downloadingId === v.id
+                            ? "bg-emerald-500/60 cursor-not-allowed"
+                            : "bg-emerald-600 hover:bg-emerald-500"
+                        }`}
                       >
                         {downloadingId === v.id ? (
                           <>
@@ -402,7 +406,11 @@ export default function PinterestDownloaderPage() {
                         type="button"
                         onClick={() => handleDownload(img)}
                         disabled={downloadingId === img.id}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:bg-emerald-500/60 disabled:cursor-not-allowed"
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition ${
+                          downloadingId === img.id
+                            ? "bg-emerald-500/60 cursor-not-allowed"
+                            : "bg-emerald-600 hover:bg-emerald-500"
+                        }`}
                       >
                         {downloadingId === img.id ? (
                           <>

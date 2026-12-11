@@ -405,8 +405,7 @@ export default function InstagramReelsDownloaderPage() {
           Instagram Downloader
         </h1>
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
-          Download Instagram reels, videos, posts, photos, carousels, and stories in full HD quality.
-          Fast, free, and watermark-free.
+          Download Instagram reels, posts, photos, and stories in full HD — free, fast, no watermark.
         </p>
       </div>
 
