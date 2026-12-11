@@ -422,13 +422,12 @@ function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
     let writableServerCookies = null;
     if (!isIg && !options.noCookies && !customCookiesPath && HAS_COOKIES) {
       try {
-        writableServerCookies = path.join(TMPDIR, "yt-cookies.txt");
+        writableServerCookies = path.join(TMPDIR, "yt-cookies-rw.txt");
         if (!fs.existsSync(writableServerCookies)) {
-          fs.copyFileSync(COOKIES_PATH, writableServerCookies);
+          fs.writeFileSync(writableServerCookies, fs.readFileSync(COOKIES_PATH), { mode: 0o666 });
         }
-        fs.chmodSync(writableServerCookies, 0o600);
       } catch {
-        writableServerCookies = COOKIES_PATH;
+        writableServerCookies = null;
       }
     }
     const cookiesToUse = isIg
