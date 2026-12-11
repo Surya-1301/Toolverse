@@ -419,9 +419,20 @@ function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
     const isIg = Boolean(options.isIg) || args.some((a) => /instagram\.com|instagr\.am/i.test(a));
     const isYt = Boolean(options.isYt) || args.some((a) => /youtube\.com|youtu\.be/i.test(a));
     // Never pass cookies to Instagram to prevent account bans and checkpoints.
+    let writableServerCookies = null;
+    if (!isIg && !options.noCookies && !customCookiesPath && HAS_COOKIES) {
+      try {
+        writableServerCookies = path.join(TMPDIR, "yt-cookies.txt");
+        if (!fs.existsSync(writableServerCookies)) {
+          fs.copyFileSync(COOKIES_PATH, writableServerCookies);
+        }
+      } catch {
+        writableServerCookies = COOKIES_PATH;
+      }
+    }
     const cookiesToUse = isIg
       ? null
-      : (options.noCookies ? null : (customCookiesPath || (HAS_COOKIES ? COOKIES_PATH : null)));
+      : (options.noCookies ? null : (customCookiesPath || writableServerCookies));
     const effectiveProxy = options.noProxy
       ? ""
       : (isIg ? (IG_PROXY_URL || PROXY_URL) : PROXY_URL);
