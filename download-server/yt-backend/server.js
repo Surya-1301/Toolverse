@@ -2473,6 +2473,56 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
     }
   }
 
+  // Music streaming links (Spotify, Apple Music, JioSaavn, Gaana): resolve track metadata -> ytsearch1
+  const isMusicStream = /(?:^|\.)(?:open\.spotify\.com|music\.apple\.com|jiosaavn\.com|saavn\.com|gaana\.com)$/i.test(
+    (() => {
+      try {
+        return new URL(key).hostname;
+      } catch {
+        return "";
+      }
+    })()
+  );
+  let effectiveKey = key;
+  if (isMusicStream) {
+    try {
+      let queryTitle = null;
+      if (/open\.spotify\.com/i.test(key)) {
+        const oembedRes = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(key)}`);
+        if (oembedRes.ok) {
+          const oe = await oembedRes.json();
+          if (oe?.title) queryTitle = oe.title;
+        }
+      }
+      if (!queryTitle) {
+        const pageRes = await fetch(key, {
+          redirect: "follow",
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+          },
+        });
+        if (pageRes.ok) {
+          const html = await pageRes.text();
+          const ogTitle =
+            html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+            html.match(/<title>([^<]+)<\/title>/i)?.[1];
+          if (ogTitle) {
+            queryTitle = ogTitle
+              .replace(/\s*[-|]\s*(?:Spotify|Apple Music|JioSaavn|Gaana).*$/i, "")
+              .replace(/\s*on Apple Music$/i, "")
+              .trim();
+          }
+        }
+      }
+      if (queryTitle) {
+        effectiveKey = `ytsearch1:${queryTitle}`;
+      }
+    } catch (musicErr) {
+      console.error("[music-stream] metadata lookup failed:", musicErr.message);
+    }
+  }
+
   // Fast direct lookup for LinkedIn posts (videos + images)
   const isLinkedIn = /(?:^|\.)(?:linkedin\.com|lnkd\.in)$/i.test(
     (() => {

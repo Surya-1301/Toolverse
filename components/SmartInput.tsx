@@ -116,6 +116,42 @@ function detectContent(value: string): SmartDetection {
     };
   }
 
+  // 2c. Audio Platforms (YouTube Music, Spotify, Apple Music, JioSaavn, Gaana, SoundCloud, Bandcamp, Mixcloud, Audiomack)
+  const audioMatch = trimmed.match(
+    /(?:https?:\/\/)?(?:www\.|m\.|open\.|music\.)?(?:music\.youtube\.com|open\.spotify\.com|music\.apple\.com|jiosaavn\.com|saavn\.com|gaana\.com|soundcloud\.com|on\.soundcloud\.com|bandcamp\.com|mixcloud\.com|audiomack\.com)\/\S+/i
+  );
+  if (audioMatch) {
+    return {
+      type: "music-downloader",
+      label: "Audio Link detected",
+      badge: "MP3 Audio",
+      badgeColor: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+      description:
+        "Download high-quality MP3 audio from SoundCloud, Bandcamp, Mixcloud, or Audiomack.",
+      icon: Clapperboard,
+      iconColor: "text-emerald-400",
+      iconBg: "bg-emerald-500/15 border-emerald-500/30",
+      actions: [
+        {
+          label: "Download MP3",
+          href: `/music-downloader/?url=${encoded}`,
+          icon: Clapperboard,
+          primary: true,
+        },
+        {
+          label: "Shorten Link",
+          href: `/url-shortener/?url=${encoded}`,
+          icon: Scissors,
+        },
+        {
+          label: "Create QR Code",
+          href: `/qr-generator/?text=${encoded}`,
+          icon: QrCode,
+        },
+      ],
+    };
+  }
+
   // 2b. TikTok, X (Twitter), Reddit, LinkedIn Link
   const socialMatch = trimmed.match(
     /(?:https?:\/\/)?(?:www\.|vm\.|vt\.|m\.)?(?:tiktok\.com|x\.com|twitter\.com|reddit\.com|redd\.it|linkedin\.com|lnkd\.in)\/\S+/i

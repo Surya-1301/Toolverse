@@ -199,8 +199,7 @@ export default function MusicDownloaderPage() {
           Audio Downloader
         </h1>
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
-          Paste a link and extract the audio as MP3, OGG, WAV or OPUS. Works
-          with YouTube, SoundCloud, TikTok and more. Free, no signup.
+          Paste a link, download the audio as MP3, OGG, WAV, or OPUS 
         </p>
       </div>
 
