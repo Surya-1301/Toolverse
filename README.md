@@ -49,6 +49,8 @@ Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 5
 |---|---|
 | YouTube Downloader | Download YouTube videos up to 4K & MP3 audio with multi-client extraction |
 | FB & IG Downloader | Download Facebook & Instagram Reels, videos, carousels, and photos in high resolution |
+| Pinterest Downloader | Download Pinterest videos, GIFs, Idea Pins, and original high-resolution images |
+| All-in-One Video Downloader | Download videos and images from TikTok, X (Twitter), and LinkedIn |
 | Music Downloader | Extract high-bitrate audio streams directly to 320kbps MP3 |
 | Audio Converter | Convert MP3, WAV, OGG, and M4A directly in the browser |
 
@@ -239,6 +241,8 @@ Toolverse/
 │  ├─ tools/                     # Tool index & category directory
 │  ├─ youtube-downloader/        # YouTube video/audio downloader UI
 │  ├─ instagram-reels-downloader/# FB & IG Downloader (Facebook & Instagram media UI)
+│  ├─ pinterest-downloader/      # Pinterest video, GIF, Idea Pin & image downloader UI
+│  ├─ video-downloader/          # All-in-One Video Downloader (TikTok, X, LinkedIn)
 │  ├─ music-downloader/          # Music & high-bitrate MP3 extractor
 │  ├─ paste/, paste-view/        # Paste creation & viewing
 │  ├─ file/, file-share/         # Hosted & P2P WebRTC file sharing
@@ -471,14 +475,6 @@ Base URL: `NEXT_PUBLIC_IMAGE_API_BASE_URL`
 
 ---
 
-## SEO & Indexing
-
-- **Self-referencing Canonical URLs:** Every tool and category page outputs an explicit canonical link (`https://toolversee.pages.dev/[slug]/`) matching the Next.js `trailingSlash: true` specification.
-- **Structured Data:** Automated `FAQPage` and `BreadcrumbList` Schema.org JSON-LD dynamically injected into every tool page via `lib/seoTools.ts` and `components/SeoFaq.tsx`.
-- **Sitemap & Robots:** Clean static `public/sitemap.xml` and `public/robots.txt` referencing all public tools, blog articles, and categories.
-- **Clean 301 Redirects:** Legacy or merged URLs are routed cleanly via `public/_redirects` to avoid redirect chains.
-
----
 
 ## License
 
