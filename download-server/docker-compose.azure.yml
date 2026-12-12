@@ -10,6 +10,7 @@ services:
     restart: unless-stopped
     environment:
       - PORT=3000
+      - NODE_OPTIONS=--dns-result-order=ipv4first
       - CORS_ORIGIN=${CORS_ORIGIN:-*}
       - API_KEY=${API_KEY:-}
       - COOKIES_B64=${COOKIES_B64:-}
