@@ -48,7 +48,7 @@ Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 5
 | Tool | What it does |
 |---|---|
 | YouTube Downloader | Download YouTube videos up to 4K & MP3 audio with multi-client extraction |
-| Instagram Reels Downloader | Download Instagram Reels, videos, carousels, and photos in high resolution |
+| FB & IG Downloader | Download Facebook & Instagram Reels, videos, carousels, and photos in high resolution |
 | Music Downloader | Extract high-bitrate audio streams directly to 320kbps MP3 |
 | Audio Converter | Convert MP3, WAV, OGG, and M4A directly in the browser |
 
@@ -173,7 +173,7 @@ Conversion Tools category.
 
 **Cloudflare Worker API.** Sharing tools (paste, URL shortener, image/file hosting) run on the Toolverse API — Cloudflare Workers with D1 metadata and R2 file storage.
 
-**Download backend.** Media downloaders (YouTube 4K/1080p, Instagram Reels, MP3 audio) are handled by a dedicated Node.js + `yt-dlp` + `ffmpeg` microservice running in Docker on an Azure Linux VM, terminated with automated Let's Encrypt HTTPS via Caddy.
+**Download backend.** Media downloaders (YouTube 4K/1080p, Facebook & Instagram Reels, Pinterest, TikTok/X/LinkedIn, MP3 audio) are handled by a dedicated Node.js + `yt-dlp` + `ffmpeg` microservice running in Docker on an Azure Linux VM, terminated with automated Let's Encrypt HTTPS via Caddy.
 
 **Image backend.** Background removal and PDF compression run on the Toolverse image API (FastAPI + remove.bg + Ghostscript).
 
@@ -238,7 +238,7 @@ Toolverse/
 ├─ app/                          # Next.js App Router pages & tool routes
 │  ├─ tools/                     # Tool index & category directory
 │  ├─ youtube-downloader/        # YouTube video/audio downloader UI
-│  ├─ instagram-reels-downloader/# Instagram Reels & media downloader UI
+│  ├─ instagram-reels-downloader/# FB & IG Downloader (Facebook & Instagram media UI)
 │  ├─ music-downloader/          # Music & high-bitrate MP3 extractor
 │  ├─ paste/, paste-view/        # Paste creation & viewing
 │  ├─ file/, file-share/         # Hosted & P2P WebRTC file sharing
