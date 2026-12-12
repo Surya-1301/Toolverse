@@ -520,11 +520,14 @@ export const COMMAND_ITEMS: CommandItem[] = [
   },
   {
     id: "instagram-reels-downloader",
-    title: "Instagram Downloader",
-    description: "Download Instagram reels, videos, posts, photos, carousels, and stories.",
+    title: "FB & IG Downloader",
+    description: "Download Facebook & Instagram reels, videos, posts, photos, carousels, and stories.",
     href: "/instagram-reels-downloader/",
     category: "Download",
     keywords: [
+      "facebook",
+      "fb download",
+      "fb reels",
       "instagram",
       "reels downloader",
       "ig download",

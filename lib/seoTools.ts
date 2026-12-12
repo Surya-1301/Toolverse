@@ -988,24 +988,28 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "instagram-reels-downloader": {
     slug: "instagram-reels-downloader",
-    title: "Instagram Downloader - Download Reels, Videos, Posts, Photos & Stories in HD",
+    title: "FB & IG Downloader - Download Facebook & Instagram Reels, Videos & Stories in HD",
     description:
-      "Download Instagram reels, videos, posts, photos, carousels, and stories in HD online for free. Fast, watermark-free download with Toolverse.",
+      "Download Facebook & Instagram reels, videos, posts, photos, carousels, and stories in HD online for free. Fast, watermark-free download with Toolverse.",
     faq: [
+      {
+        q: "Can I download Facebook videos and reels?",
+        a: "Yes, paste any public Facebook video, reel, or fb.watch link to download it in HD MP4.",
+      },
       {
         q: "Can I download Instagram photos and carousels?",
         a: "Yes, paste the link of any Instagram post or carousel to download full-resolution JPG photos.",
       },
       {
-        q: "How do I download an Instagram reel or video?",
-        a: "Copy the link from Instagram, paste it into the tool, and click Get download links to download the video in HD MP4.",
+        q: "How do I download a Facebook or Instagram reel?",
+        a: "Copy the link from Facebook or Instagram, paste it into the tool, and click Fetch to download the video in HD MP4.",
       },
       {
         q: "Does it support Instagram stories?",
         a: "Yes, you can download public stories and videos with audio.",
       },
       {
-        q: "Is the Instagram downloader free?",
+        q: "Is the FB & IG Downloader free?",
         a: "Yes, downloading reels, posts, photos, and stories is completely free with no limits and no signup required.",
       },
       {

@@ -55,6 +55,7 @@ function sanitizeForFilename(title: string): string {
 function looksLikeInstagramUrl(input: string): boolean {
   const s = input.trim();
   if (/^@?[A-Za-z0-9_.-]{1,30}$/.test(s)) return true;
+  if (/(?:facebook\.com|fb\.watch|fb\.com)\//i.test(s)) return true;
   return (
     (s.includes("instagram.com/") || s.includes("instagr.am/")) &&
     /(?:reel|reels|p|tv|stories|story|s|share\/(?:reel|p|story|stories))\/([A-Za-z0-9_.-]+)/i.test(s)
@@ -156,11 +157,11 @@ export default function InstagramReelsDownloaderPage() {
   async function fetchInfo() {
     const clean = url.trim();
     if (!clean) {
-      setError("Paste an Instagram link first.");
+      setError("Paste a Facebook or Instagram link first.");
       return;
     }
     if (!looksLikeInstagramUrl(clean)) {
-      setError("Please enter a valid Instagram reel, video, post, photo, or story link.");
+      setError("Please enter a valid Facebook or Instagram reel, video, post, photo, or story link.");
       return;
     }
 
@@ -402,17 +403,17 @@ export default function InstagramReelsDownloaderPage() {
       </div>
       <div className="mx-auto max-w-3xl text-center">
         <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">
-          Instagram Downloader
+          FB & IG Downloader
         </h1>
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
-          Download Instagram reels, posts, photos, and stories in full HD — free, fast, no watermark.
+          Download reels, posts, photos, and stories in full HD —  Free, fast, private.
         </p>
       </div>
 
       <div className="mx-auto mt-10 max-w-3xl rounded-3xl border border-white/10 bg-white/[0.03] p-4 sm:p-6 light:border-slate-900/10 light:bg-white shadow-xl">
         <label className="block">
           <span className="mb-1.5 block text-sm font-medium text-slate-300 light:text-slate-700">
-            Instagram URL
+            Facebook or Instagram URL
           </span>
           <div className="flex gap-2">
             <input
@@ -420,7 +421,7 @@ export default function InstagramReelsDownloaderPage() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && fetchInfo()}
-              placeholder="https://www.instagram.com/reel/..., /p/..., /stories/... or @username"
+              placeholder="https://www.instagram.com/reel/..., https://www.facebook.com/..., or @username"
               className={inputClass}
               inputMode="url"
             />
@@ -774,13 +775,13 @@ export default function InstagramReelsDownloaderPage() {
 
       <div className="mt-10">
         <HowToUse
-          title="How to use Instagram Downloader"
+          title="How to use FB & IG Downloader"
           subtitle=""
           steps={[
             {
               title: "Find the content",
               description:
-                "Open Instagram and find the reel, post, video, carousel photo, or story you want to save.",
+                "Open Facebook or Instagram and find the reel, post, video, carousel photo, or story you want to save.",
               icon: <Film className="h-5 w-5" />,
             },
             {

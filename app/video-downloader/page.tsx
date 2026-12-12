@@ -59,7 +59,7 @@ function detectPlatform(input: string): string | null {
     if (host.includes("tiktok.com")) return "TikTok";
     if (host === "x.com" || host.endsWith(".x.com") || host.includes("twitter.com") || host === "t.co")
       return "X (Twitter)";
-    if (host.includes("reddit.com") || host === "redd.it") return "Reddit";
+    if (host.includes("reddit.com") || host === "redd.it") return null;
     if (host.includes("linkedin.com") || host === "lnkd.in") return "LinkedIn";
     return null;
   } catch {
@@ -135,7 +135,7 @@ export default function VideoDownloaderPage() {
     if (e) e.preventDefault();
     const targetUrl = url.trim();
     if (!detectPlatform(targetUrl)) {
-      setError("Please enter a valid TikTok, X (Twitter), Reddit, or LinkedIn URL.");
+      setError("Please enter a valid TikTok, X (Twitter), or LinkedIn URL.");
       return;
     }
 
@@ -240,7 +240,7 @@ export default function VideoDownloaderPage() {
           All-in-One Downloader
         </h1>
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
-          Download videos and images from TikTok, X, Reddit, and LinkedIn in HD — free, fast, private.
+          Download videos and images from TikTok, X, and LinkedIn in HD — Free, fast, private.
         </p>
       </div>
 
@@ -248,7 +248,7 @@ export default function VideoDownloaderPage() {
         <label className="block">
           <div className="mb-1.5 flex items-center justify-between">
             <span className="text-sm font-medium text-slate-300 light:text-slate-700">
-              Video or Post URL (TikTok · X · Reddit · LinkedIn)
+              Video or Post URL (TikTok · X · LinkedIn)
             </span>
             {detectedPlatform && (
               <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-400">
@@ -262,7 +262,7 @@ export default function VideoDownloaderPage() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleFetch()}
-              placeholder="Paste TikTok, X/Twitter, Reddit, or LinkedIn URL..."
+              placeholder="Paste TikTok, X/Twitter, or LinkedIn URL..."
               className={inputClass}
               inputMode="url"
             />
@@ -453,7 +453,7 @@ export default function VideoDownloaderPage() {
             {
               title: "Find your post",
               description:
-                "Open TikTok, X (Twitter), Reddit, or LinkedIn and navigate to the video or image post.",
+                "Open TikTok, X (Twitter), or LinkedIn and navigate to the video or image post.",
               icon: <Clapperboard className="h-5 w-5" />,
             },
             {
@@ -489,7 +489,7 @@ export default function VideoDownloaderPage() {
           ]}
         />
         <div className="mt-6">
-          <DpdpNotice purpose="fetching and downloading public media from TikTok, X, Reddit, or LinkedIn URLs you provide" />
+          <DpdpNotice purpose="fetching and downloading public media from TikTok, X, or LinkedIn URLs you provide" />
         </div>
       </div>
     </Container>

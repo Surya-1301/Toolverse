@@ -279,14 +279,17 @@ export default function YoutubeDownloaderPage() {
       if (isNative()) {
         await downloadFile(href, filename);
       } else {
+        const res = await fetch(href);
+        if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
         const link = document.createElement("a");
-        link.href = href;
+        link.href = blobUrl;
         link.download = filename;
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
         document.body.appendChild(link);
         link.click();
-        document.body.removeChild(link);
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
       }
     } catch (err) {
       setError(

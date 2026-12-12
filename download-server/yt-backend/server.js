@@ -2024,26 +2024,28 @@ async function fetchRedditDirect(rawUrl) {
       Accept: "application/json,text/html;q=0.9,*/*;q=0.8",
     };
 
+    const fetchOpts = proxyDispatcher ? { headers, dispatcher: proxyDispatcher } : { headers };
+
     // Follow redirects (especially /s/ share links and redd.it)
-    const headRes = await fetch(rawUrl, { redirect: "follow", headers });
+    const headRes = await fetch(rawUrl, { redirect: "follow", ...fetchOpts });
     const finalUrl = (headRes.url || rawUrl).split("?")[0].replace(/\/+$/, "");
     const jsonUrl = finalUrl.endsWith(".json") ? finalUrl : `${finalUrl}.json`;
 
     let data = null;
-    const jsonRes = await fetch(jsonUrl, { headers });
+    const jsonRes = await fetch(jsonUrl, fetchOpts);
     if (jsonRes.ok) {
       data = await jsonRes.json();
     } else {
       // Fallback 1: old.reddit.com
       const oldUrl = jsonUrl.replace("://www.reddit.com", "://old.reddit.com").replace("://reddit.com", "://old.reddit.com");
-      const oldRes = await fetch(oldUrl, { headers });
+      const oldRes = await fetch(oldUrl, fetchOpts);
       if (oldRes.ok) {
         data = await oldRes.json();
       } else {
         // Fallback 2: api.reddit.com/api/info/?id=t3_<postId>
         const idMatch = finalUrl.match(/\/comments\/([a-z0-9]+)/i);
         if (idMatch) {
-          const apiRes = await fetch(`https://api.reddit.com/api/info/?id=t3_${idMatch[1]}`, { headers });
+          const apiRes = await fetch(`https://api.reddit.com/api/info/?id=t3_${idMatch[1]}`, fetchOpts);
           if (apiRes.ok) data = await apiRes.json();
         }
       }
