@@ -195,7 +195,33 @@ public class MainActivity extends BridgeActivity {
             }
 
             if (status >= 400) {
-                throw new Exception("HTTP " + status + ": " + conn.getResponseMessage());
+                String serverMsg = "";
+                try {
+                    InputStream errStream = conn.getErrorStream();
+                    if (errStream != null) {
+                        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream();
+                        byte[] errBuf = new byte[2048];
+                        int n;
+                        while ((n = errStream.read(errBuf)) != -1 && baos.size() < 4096) {
+                            baos.write(errBuf, 0, n);
+                        }
+                        errStream.close();
+                        String raw = baos.toString("UTF-8").trim();
+                        if (raw.startsWith("{")) {
+                            org.json.JSONObject obj = new org.json.JSONObject(raw);
+                            String detail = obj.optString("detail", "");
+                            String err = obj.optString("error", "");
+                            serverMsg = !detail.isEmpty() ? detail : err;
+                        } else if (!raw.isEmpty()) {
+                            serverMsg = raw;
+                        }
+                    }
+                } catch (Exception ignored) {}
+                throw new Exception(
+                    !serverMsg.isEmpty()
+                        ? "HTTP " + status + ": " + serverMsg
+                        : "HTTP " + status + ": " + conn.getResponseMessage()
+                );
             }
 
             long totalBytes = conn.getContentLengthLong();

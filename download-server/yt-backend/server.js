@@ -2898,6 +2898,14 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
   };
 
   try {
+    const dlTitle =
+      (req.query.title && String(req.query.title).trim()) ||
+      parseCache.get(key)?.data?.title ||
+      "";
+    const isMusicSearchPlatform =
+      /open\.spotify\.com|music\.apple\.com|jiosaavn\.com|saavn\.com|gaana\.com/i.test(key);
+    const dlTarget =
+      audioOnly && isMusicSearchPlatform && dlTitle ? `ytsearch1:${dlTitle}` : key;
     const dlExtra = key.includes("/stories/") ? [] : ["--no-playlist"];
     await runYtDlpWithFallback(
       [
@@ -2913,11 +2921,11 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
         "--no-part",
         "-o",
         outTmpl,
-        key,
+        dlTarget,
       ],
       MAX_MS,
       tempCookiePath,
-      key,
+      dlTarget,
     );
 
     const files = (await fsp.readdir(TMPDIR)).filter((f) =>
