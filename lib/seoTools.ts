@@ -958,6 +958,74 @@ export const toolSeo: Record<string, ToolSeo> = {
       },
     ],
   },
+  "tiktok-downloader": {
+    slug: "tiktok-downloader",
+    title: "TikTok Downloader - Download TikTok Videos Without Watermark in HD",
+    description:
+      "Download TikTok videos without watermark, photo slideshows, and MP3 audio online for free. Fast, no login, HD MP4 with Toolverse.",
+    faq: [
+      {
+        q: "Can I download TikTok videos without a watermark?",
+        a: "Yes, paste any public TikTok video or vm.tiktok.com link to download clean HD MP4 video without the TikTok watermark.",
+      },
+      {
+        q: "Does it support TikTok photo slideshows and MP3 audio?",
+        a: "Yes, photo carousel posts are extracted as high-resolution images and you can also download the original MP3 audio track.",
+      },
+      {
+        q: "Is the TikTok downloader free?",
+        a: "Yes, it is completely free with no download limits and no account or signup required.",
+      },
+      {
+        q: "Does it work on iPhone, Android, and desktop?",
+        a: "Yes, it runs directly in any modern browser on iOS, Android, macOS, and Windows.",
+      },
+    ],
+  },
+  "twitter-downloader": {
+    slug: "twitter-downloader",
+    title: "X / Twitter Video & GIF Downloader - Download HD MP4 & Images",
+    description:
+      "Download X (Twitter) videos, GIFs, and high-resolution photos in MP4 and JPG online for free. Fast, no login, no watermark with Toolverse.",
+    faq: [
+      {
+        q: "Can I download videos and GIFs from X (Twitter)?",
+        a: "Yes, paste any public x.com or twitter.com post URL to download HD MP4 videos and animated GIFs.",
+      },
+      {
+        q: "Can I choose video quality?",
+        a: "Yes, all available MP4 resolutions from the tweet are listed so you can pick HD or smaller file sizes.",
+      },
+      {
+        q: "Does it support multi-image tweets?",
+        a: "Yes, all attached high-resolution photos from a post are extracted for one-click download.",
+      },
+      {
+        q: "Is the X / Twitter downloader free?",
+        a: "Yes, it is 100% free with no limits and no login required.",
+      },
+    ],
+  },
+  "reddit-downloader": {
+    slug: "reddit-downloader",
+    title: "Reddit Video Downloader - Download Reddit Videos With Audio in HD",
+    description:
+      "Download Reddit videos with audio, GIFs, and gallery images in HD MP4 and JPG online for free. Fast, no signup with Toolverse.",
+    faq: [
+      {
+        q: "Do downloaded Reddit videos include audio?",
+        a: "Yes, Reddit separates video and audio streams — Toolverse automatically provides the video with audio included.",
+      },
+      {
+        q: "Does it support redd.it shortlinks and image galleries?",
+        a: "Yes, both full reddit.com/r/... post links and redd.it shortlinks are supported, including multi-image galleries.",
+      },
+      {
+        q: "Is the Reddit video downloader free?",
+        a: "Yes, it is completely free with no limits and no account required.",
+      },
+    ],
+  },
   "pinterest-downloader": {
     slug: "pinterest-downloader",
     title: "Pinterest Downloader - Download Pinterest Videos, GIFs & Images in HD",
