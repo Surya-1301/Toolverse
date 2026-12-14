@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /*?q=
 
 Sitemap: https://toolversee.site/sitemap.xml
 

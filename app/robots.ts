@@ -7,6 +7,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: "/",
+      disallow: ["/*?q="],
     },
     sitemap: "https://toolversee.site/sitemap.xml",
   };
