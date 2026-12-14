@@ -1128,7 +1128,7 @@ function extractInstagramStoryUsername(input) {
   const m = str.match(
     /(?:https?:\/\/)?(?:www\.)?instagram\.com\/(?:stories|story)\/([a-zA-Z0-9._]+)/i
   );
-  if (m) return m[1];
+  if (m && m[1].toLowerCase() !== "highlights") return m[1];
   const atMatch = str.match(/^@?([a-zA-Z0-9._]+)$/);
   if (atMatch && !str.includes("/")) return atMatch[1];
   return null;
@@ -1177,7 +1177,14 @@ async function fetchInstagramStoriesViaApify(urlOrUsername) {
 
     // Filter valid story items
     const validStories = items.filter(
-      (it) => it.media_url || it.video_url || it.thumbnail_url
+      (it) =>
+        it.media_url ||
+        it.video_url ||
+        it.thumbnail_url ||
+        it.display_url ||
+        it.url ||
+        it.video_versions?.[0]?.url ||
+        it.image_versions2?.candidates?.[0]?.url
     );
     if (!validStories.length) {
       const err = new Error(
@@ -1202,10 +1209,20 @@ async function fetchInstagramStoriesViaApify(urlOrUsername) {
 
     const creatorName = firstItem.creator_username || username;
     const resources = sortedStories.map((item, idx) => {
+      const videoCandidate = item.video_url || item.video_versions?.[0]?.url;
+      const imageCandidate =
+        item.image_versions2?.candidates?.[0]?.url ||
+        item.display_url ||
+        item.thumbnail_url;
       const isVid = Boolean(
-        item.is_video || item.story_type === "video" || item.video_url
+        item.is_video ||
+          item.story_type === "video" ||
+          videoCandidate ||
+          (typeof item.media_url === "string" && item.media_url.includes(".mp4"))
       );
-      const mediaUrl = item.video_url || item.media_url || item.thumbnail_url;
+      const mediaUrl =
+        (isVid ? videoCandidate || item.media_url : item.media_url || imageCandidate) ||
+        item.url;
       return {
         id: `story_${idx + 1}_${isVid ? "vid" : "img"}`,
         quality: 1080,
@@ -1233,6 +1250,158 @@ async function fetchInstagramStoriesViaApify(urlOrUsername) {
   } catch (err) {
     if (err.isStoryEmpty) throw err;
     console.error("[apify story fetch error]:", err?.message || err);
+    return null;
+  }
+}
+
+async function fetchFacebookStoriesViaApify(storyUrl) {
+  if (!APIFY_API_TOKEN) return null;
+  const cleanUrl = String(storyUrl || "").trim();
+  if (!/(?:facebook\.com|fb\.com)\/stories\//i.test(cleanUrl)) return null;
+
+  const apifyUrl = `https://api.apify.com/v2/acts/Of4W4BioHZO1cehJO/run-sync-get-dataset-items?token=${APIFY_API_TOKEN}&timeout=60`;
+  const payloads = [
+    { story_urls: [{ url: cleanUrl }] },
+    { startUrls: [{ url: cleanUrl }] },
+    { urls: [cleanUrl] },
+  ];
+
+  try {
+    let items = null;
+    for (const payload of payloads) {
+      const response = await fetch(apifyUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (response.status === 400) {
+        console.warn(`[apify fb stories 400 for ${Object.keys(payload)[0]}]:`, await response.text());
+        continue;
+      }
+      if (!response.ok) {
+        console.warn(`[apify fb stories error ${response.status}]:`, await response.text());
+        return null;
+      }
+
+      items = await response.json();
+      break;
+    }
+
+    if (!Array.isArray(items) || items.length === 0) {
+      return null;
+    }
+
+    // Flatten if the actor returns a wrapper object containing a stories/items/media array
+    const flatItems = [];
+    for (const it of items) {
+      if (Array.isArray(it?.stories)) {
+        flatItems.push(...it.stories.map((s) => ({ ...it, ...s })));
+      } else if (Array.isArray(it?.items)) {
+        flatItems.push(...it.items.map((s) => ({ ...it, ...s })));
+      } else if (Array.isArray(it?.media)) {
+        flatItems.push(...it.media.map((s) => ({ ...it, ...s })));
+      } else {
+        flatItems.push(it);
+      }
+    }
+
+    const firstItem = flatItems[0] || items[0];
+    if (
+      firstItem?.stories_count === 0 ||
+      firstItem?.status === "no_stories" ||
+      firstItem?.status === "not_found"
+    ) {
+      const err = new Error("No active Facebook stories found for this URL. Stories expire after 24 hours.");
+      err.isStoryEmpty = true;
+      throw err;
+    }
+
+    const getFbVideoUrl = (it) =>
+      it?.hd_url ||
+      it?.playable_url_quality_hd ||
+      it?.video_url ||
+      it?.videoUrl ||
+      it?.playable_url ||
+      it?.sd_url ||
+      it?.video ||
+      (typeof it?.media_url === "string" && it.media_url.includes(".mp4") ? it.media_url : null) ||
+      (typeof it?.url === "string" && it.url.includes(".mp4") ? it.url : null);
+
+    const getFbImageUrl = (it) =>
+      it?.image_url ||
+      it?.imageUrl ||
+      it?.photo_url ||
+      it?.media_url ||
+      it?.thumbnail_url ||
+      it?.thumbnailUrl ||
+      it?.thumbnail ||
+      it?.preview_image ||
+      it?.image ||
+      (typeof it?.url === "string" && !it.url.includes(".mp4") && !it.url.includes("facebook.com/stories")
+        ? it.url
+        : null);
+
+    const validStories = flatItems.filter((it) => getFbVideoUrl(it) || getFbImageUrl(it));
+    if (!validStories.length) {
+      const err = new Error("No active Facebook stories found for this URL. Stories expire after 24 hours.");
+      err.isStoryEmpty = true;
+      throw err;
+    }
+
+    const creatorName =
+      firstItem?.author_name ||
+      firstItem?.page_name ||
+      firstItem?.username ||
+      firstItem?.user_name ||
+      firstItem?.author?.name ||
+      firstItem?.owner?.name ||
+      "Facebook User";
+
+    const resources = validStories.map((item, idx) => {
+      const vidUrl = getFbVideoUrl(item);
+      const imgUrl = getFbImageUrl(item);
+      const isVid = Boolean(
+        vidUrl ||
+          item?.is_video ||
+          item?.isVideo ||
+          item?.media_type === "video" ||
+          item?.type === "video" ||
+          item?.story_type === "video"
+      );
+      const mediaUrl = isVid ? vidUrl || imgUrl : imgUrl || vidUrl;
+      return {
+        id: `story_${idx + 1}_${isVid ? "vid" : "img"}`,
+        quality: 1080,
+        ext: isVid ? "mp4" : "jpg",
+        size: 0,
+        sizeLabel: `Story ${idx + 1} (${isVid ? "Video" : "Photo"})`,
+        hasAudio: isVid,
+        fps: null,
+        isImage: !isVid,
+        directUrl: mediaUrl,
+      };
+    });
+
+    return {
+      title: `Facebook Story by ${creatorName} (${validStories.length} active)`,
+      thumbnail:
+        firstItem?.thumbnail_url ||
+        firstItem?.thumbnailUrl ||
+        firstItem?.thumbnail ||
+        getFbImageUrl(firstItem) ||
+        null,
+      duration: null,
+      uploader: creatorName,
+      isLive: false,
+      resources,
+      qualities: [1080],
+      hasAudio: resources.some((r) => r.hasAudio),
+      cookies: false,
+    };
+  } catch (err) {
+    if (err.isStoryEmpty) throw err;
+    console.error("[apify fb story fetch error]:", err?.message || err);
     return null;
   }
 }
@@ -1486,6 +1655,22 @@ app.get("/api/instagram/stories", async (req, res) => {
     return res.json(data);
   } catch (err) {
     return res.status(404).json({ error: err.message || "Failed to fetch stories." });
+  }
+});
+
+app.get("/api/facebook/stories", async (req, res) => {
+  const target = req.query.url;
+  if (!target) {
+    return res.status(400).json({ error: "Missing url parameter." });
+  }
+  try {
+    const data = await fetchFacebookStoriesViaApify(target);
+    if (!data) {
+      return res.status(404).json({ error: "No active Facebook stories found or could not fetch stories." });
+    }
+    return res.json(data);
+  } catch (err) {
+    return res.status(404).json({ error: err.message || "Failed to fetch Facebook stories." });
   }
 });
 
@@ -2390,6 +2575,24 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
     }
   }
 
+  // Fast Apify Story lookup for Facebook Stories
+  const isFbStory = /(?:facebook\.com|fb\.com)\/stories\//i.test(key);
+  if (isFbStory) {
+    try {
+      const fbStoryData = await fetchFacebookStoriesViaApify(key);
+      if (fbStoryData) {
+        if (!tempCookiePath) {
+          parseCache.set(key, { data: fbStoryData, expires: Date.now() + 15 * 60 * 1000 });
+        }
+        return res.json(fbStoryData);
+      }
+    } catch (fbStoryErr) {
+      if (fbStoryErr.isStoryEmpty) {
+        return res.status(404).json({ error: fbStoryErr.message });
+      }
+    }
+  }
+
   // Fast direct lookup for Pinterest Pins (videos, GIFs, images, idea pins)
   const isPinterest = /(?:^|\.)(?:pinterest\.[a-z.]+|pin\.it)$/i.test(
     (() => {
@@ -2775,7 +2978,10 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
 
     if (!directUrl && isDirectStory) {
       try {
-        const storyData = await fetchInstagramStoriesViaApify(key);
+        const isFbStoryUrl = /(?:facebook\.com|fb\.com)\/stories\//i.test(key);
+        const storyData = isFbStoryUrl
+          ? await fetchFacebookStoriesViaApify(key)
+          : await fetchInstagramStoriesViaApify(key);
         const resItem = storyData?.resources?.find((r) => r.id === format_id);
         if (resItem?.directUrl) {
           directUrl = resItem.directUrl;
@@ -2828,28 +3034,42 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
 
     if (directUrl) {
       try {
-        const streamRes = await fetch(directUrl);
-        if (streamRes.ok) {
+        const isFbMedia = /(?:facebook\.com|fb\.com|fbcdn\.net)/i.test(key + " " + directUrl);
+        const streamRes = await fetch(directUrl, {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+            Accept: "*/*",
+            Referer: isFbMedia ? "https://www.facebook.com/" : "https://www.instagram.com/",
+          },
+        });
+        if (streamRes.ok && streamRes.body) {
           const ext = isImg ? "jpg" : "mp4";
           const contentType = isImg ? "image/jpeg" : "video/mp4";
           const filename = `${sanitizeFilename(title)}.${ext}`;
           res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
           res.setHeader("Content-Type", contentType);
+          const contentLen = streamRes.headers.get("content-length");
+          if (contentLen) res.setHeader("Content-Length", contentLen);
           const { Readable } = require("stream");
           Readable.fromWeb(streamRes.body).pipe(res);
           if (tempCookiePath) fsp.unlink(tempCookiePath).catch(() => {});
           return;
         }
+        console.warn(`[direct stream] non-ok status ${streamRes.status} for ${directUrl.slice(0, 80)}`);
       } catch (streamErr) {
         console.error("Direct stream failed:", streamErr);
       }
     }
 
-    if (isImg) {
-      // If directUrl failed or could not be found for an image, do NOT spawn yt-dlp video downloader!
+    if (isImg || isDirectStory) {
+      // Do NOT spawn yt-dlp with synthetic format IDs like story_1_vid or slide_img_1
+      if (tempCookiePath) fsp.unlink(tempCookiePath).catch(() => {});
       return res.status(502).json({
-        error: "Could not retrieve photo download stream.",
-        detail: "Instagram image URL expired or unavailable. Please reload and try again.",
+        error: isImg
+          ? "Could not retrieve photo download stream."
+          : "Could not retrieve story download stream.",
+        detail: "Instagram media URL expired or blocked. Please reload and try again.",
       });
     }
   }

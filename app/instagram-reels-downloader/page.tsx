@@ -168,6 +168,7 @@ export default function InstagramReelsDownloaderPage() {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    const isFbUrl = /(?:facebook\.com|fb\.watch|fb\.com)/i.test(clean);
     const isStoryRequest =
       clean.includes("/stories/") ||
       clean.includes("/story/") ||
@@ -176,7 +177,9 @@ export default function InstagramReelsDownloaderPage() {
     setLoading(true);
     setLoadingStatus(
       isStoryRequest
-        ? "Fetching Instagram Stories via secure proxy (takes ~15s)…"
+        ? isFbUrl
+          ? "Fetching Facebook Stories via secure proxy (takes ~15s)…"
+          : "Fetching Instagram Stories via secure proxy (takes ~15s)…"
         : "Fetching…"
     );
     setError(null);
@@ -196,7 +199,7 @@ export default function InstagramReelsDownloaderPage() {
       let normalizedUrl = clean;
       if (/^@?[A-Za-z0-9_.-]{1,30}$/.test(clean) && !clean.includes("instagram.com")) {
         normalizedUrl = `https://www.instagram.com/stories/${clean.replace(/^@/, "")}/`;
-      } else if (m) {
+      } else if (m && !isFbUrl) {
         if (
           clean.includes("/stories/") ||
           clean.includes("/story/") ||
