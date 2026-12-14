@@ -1152,17 +1152,29 @@ async function fetchInstagramStoriesViaApify(urlOrUsername) {
     });
 
     if (!response.ok) {
-      console.warn(`[apify stories error ${response.status}]:`, await response.text());
+      const errBody = await response.text();
+      console.warn(`[apify stories error ${response.status}]:`, errBody);
+      if (response.status === 401 || response.status === 402 || response.status === 403) {
+        const err = new Error(`Apify story service unavailable (${response.status}).`);
+        err.isStoryError = true;
+        throw err;
+      }
       return null;
     }
 
     const items = await response.json();
     if (!Array.isArray(items) || items.length === 0) {
+      console.warn(`[apify stories] empty items array for @${username}`);
       return null;
     }
 
     // Check for "no stories" or "user not found" payload
     const firstItem = items[0];
+    if (firstItem.error || firstItem.errorMessage) {
+      const err = new Error(String(firstItem.errorMessage || firstItem.error));
+      err.isStoryError = true;
+      throw err;
+    }
     if (
       firstItem.stories_count === 0 ||
       firstItem.status === "user_not_found" ||
@@ -1248,7 +1260,7 @@ async function fetchInstagramStoriesViaApify(urlOrUsername) {
       cookies: false,
     };
   } catch (err) {
-    if (err.isStoryEmpty) throw err;
+    if (err.isStoryEmpty || err.isStoryError) throw err;
     console.error("[apify story fetch error]:", err?.message || err);
     return null;
   }
@@ -2571,6 +2583,9 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
     } catch (storyErr) {
       if (storyErr.isStoryEmpty) {
         return res.status(404).json({ error: storyErr.message });
+      }
+      if (storyErr.isStoryError) {
+        return res.status(502).json({ error: storyErr.message });
       }
     }
   }

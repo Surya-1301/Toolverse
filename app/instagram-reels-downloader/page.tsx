@@ -283,7 +283,6 @@ export default function InstagramReelsDownloaderPage() {
     } catch (e: unknown) {
       if ((e as Error).name !== "AbortError") {
         const msg = (e as Error).message || "";
-        const isStory = /stories\/|story\/|share\/story|\/s\//i.test(clean);
         if (/failed to fetch|network|timeout|connection/i.test(msg)) {
           setError(
             "Connection issue (server may be waking up from sleep). Please wait a few seconds and try again."
@@ -291,8 +290,7 @@ export default function InstagramReelsDownloaderPage() {
         } else if (/no active stories|there are no active stories/i.test(msg)) {
           setError("No active stories found for this user. Stories expire after 24 hours.");
         } else if (
-          isStory ||
-          /login_required|active login session|stories require/i.test(msg)
+          /login_required|active login session|stories require|needsCookies/i.test(msg)
         ) {
           setShowCookies(true);
           if (cookiesText.trim()) {
