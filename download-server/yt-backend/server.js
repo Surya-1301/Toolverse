@@ -2604,6 +2604,7 @@ function extractMusicRecordingFromLdJson(html) {
 function cleanMusicPageTitle(rawTitle) {
   const cleaned = decodeHtmlEntities(rawTitle)
     .replace(/\s*(?:MP3\s+)?Song\s+Download\s*:.*$/i, "")
+    .replace(/\s*:\s*Song\s+Lyrics,\s*Music\s+Videos.*$/i, "")
     .replace(/\s*@\s*Gaana.*$/i, "")
     .replace(/\s*[-|]\s*(?:Spotify|Apple Music|Amazon Music|TIDAL|Deezer|Shazam|JioSaavn|Gaana).*$/i, "")
     .replace(/\s*\bon\s+(?:Apple Music|Spotify|Amazon Music|TIDAL|Deezer|Shazam|JioSaavn|Gaana)\b.*$/i, "")
@@ -2674,34 +2675,65 @@ async function resolveMusicStreamMeta(rawUrl) {
   }
 
   if (!meta) {
+    let host = "";
+    try {
+      host = new URL(targetUrl).hostname;
+    } catch {
+      /* ignore */
+    }
+    const isAmazonMusic = /^music\.amazon\.[a-z.]+$/i.test(host);
+    const isShazam = /(?:^|\.)shazam\.com$/i.test(host);
+    const userAgent = isAmazonMusic
+      ? "Twitterbot/1.0"
+      : isShazam
+        ? "facebookexternalhit/1.1"
+        : "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36";
     const pageRes = await fetch(targetUrl, {
       redirect: "follow",
       headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "User-Agent": userAgent,
       },
     });
     if (pageRes.ok) {
       const html = await pageRes.text();
       const ogImage = extractMetaTag(html, "og:image");
+      const musicDurationRaw = extractMetaTag(html, "music:duration");
+      const musicDuration =
+        musicDurationRaw && /^\d+$/.test(musicDurationRaw.trim()) ? Number(musicDurationRaw.trim()) : null;
+      const ogTitleRaw =
+        extractMetaTag(html, "og:title") ||
+        html.match(/<title>([^<]+)<\/title>/i)?.[1];
+      const cleanedOgTitle = ogTitleRaw ? cleanMusicPageTitle(ogTitleRaw) : null;
+
       meta = extractMusicRecordingFromLdJson(html);
-      if (meta && !meta.thumbnail && ogImage) {
-        meta.thumbnail = decodeHtmlEntities(ogImage);
-      }
-      if (!meta) {
-        const ogTitle =
-          extractMetaTag(html, "og:title") ||
-          html.match(/<title>([^<]+)<\/title>/i)?.[1];
-        const cleaned = ogTitle ? cleanMusicPageTitle(ogTitle) : null;
-        if (cleaned) {
-          meta = {
-            title: cleaned,
-            artist: null,
-            thumbnail: ogImage ? decodeHtmlEntities(ogImage) : null,
-            duration: null,
-            query: cleaned,
-          };
+      if (meta) {
+        if (!meta.thumbnail && ogImage) meta.thumbnail = decodeHtmlEntities(ogImage);
+        if (!meta.duration && musicDuration) meta.duration = musicDuration;
+        if (!meta.artist && cleanedOgTitle) {
+          const parts = cleanedOgTitle.split(/\s+[–—-]\s+/);
+          if (parts.length >= 2) {
+            meta.artist = parts.slice(1).join(" - ").trim();
+            meta.query = `${meta.title} ${meta.artist}`;
+          }
         }
+      }
+      if (!meta && cleanedOgTitle) {
+        let title = cleanedOgTitle;
+        let artist = null;
+        if (isAmazonMusic || isShazam) {
+          const parts = cleanedOgTitle.split(/\s+[–—-]\s+/);
+          if (parts.length >= 2) {
+            title = parts[0].trim();
+            artist = parts.slice(1).join(" - ").trim();
+          }
+        }
+        meta = {
+          title,
+          artist,
+          thumbnail: ogImage ? decodeHtmlEntities(ogImage) : null,
+          duration: musicDuration,
+          query: artist ? `${title} ${artist}` : title,
+        };
       }
     }
   }
@@ -2938,6 +2970,11 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
       }
     } catch (musicErr) {
       console.error("[music-stream] metadata lookup failed:", musicErr.message);
+    }
+    if (!musicMeta?.query) {
+      return res.status(422).json({
+        error: "Could not read track details from this music link. Please check the URL or try another track link.",
+      });
     }
   }
 
