@@ -2515,6 +2515,172 @@ async function fetchPinterestDirect(rawUrl) {
   }
 }
 
+function decodeHtmlEntities(str) {
+  if (!str) return "";
+  return str
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;|&#x27;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .trim();
+}
+
+function isMusicStreamUrl(rawUrl) {
+  try {
+    const host = new URL(rawUrl).hostname;
+    return (
+      /(?:^|\.)(?:open\.spotify\.com|music\.apple\.com|jiosaavn\.com|saavn\.com|gaana\.com|tidal\.com|deezer\.com|deezer\.page\.link|shazam\.com)$/i.test(
+        host,
+      ) || /^music\.amazon\.[a-z.]+$/i.test(host)
+    );
+  } catch {
+    return false;
+  }
+}
+
+function extractMusicRecordingFromLdJson(html) {
+  const scripts = [...html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
+  const collectNodes = (node, out = []) => {
+    if (!node || typeof node !== "object") return out;
+    if (Array.isArray(node)) {
+      for (const item of node) collectNodes(item, out);
+      return out;
+    }
+    out.push(node);
+    if (Array.isArray(node["@graph"])) collectNodes(node["@graph"], out);
+    return out;
+  };
+
+  for (const m of scripts) {
+    try {
+      const parsed = JSON.parse(m[1]);
+      for (const node of collectNodes(parsed)) {
+        const t = node["@type"];
+        const isRecording = t === "MusicRecording" || (Array.isArray(t) && t.includes("MusicRecording"));
+        if (!isRecording || typeof node.name !== "string" || !node.name.trim()) continue;
+        const trackName = decodeHtmlEntities(node.name);
+        const rawArtists = Array.isArray(node.byArtist) ? node.byArtist : node.byArtist ? [node.byArtist] : [];
+        const artists = rawArtists
+          .map((a) => (typeof a === "string" ? a : a?.name))
+          .filter((n) => typeof n === "string" && n.trim())
+          .map((n) => decodeHtmlEntities(n))
+          .slice(0, 2);
+        return artists.length ? `${trackName} ${artists.join(" ")}` : trackName;
+      }
+    } catch {
+      /* ignore malformed ld+json block */
+    }
+  }
+  return null;
+}
+
+function cleanMusicPageTitle(rawTitle) {
+  const cleaned = decodeHtmlEntities(rawTitle)
+    .replace(/\s*(?:MP3\s+)?Song\s+Download\s*:.*$/i, "")
+    .replace(/\s*@\s*Gaana.*$/i, "")
+    .replace(/\s*[-|]\s*(?:Spotify|Apple Music|Amazon Music|TIDAL|Deezer|Shazam|JioSaavn|Gaana).*$/i, "")
+    .replace(/\s*\bon\s+(?:Apple Music|Spotify|Amazon Music|TIDAL|Deezer|Shazam|JioSaavn|Gaana)\b.*$/i, "")
+    .replace(/^Listen\s+(?:(?:&|and)\s+Enjoy|to)\s+/i, "")
+    .trim();
+  if (!cleaned || /^(?:Spotify|Apple Music|Amazon Music|TIDAL|Deezer|Shazam|JioSaavn|Gaana)$/i.test(cleaned)) {
+    return null;
+  }
+  return cleaned;
+}
+
+async function resolveMusicStreamQuery(rawUrl) {
+  let queryTitle = null;
+  let targetUrl = rawUrl;
+
+  if (/open\.spotify\.com/i.test(targetUrl)) {
+    const oembedRes = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(targetUrl)}`);
+    if (oembedRes.ok) {
+      const oe = await oembedRes.json();
+      if (oe?.title) queryTitle = decodeHtmlEntities(oe.title);
+    }
+  }
+
+  // Deezer public API (works even in regions where deezer.com HTML is geo-blocked)
+  if (!queryTitle && /deezer\.(?:com|page\.link)/i.test(targetUrl)) {
+    try {
+      let resolvedDeezerUrl = targetUrl;
+      if (/deezer\.page\.link/i.test(targetUrl)) {
+        const redirRes = await fetch(targetUrl, { method: "HEAD", redirect: "follow" });
+        if (redirRes.url) resolvedDeezerUrl = redirRes.url;
+      }
+      const dzMatch = resolvedDeezerUrl.match(/deezer\.com\/(?:[a-z]{2}\/)?(track|album)\/(\d+)/i);
+      if (dzMatch) {
+        const [, kind, id] = dzMatch;
+        const dzRes = await fetch(`https://api.deezer.com/${kind.toLowerCase()}/${id}`);
+        if (dzRes.ok) {
+          const dz = await dzRes.json();
+          if (dz?.title) {
+            queryTitle = dz.artist?.name ? `${dz.title} ${dz.artist.name}` : dz.title;
+          }
+        }
+      }
+    } catch {
+      /* fall through to HTML / slug */
+    }
+  }
+
+  // Normalize listen.tidal.com/<kind>/<id> -> tidal.com/browse/<kind>/<id> for SSR metadata
+  if (!queryTitle && /listen\.tidal\.com/i.test(targetUrl)) {
+    targetUrl = targetUrl.replace(/\/\/listen\.tidal\.com\//i, "//tidal.com/browse/");
+  }
+
+  if (!queryTitle) {
+    const pageRes = await fetch(targetUrl, {
+      redirect: "follow",
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+      },
+    });
+    if (pageRes.ok) {
+      const html = await pageRes.text();
+      queryTitle = extractMusicRecordingFromLdJson(html);
+      if (!queryTitle) {
+        const ogTitle =
+          html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+          html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i)?.[1] ||
+          html.match(/<title>([^<]+)<\/title>/i)?.[1];
+        if (ogTitle) {
+          queryTitle = cleanMusicPageTitle(ogTitle);
+        }
+      }
+    }
+  }
+
+  if (!queryTitle && /gaana\.com/i.test(targetUrl)) {
+    try {
+      const slugMatch = new URL(targetUrl).pathname.match(/\/(?:song|album|playlist)\/([^/?#]+)/i);
+      if (slugMatch?.[1]) {
+        const slugTitle = slugMatch[1].replace(/(?:-\d+)+$/, "").replace(/-/g, " ").trim();
+        if (slugTitle) queryTitle = slugTitle;
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  if (!queryTitle && /shazam\.com/i.test(targetUrl)) {
+    try {
+      const slugMatch = new URL(targetUrl).pathname.match(/\/(?:song|track)\/\d+\/([^/?#]+)/i);
+      if (slugMatch?.[1]) {
+        const slugTitle = decodeURIComponent(slugMatch[1]).replace(/-/g, " ").trim();
+        if (slugTitle) queryTitle = slugTitle;
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  return queryTitle;
+}
+
 app.post("/api/info", rateLimit(30), async (req, res) => {
   const { url, cookies } = req.body || {};
   if (!isValidUrl(url)) {
@@ -2705,47 +2871,11 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
   }
 
   // Music streaming links (Spotify, Apple Music, JioSaavn, Gaana): resolve track metadata -> ytsearch1
-  const isMusicStream = /(?:^|\.)(?:open\.spotify\.com|music\.apple\.com|jiosaavn\.com|saavn\.com|gaana\.com)$/i.test(
-    (() => {
-      try {
-        return new URL(key).hostname;
-      } catch {
-        return "";
-      }
-    })()
-  );
+  const isMusicStream = isMusicStreamUrl(key);
   let effectiveKey = key;
   if (isMusicStream) {
     try {
-      let queryTitle = null;
-      if (/open\.spotify\.com/i.test(key)) {
-        const oembedRes = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(key)}`);
-        if (oembedRes.ok) {
-          const oe = await oembedRes.json();
-          if (oe?.title) queryTitle = oe.title;
-        }
-      }
-      if (!queryTitle) {
-        const pageRes = await fetch(key, {
-          redirect: "follow",
-          headers: {
-            "User-Agent":
-              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-          },
-        });
-        if (pageRes.ok) {
-          const html = await pageRes.text();
-          const ogTitle =
-            html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
-            html.match(/<title>([^<]+)<\/title>/i)?.[1];
-          if (ogTitle) {
-            queryTitle = ogTitle
-              .replace(/\s*[-|]\s*(?:Spotify|Apple Music|JioSaavn|Gaana).*$/i, "")
-              .replace(/\s*on Apple Music$/i, "")
-              .trim();
-          }
-        }
-      }
+      const queryTitle = await resolveMusicStreamQuery(key);
       if (queryTitle) {
         effectiveKey = `ytsearch1:${queryTitle}`;
       }
@@ -3135,12 +3265,18 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
   };
 
   try {
-    const dlTitle =
+    let dlTitle =
       (req.query.title && String(req.query.title).trim()) ||
       parseCache.get(key)?.data?.title ||
       "";
-    const isMusicSearchPlatform =
-      /open\.spotify\.com|music\.apple\.com|jiosaavn\.com|saavn\.com|gaana\.com/i.test(key);
+    const isMusicSearchPlatform = isMusicStreamUrl(key);
+    if (audioOnly && isMusicSearchPlatform && !dlTitle) {
+      try {
+        dlTitle = (await resolveMusicStreamQuery(key)) || "";
+      } catch {
+        /* ignore */
+      }
+    }
     const dlTarget =
       audioOnly && isMusicSearchPlatform && dlTitle ? `ytsearch1:${dlTitle}` : key;
     const dlExtra = key.includes("/stories/") ? [] : ["--no-playlist"];

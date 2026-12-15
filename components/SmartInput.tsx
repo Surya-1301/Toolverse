@@ -116,9 +116,9 @@ function detectContent(value: string): SmartDetection {
     };
   }
 
-  // 2c. Audio Platforms (YouTube Music, Spotify, Apple Music, JioSaavn, Gaana, SoundCloud, Bandcamp, Mixcloud, Audiomack)
+  // 2c. Audio Platforms (YouTube Music, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, JioSaavn, Gaana, SoundCloud, Bandcamp, Mixcloud, Audiomack)
   const audioMatch = trimmed.match(
-    /(?:https?:\/\/)?(?:www\.|m\.|open\.|music\.)?(?:music\.youtube\.com|open\.spotify\.com|music\.apple\.com|jiosaavn\.com|saavn\.com|gaana\.com|soundcloud\.com|on\.soundcloud\.com|bandcamp\.com|mixcloud\.com|audiomack\.com)\/\S+/i
+    /(?:https?:\/\/)?(?:www\.|m\.|open\.|music\.|listen\.)?(?:music\.youtube\.com|open\.spotify\.com|music\.apple\.com|music\.amazon\.[a-z.]+|tidal\.com|listen\.tidal\.com|deezer\.com|deezer\.page\.link|shazam\.com|jiosaavn\.com|saavn\.com|gaana\.com|soundcloud\.com|on\.soundcloud\.com|bandcamp\.com|mixcloud\.com|audiomack\.com)\/\S+/i
   );
   if (audioMatch) {
     return {
@@ -127,7 +127,7 @@ function detectContent(value: string): SmartDetection {
       badge: "MP3 Audio",
       badgeColor: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
       description:
-        "Download high-quality MP3 audio from SoundCloud, Bandcamp, Mixcloud, or Audiomack.",
+        "Download high-quality MP3 audio from Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, SoundCloud, and more.",
       icon: Clapperboard,
       iconColor: "text-emerald-400",
       iconBg: "bg-emerald-500/15 border-emerald-500/30",
