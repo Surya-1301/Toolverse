@@ -2213,146 +2213,6 @@ async function fetchTwitterDirect(rawUrl) {
   }
 }
 
-async function fetchRedditDirect(rawUrl) {
-  try {
-    const headers = {
-      "User-Agent":
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-      Accept: "application/json,text/html;q=0.9,*/*;q=0.8",
-    };
-
-    const fetchOpts = proxyDispatcher ? { headers, dispatcher: proxyDispatcher } : { headers };
-
-    // Follow redirects (especially /s/ share links and redd.it)
-    const headRes = await fetch(rawUrl, { redirect: "follow", ...fetchOpts });
-    const finalUrl = (headRes.url || rawUrl).split("?")[0].replace(/\/+$/, "");
-    const jsonUrl = finalUrl.endsWith(".json") ? finalUrl : `${finalUrl}.json`;
-
-    let data = null;
-    const jsonRes = await fetch(jsonUrl, fetchOpts);
-    if (jsonRes.ok) {
-      data = await jsonRes.json();
-    } else {
-      // Fallback 1: old.reddit.com
-      const oldUrl = jsonUrl.replace("://www.reddit.com", "://old.reddit.com").replace("://reddit.com", "://old.reddit.com");
-      const oldRes = await fetch(oldUrl, fetchOpts);
-      if (oldRes.ok) {
-        data = await oldRes.json();
-      } else {
-        // Fallback 2: api.reddit.com/api/info/?id=t3_<postId>
-        const idMatch = finalUrl.match(/\/comments\/([a-z0-9]+)/i);
-        if (idMatch) {
-          const apiRes = await fetch(`https://api.reddit.com/api/info/?id=t3_${idMatch[1]}`, fetchOpts);
-          if (apiRes.ok) data = await apiRes.json();
-        }
-      }
-    }
-    if (!data) return null;
-    const post = Array.isArray(data)
-      ? data[0]?.data?.children?.[0]?.data
-      : data?.data?.children?.[0]?.data;
-    if (!post) return null;
-
-    const target = post.crosspost_parent_list?.[0] || post;
-    const title = post.title || "Reddit Post";
-    const uploader = post.author ? `u/${post.author}` : null;
-    let thumbnail =
-      target.thumbnail && /^https?:\/\//i.test(target.thumbnail)
-        ? target.thumbnail.replace(/&amp;/g, "&")
-        : null;
-
-    const resources = [];
-    const seen = new Set();
-    const addRes = (item) => {
-      if (!item.directUrl || seen.has(item.directUrl)) return;
-      seen.add(item.directUrl);
-      resources.push(item);
-    };
-
-    // 1. Reddit-hosted video
-    const rv = target.secure_media?.reddit_video || target.media?.reddit_video;
-    if (rv?.fallback_url) {
-      const vidUrl = rv.fallback_url.replace(/&amp;/g, "&");
-      addRes({
-        id: `reddit-vid-1`,
-        quality: Number(rv.height) || 720,
-        ext: "mp4",
-        size: 0,
-        sizeLabel: null,
-        hasAudio: !rv.is_gif,
-        fps: null,
-        directUrl: vidUrl,
-      });
-    }
-
-    // 2. Gallery (multiple images)
-    if (target.is_gallery && target.media_metadata) {
-      const items = target.gallery_data?.items || Object.keys(target.media_metadata).map((id) => ({ media_id: id }));
-      for (const item of items) {
-        const meta = target.media_metadata[item.media_id];
-        const rawImg = meta?.s?.u || meta?.s?.gif;
-        if (rawImg) {
-          const imgUrl = rawImg.replace(/&amp;/g, "&");
-          const extMatch = imgUrl.match(/\.(jpg|jpeg|png|webp|gif)(?:\?|$)/i);
-          addRes({
-            id: `reddit-img-${resources.length + 1}`,
-            quality: Number(meta?.s?.y) || 1080,
-            ext: extMatch ? extMatch[1].toLowerCase() : "jpg",
-            size: 0,
-            sizeLabel: "Original",
-            hasAudio: false,
-            fps: null,
-            isImage: true,
-            directUrl: imgUrl,
-          });
-          if (!thumbnail) thumbnail = imgUrl;
-        }
-      }
-    }
-
-    // 3. Direct image URL
-    const destUrl = (target.url_overridden_by_dest || target.url || "").replace(/&amp;/g, "&");
-    if (/\.(jpg|jpeg|png|webp|gif)(?:\?|$)/i.test(destUrl)) {
-      const extMatch = destUrl.match(/\.(jpg|jpeg|png|webp|gif)(?:\?|$)/i);
-      addRes({
-        id: `reddit-img-${resources.length + 1}`,
-        quality: 1080,
-        ext: extMatch ? extMatch[1].toLowerCase() : "jpg",
-        size: 0,
-        sizeLabel: "Original",
-        hasAudio: false,
-        fps: null,
-        isImage: true,
-        directUrl: destUrl,
-      });
-      if (!thumbnail) thumbnail = destUrl;
-    }
-
-    // 4. Preview image fallback
-    if (resources.length === 0 && target.preview?.images?.[0]?.source?.url) {
-      const prevUrl = target.preview.images[0].source.url.replace(/&amp;/g, "&");
-      addRes({
-        id: "reddit-img-1",
-        quality: Number(target.preview.images[0].source.height) || 1080,
-        ext: "jpg",
-        size: 0,
-        sizeLabel: "Original",
-        hasAudio: false,
-        fps: null,
-        isImage: true,
-        directUrl: prevUrl,
-      });
-      if (!thumbnail) thumbnail = prevUrl;
-    }
-
-    if (resources.length === 0) return null;
-    return { title, thumbnail, uploader, resources };
-  } catch (err) {
-    console.error("[reddit] fetchRedditDirect error:", err.message);
-    return null;
-  }
-}
-
 async function fetchPinterestDirect(rawUrl) {
   try {
     const res = await fetch(rawUrl, {
@@ -2793,6 +2653,64 @@ async function resolveMusicStreamMeta(rawUrl) {
   return meta;
 }
 
+async function fetchSocialOgDirect(rawUrl) {
+  try {
+    const res = await fetch(rawUrl, {
+      redirect: "follow",
+      headers: {
+        "User-Agent": "facebookexternalhit/1.1",
+      },
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const videoUrl =
+      extractMetaTag(html, "og:video:secure_url") ||
+      extractMetaTag(html, "og:video") ||
+      extractMetaTag(html, "twitter:player:stream");
+    const imageUrl =
+      extractMetaTag(html, "og:image:secure_url") ||
+      extractMetaTag(html, "og:image");
+    const titleRaw =
+      extractMetaTag(html, "og:title") ||
+      html.match(/<title>([^<]+)<\/title>/i)?.[1];
+    const title = titleRaw ? decodeHtmlEntities(titleRaw) : "Social Media";
+    const resources = [];
+    if (videoUrl) {
+      resources.push({
+        format_id: "direct_mp4",
+        quality: "HD MP4",
+        ext: "mp4",
+        url: decodeHtmlEntities(videoUrl),
+        hasAudio: true,
+        audioOnly: false,
+      });
+    } else if (imageUrl) {
+      resources.push({
+        format_id: "direct_img",
+        quality: "Original Image",
+        ext: "jpg",
+        url: decodeHtmlEntities(imageUrl),
+        hasAudio: false,
+        audioOnly: false,
+      });
+    }
+    if (!resources.length) return null;
+    return {
+      title,
+      thumbnail: imageUrl ? decodeHtmlEntities(imageUrl) : null,
+      duration: null,
+      uploader: null,
+      isLive: false,
+      resources,
+      qualities: resources.map((r) => r.quality),
+      hasAudio: Boolean(videoUrl),
+      cookies: HAS_COOKIES,
+    };
+  } catch {
+    return null;
+  }
+}
+
 app.post("/api/info", rateLimit(30), async (req, res) => {
   const { url, cookies } = req.body || {};
   if (!isValidUrl(url)) {
@@ -2907,30 +2825,6 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
       }
     } catch (pinErr) {
       console.error("[pinterest] direct lookup failed, falling back to yt-dlp:", pinErr.message);
-    }
-  }
-
-  // Fast direct lookup for Reddit posts (supports /s/ share links, videos, galleries, images)
-  const isReddit = /(?:^|\.)(?:reddit\.com|redd\.it)$/i.test(
-    (() => {
-      try {
-        return new URL(key).hostname;
-      } catch {
-        return "";
-      }
-    })()
-  );
-  if (isReddit) {
-    try {
-      const redditData = await fetchRedditDirect(key);
-      if (redditData && redditData.resources && redditData.resources.length > 0) {
-        if (!tempCookiePath) {
-          parseCache.set(key, { data: redditData, expires: Date.now() + CACHE_MS });
-        }
-        return res.json(redditData);
-      }
-    } catch (redditErr) {
-      console.error("[reddit] direct lookup failed, falling back to yt-dlp:", redditErr.message);
     }
   }
 
@@ -3132,6 +3026,13 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
       if (ig) {
         if (!tempCookiePath) parseCache.set(key, { data: ig, expires: Date.now() + CACHE_MS });
         return res.json(ig);
+      }
+    }
+    if (/(?:threads\.(?:net|com)|snapchat\.com|sharechat\.com|mojapp\.in)/i.test(key)) {
+      const socialDirect = await fetchSocialOgDirect(key);
+      if (socialDirect) {
+        if (!tempCookiePath) parseCache.set(key, { data: socialDirect, expires: Date.now() + CACHE_MS });
+        return res.json(socialDirect);
       }
     }
 
@@ -3474,6 +3375,123 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
     if (!res.headersSent) {
       res.status(502).json({
         error: "Download failed.",
+        detail: String((e && e.message) || e).slice(0, 200),
+      });
+    }
+  }
+});
+
+function subtitleToCleanText(raw) {
+  const lines = raw.replace(/\r\n/g, "\n").split("\n");
+  const out = [];
+  let prev = "";
+  for (const line of lines) {
+    const t = line.trim();
+    if (
+      !t ||
+      /^WEBVTT/i.test(t) ||
+      /^(?:Kind|Language):/i.test(t) ||
+      /^\d+$/.test(t) ||
+      /-->/.test(t)
+    ) {
+      continue;
+    }
+    const clean = t.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    if (!clean || clean === prev) continue;
+    prev = clean;
+    out.push(clean);
+  }
+  return out.join("\n") + (out.length ? "\n" : "");
+}
+
+app.get("/api/subtitles", rateLimit(20), async (req, res) => {
+  const { url, format = "srt", lang = "en.*,en", title: qTitle } = req.query;
+  if (!isValidUrl(url)) {
+    return res.status(400).json({ error: "A valid video URL is required." });
+  }
+  const fmt = ["srt", "vtt", "txt"].includes(String(format).toLowerCase())
+    ? String(format).toLowerCase()
+    : "srt";
+  const subFmt = fmt === "srt" ? "srt" : "vtt";
+  const safeLang = /^[A-Za-z0-9_.*,-]{1,32}$/.test(String(lang)) ? String(lang) : "en.*,en";
+  const key = normalizeUrl(String(url));
+  const id = crypto.randomBytes(8).toString("hex");
+  const outTmpl = path.join(TMPDIR, `tvsub-${id}.%(ext)s`);
+
+  const cleanupFiles = async () => {
+    try {
+      const files = await fsp.readdir(TMPDIR);
+      await Promise.all(
+        files
+          .filter((f) => f.startsWith(`tvsub-${id}.`))
+          .map((f) => fsp.unlink(path.join(TMPDIR, f)).catch(() => {})),
+      );
+    } catch {
+      /* ignore */
+    }
+  };
+
+  try {
+    await runYtDlpWithFallback(
+      [
+        "--skip-download",
+        "--write-subs",
+        "--write-auto-subs",
+        "--sub-langs",
+        safeLang,
+        "--sub-format",
+        subFmt,
+        "--convert-subs",
+        subFmt,
+        "--no-playlist",
+        "--no-warnings",
+        "-o",
+        outTmpl,
+        key,
+      ],
+      60000,
+      null,
+      key,
+    );
+
+    const files = (await fsp.readdir(TMPDIR)).filter((f) =>
+      f.startsWith(`tvsub-${id}.`),
+    );
+    if (!files.length) {
+      await cleanupFiles();
+      return res.status(404).json({
+        error: "No subtitles or auto-captions found for this video.",
+      });
+    }
+
+    const filePath = path.join(TMPDIR, files[0]);
+    const baseTitle =
+      (qTitle && String(qTitle).trim()) ||
+      parseCache.get(key)?.data?.title ||
+      "subtitles";
+    const filename = `${sanitizeFilename(baseTitle)}.${fmt}`;
+
+    if (fmt === "txt") {
+      const raw = await fsp.readFile(filePath, "utf8");
+      await cleanupFiles();
+      const txt = subtitleToCleanText(raw);
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+      return res.send(txt);
+    }
+
+    res.on("finish", () => {
+      void cleanupFiles();
+    });
+    res.on("close", () => {
+      void cleanupFiles();
+    });
+    return res.download(filePath, filename);
+  } catch (e) {
+    await cleanupFiles();
+    if (!res.headersSent) {
+      return res.status(502).json({
+        error: "Failed to extract subtitles.",
         detail: String((e && e.message) || e).slice(0, 200),
       });
     }

@@ -11,6 +11,8 @@ import {
   ClipboardPaste,
   Download,
   Eraser,
+  FileText,
+  Image as ImageIcon,
   Link2,
   Loader2,
   Music,
@@ -23,7 +25,7 @@ import {
   PRIVATE_YE_BACKEND,
   PRIVATE_YT_KEY,
 } from "@/lib/downloadServers";
-import { apiFetch, downloadFile, isNative, readTextNative } from "@/lib/capacitor";
+import { apiFetch, downloadFile, isNative, readTextNative, saveBlobNative } from "@/lib/capacitor";
 
 const inputClass =
   "min-h-12 w-full rounded-xl border border-white/10 bg-white/[0.03] px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-red-500 light:border-slate-900/10 light:bg-white light:text-slate-900 light:placeholder:text-slate-400";
@@ -119,6 +121,9 @@ export default function YoutubeDownloaderPage() {
   }, []);
 
   const abortRef = useRef<AbortController | null>(null);
+  const [thumbDownloading, setThumbDownloading] = useState<string | null>(null);
+  const [subDownloading, setSubDownloading] = useState<string | null>(null);
+  const videoId = useMemo(() => getVideoId(url), [url]);
 
   const videoResources = useMemo(() => {
     return (serverResources || []).filter((r) => !r.audioOnly);
@@ -297,6 +302,63 @@ export default function YoutubeDownloaderPage() {
       );
     } finally {
       setTimeout(() => setDownloadingId(null), 4000);
+    }
+  }
+
+  async function handleThumbnailDownload(
+    variant: "maxresdefault" | "sddefault" | "hqdefault",
+    label: string,
+  ) {
+    if (!videoId) return;
+    setThumbDownloading(variant);
+    setError(null);
+    try {
+      const imgUrl = `https://i.ytimg.com/vi/${videoId}/${variant}.jpg`;
+      const res = await fetch(imgUrl);
+      if (!res.ok) {
+        throw new Error(`${label} thumbnail is not available for this video.`);
+      }
+      const blob = await res.blob();
+      const base = (details?.title || `youtube-${videoId}`)
+        .replace(/[/\\?%*:|"<>#]/g, "-")
+        .slice(0, 60);
+      await saveBlobNative(blob, `${base}-${label}.jpg`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to download thumbnail.");
+    } finally {
+      setThumbDownloading(null);
+    }
+  }
+
+  async function handleSubtitleDownload(fmt: "srt" | "vtt" | "txt") {
+    const clean = url.trim();
+    if (!clean) return;
+    setSubDownloading(fmt);
+    setError(null);
+    try {
+      const params = new URLSearchParams({ url: clean, format: fmt });
+      if (details?.title) params.set("title", details.title);
+      if (ytKey) params.set("api_key", ytKey);
+      const subUrl = `${activeServer.trim().replace(/\/+$/, "")}/api/subtitles?${params.toString()}`;
+      const base = (details?.title || `youtube-${videoId || "subtitles"}`)
+        .replace(/[/\\?%*:|"<>#]/g, "-")
+        .slice(0, 80);
+      const filename = `${base}.${fmt}`;
+      if (isNative()) {
+        await downloadFile(subUrl, filename);
+      } else {
+        const res = await fetch(subUrl);
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson?.error || `Failed to extract subtitles (HTTP ${res.status})`);
+        }
+        const blob = await res.blob();
+        await saveBlobNative(blob, filename);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to download subtitles.");
+    } finally {
+      setSubDownloading(null);
     }
   }
 
@@ -657,6 +719,83 @@ export default function YoutubeDownloaderPage() {
                 </div>
               </>
             ) : null}
+
+            {/* Subtitles / Transcript */}
+            <div className="mt-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Subtitles / Transcript
+              </p>
+              <div className="mt-2 grid grid-cols-3 gap-2">
+                {(["srt", "vtt", "txt"] as const).map((fmt) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    onClick={() => handleSubtitleDownload(fmt)}
+                    disabled={subDownloading !== null}
+                    className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 text-xs font-semibold uppercase text-slate-200 transition hover:border-emerald-400/40 hover:bg-emerald-500/10 hover:text-emerald-200 disabled:opacity-50 light:border-slate-900/10 light:bg-white light:text-slate-800"
+                  >
+                    {subDownloading === fmt ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <FileText className="h-3.5 w-3.5" />
+                    )}
+                    <span>{fmt.toUpperCase()}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ) : null}
+
+        {/* Instant Thumbnails (100% client-side) */}
+        {videoId ? (
+          <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.02] p-4 light:border-slate-900/10 light:bg-slate-50">
+            <div className="flex items-center justify-between gap-2">
+              <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300 light:text-slate-700">
+                <ImageIcon className="h-4 w-4 text-red-400" />
+                <span>Thumbnails (Instant · Client-side)</span>
+              </p>
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              {[
+                { variant: "maxresdefault" as const, label: "4K", sub: "1280×720+" },
+                { variant: "sddefault" as const, label: "HD", sub: "640×480" },
+                { variant: "hqdefault" as const, label: "HQ", sub: "480×360" },
+              ].map((t) => (
+                <div
+                  key={t.variant}
+                  className="overflow-hidden rounded-xl border border-white/10 bg-slate-950/40 light:border-slate-900/10 light:bg-white"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`https://i.ytimg.com/vi/${videoId}/${t.variant}.jpg`}
+                    alt={`${t.label} thumbnail`}
+                    className="aspect-video w-full object-cover"
+                  />
+                  <div className="flex items-center justify-between gap-2 px-3 py-2">
+                    <div>
+                      <p className="text-xs font-bold text-white light:text-slate-900">
+                        {t.label}
+                      </p>
+                      <p className="text-[10px] text-slate-400">{t.sub}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleThumbnailDownload(t.variant, t.label)}
+                      disabled={thumbDownloading === t.variant}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-60"
+                    >
+                      {thumbDownloading === t.variant ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Download className="h-3 w-3" />
+                      )}
+                      <span>Save</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         ) : null}
       </div>

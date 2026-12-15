@@ -59,8 +59,15 @@ function detectPlatform(input: string): string | null {
     if (host.includes("tiktok.com")) return "TikTok";
     if (host === "x.com" || host.endsWith(".x.com") || host.includes("twitter.com") || host === "t.co")
       return "X (Twitter)";
-    if (host.includes("reddit.com") || host === "redd.it") return null;
     if (host.includes("linkedin.com") || host === "lnkd.in") return "LinkedIn";
+    if (host.includes("pinterest.") || host === "pin.it") return "Pinterest";
+    if (host.includes("threads.net") || host.includes("threads.com")) return "Threads";
+    if (host.includes("twitch.tv")) return "Twitch";
+    if (host.includes("vimeo.com")) return "Vimeo";
+    if (host.includes("dailymotion.com") || host === "dai.ly") return "Dailymotion";
+    if (host.includes("snapchat.com")) return "Snapchat";
+    if (host.includes("sharechat.com")) return "ShareChat";
+    if (host.includes("mojapp.in")) return "Moj";
     return null;
   } catch {
     return null;
@@ -135,7 +142,7 @@ export default function VideoDownloaderPage() {
     if (e) e.preventDefault();
     const targetUrl = url.trim();
     if (!detectPlatform(targetUrl)) {
-      setError("Please enter a valid TikTok, X (Twitter), or LinkedIn URL.");
+      setError("Please enter a valid video or social media URL from a supported platform.");
       return;
     }
 
@@ -240,7 +247,7 @@ export default function VideoDownloaderPage() {
           All-in-One Downloader
         </h1>
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
-          Download videos and images from TikTok, X, and LinkedIn in HD — Free, fast, private.
+          Download videos and images from social media and video platforms in HD — Free, fast, private.
         </p>
       </div>
 
@@ -248,7 +255,7 @@ export default function VideoDownloaderPage() {
         <label className="block">
           <div className="mb-1.5 flex items-center justify-between">
             <span className="text-sm font-medium text-slate-300 light:text-slate-700">
-              Video or Post URL (TikTok · X · LinkedIn)
+              Video or Post URL
             </span>
             {detectedPlatform && (
               <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-400">
@@ -262,7 +269,7 @@ export default function VideoDownloaderPage() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleFetch()}
-              placeholder="Paste TikTok, X/Twitter, or LinkedIn URL..."
+              placeholder="Paste TikTok, X, LinkedIn, Pinterest, Threads, Twitch, Vimeo, Dailymotion, Snapchat, ShareChat, or Moj URL..."
               className={inputClass}
               inputMode="url"
             />
@@ -443,6 +450,13 @@ export default function VideoDownloaderPage() {
             )}
           </div>
         )}
+
+        <div className="mt-5 border-t border-white/10 pt-4 light:border-slate-900/10">
+          <p className="text-xs leading-relaxed text-slate-400 light:text-slate-600">
+            <span className="font-semibold text-slate-300 light:text-slate-700">Supported Sites:- </span>
+            TikTok · X · LinkedIn · Pinterest · Threads · Twitch · Vimeo · Dailymotion · Snapchat · ShareChat · Moj
+          </p>
+        </div>
       </div>
 
       <div className="mt-10">
@@ -453,7 +467,7 @@ export default function VideoDownloaderPage() {
             {
               title: "Find your post",
               description:
-                "Open TikTok, X (Twitter), or LinkedIn and navigate to the video or image post.",
+                "Open any supported social or video platform and copy the post or video link.",
               icon: <Clapperboard className="h-5 w-5" />,
             },
             {
@@ -489,7 +503,7 @@ export default function VideoDownloaderPage() {
           ]}
         />
         <div className="mt-6">
-          <DpdpNotice purpose="fetching and downloading public media from TikTok, X, or LinkedIn URLs you provide" />
+          <DpdpNotice purpose="fetching and downloading public media from supported social & video URLs you provide" />
         </div>
       </div>
     </Container>

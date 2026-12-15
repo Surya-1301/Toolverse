@@ -81,7 +81,7 @@ export default function MusicDownloaderPage() {
   async function fetchInfo() {
     const clean = url.trim();
     if (!/^https?:\/\//i.test(clean)) {
-      setError("Paste a valid link first (YouTube, SoundCloud, TikTok…).");
+      setError("Paste a valid link from any supported audio or music platform first.");
       return;
     }
     abortRef.current?.abort();
@@ -217,7 +217,7 @@ export default function MusicDownloaderPage() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && fetchInfo()}
-              placeholder="https://www.youtube.com/watch?v=... or soundcloud.com/..."
+              placeholder="Paste YouTube, YouTube Music, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, Bandcamp, Mixcloud, or Audiomack URL..."
               className={inputClass}
               inputMode="url"
             />
@@ -337,6 +337,13 @@ export default function MusicDownloaderPage() {
             </button>
           </div>
         ) : null}
+
+        <div className="mt-5 border-t border-white/10 pt-4 light:border-slate-900/10">
+          <p className="text-xs leading-relaxed text-slate-400 light:text-slate-600">
+            <span className="font-semibold text-slate-300 light:text-slate-700">Supported sites: </span>
+            YouTube · YouTube Music · Spotify · Apple Music · Amazon Music · Tidal · Deezer · Shazam · Gaana · JioSaavn · SoundCloud · Bandcamp · Mixcloud · Audiomack
+          </p>
+        </div>
       </div>
 
       <div className="mt-10">
@@ -347,7 +354,7 @@ export default function MusicDownloaderPage() {
             {
               title: "Find your track",
               description:
-                "Open YouTube, SoundCloud, TikTok or Instagram and find the video, song or reel you want as audio.",
+                "Open YouTube, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, or another supported platform and find the track you want.",
               icon: <Music className="h-5 w-5" />,
             },
             {

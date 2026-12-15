@@ -5,7 +5,6 @@ import { BackButton } from "@/components/BackButton";
 import { useCallback, useRef, useState } from "react";
 import {
   Check,
-  Copy,
   Download,
   FileAudio,
   Loader2,
@@ -14,16 +13,18 @@ import {
   Settings2,
   Upload,
   Waves,
+  X,
 } from "lucide-react";
 import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
+import { AudioPreviewPlayer } from "@/components/AudioPreviewPlayer";
 import { Mp3Encoder } from "@breezystack/lamejs";
 import { isNative, saveBlobNative } from "@/lib/capacitor";
 
 const howToUseSteps = [
   {
-    title: "Upload audio",
-    description: "Add an audio file — MP3, WAV, OGG, WebM, M4A, and more.",
+    title: "Upload audio or video",
+    description: "Add an audio or video file — MP3, WAV, OGG, WebM, M4A, MP4, MOV, MKV, and more.",
     icon: <Upload className="h-5 w-5" />,
   },
   {
@@ -33,22 +34,22 @@ const howToUseSteps = [
   },
   {
     title: "Set quality",
-    description: "Adjust the bitrate for smaller or higher-fidelity files.",
+    description: "Slide between 64, 128, 192, or 320 kbps (or 8-bit / 16-bit for WAV).",
     icon: <Waves className="h-5 w-5" />,
   },
   {
-    title: "Convert & download",
-    description: "Convert right in your browser, then download the result.",
+    title: "Preview & download",
+    description: "Convert locally, listen in the built-in player, and download the result.",
     icon: <Download className="h-5 w-5" />,
   },
   {
     title: "Convert another",
-    description: "Load a new file to run more conversions back to back.",
+    description: "Tap the red × button to clear and load a new audio or video file.",
     icon: <RefreshCw className="h-5 w-5" />,
   },
   {
     title: "Private by design",
-    description: "Audio never leaves your device — everything runs locally.",
+    description: "Your audio and video files never leave your device — everything runs locally.",
     icon: <FileAudio className="h-5 w-5" />,
   },
 ];
@@ -175,8 +176,8 @@ function writeString(view: DataView, offset: number, str: string) {
   }
 }
 
-/* Encode an AudioBuffer to MP3 using lamejs. */
-function encodeToMp3(buffer: AudioBuffer, kbps: number): Blob {
+/* Encode an AudioBuffer to MP3 using lamejs (yields periodically so UI spinner keeps spinning). */
+async function encodeToMp3(buffer: AudioBuffer, kbps: number): Promise<Blob> {
   const channels = buffer.numberOfChannels >= 2 ? 2 : 1;
   const sampleRate = buffer.sampleRate;
   const left = floatTo16BitPCM(buffer.getChannelData(0));
@@ -192,10 +193,15 @@ function encodeToMp3(buffer: AudioBuffer, kbps: number): Blob {
     chunks.push(buf as Uint8Array<ArrayBuffer>);
   };
 
+  let lastYield = performance.now();
   for (let i = 0; i < left.length; i += maxSamples) {
     const leftChunk = left.subarray(i, i + maxSamples);
     const rightChunk = right ? right.subarray(i, i + maxSamples) : undefined;
     pushChunk(encoder.encodeBuffer(leftChunk, rightChunk));
+    if (performance.now() - lastYield >= 16) {
+      await new Promise((r) => setTimeout(r, 0));
+      lastYield = performance.now();
+    }
   }
 
   pushChunk(encoder.flush());
@@ -302,8 +308,7 @@ export default function AudioConverterPage() {
   const [loading, setLoading] = useState(false);
   const [converting, setConverting] = useState(false);
   const [error, setError] = useState("");
-  const [output, setOutput] = useState<{ blob: Blob; name: string; format: OutputFormat; size: number } | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [output, setOutput] = useState<{ blob: Blob; url: string; name: string; format: OutputFormat; size: number } | null>(null);
 
   const handleFile = useCallback(async (file: File | undefined) => {
     if (!file) return;
@@ -345,18 +350,22 @@ export default function AudioConverterPage() {
     setConverting(true);
     setError("");
     setOutput(null);
+    await new Promise((resolve) => setTimeout(resolve, 30));
     try {
       let blob: Blob;
       if (outputFormat === "wav") {
         blob = encodeToWav(info.buffer, kbps);
       } else if (outputFormat === "mp3") {
-        blob = encodeToMp3(info.buffer, Math.max(32, Math.min(320, kbps)));
+        blob = await encodeToMp3(info.buffer, Math.max(32, Math.min(320, kbps)));
       } else {
         blob = await encodeToWebm(info.buffer, Math.max(32, Math.min(320, kbps)));
       }
 
       const outName = `${info.name}.${FORMAT_EXTENSIONS[outputFormat]}`;
-      setOutput({ blob, name: outName, format: outputFormat, size: blob.size });
+      setOutput((prev) => {
+        if (prev?.url) URL.revokeObjectURL(prev.url);
+        return { blob, url: URL.createObjectURL(blob), name: outName, format: outputFormat, size: blob.size };
+      });
     } catch (caughtError) {
       setError(
         caughtError instanceof Error
@@ -392,21 +401,6 @@ export default function AudioConverterPage() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  async function copyToClipboard() {
-    if (!output) return;
-    try {
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          [output.blob.type || "application/octet-stream"]: output.blob,
-        }),
-      ]);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setError("Could not copy the audio. Try downloading instead.");
-    }
-  }
-
   function formatBytes(bytes: number) {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -438,7 +432,7 @@ export default function AudioConverterPage() {
           Audio Converter
         </h1>
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
-          Convert audio files between MP3, WAV, and WebM formats - Your files never leave your device.
+          Convert audio or extract MP3 from video files — Free, fast, private.
         </p>
       </div>
 
@@ -457,7 +451,7 @@ export default function AudioConverterPage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="audio/*,.mp3,.wav,.ogg,.webm,.m4a,.aac,.flac,.opus,.mpeg,.oga"
+              accept="audio/*,video/*,.mp3,.wav,.ogg,.webm,.m4a,.aac,.flac,.opus,.mpeg,.oga,.mp4,.mov,.mkv,.m4v"
               className="hidden"
               onChange={(e) => handleFile(e.target.files?.[0])}
             />
@@ -470,7 +464,7 @@ export default function AudioConverterPage() {
               {loading ? "Decoding audio..." : "Click to upload or drag & drop"}
             </p>
             <p className="mt-2 text-xs text-slate-500 light:text-slate-500">
-              MP3, WAV, OGG, WebM, M4A, AAC, FLAC and more
+              MP3, WAV, OGG, WebM, M4A, AAC, FLAC, MP4, MOV, MKV and more
             </p>
           </div>
         )}
@@ -497,10 +491,11 @@ export default function AudioConverterPage() {
               </div>
               <button
                 onClick={reset}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 text-slate-400 transition hover:border-red-500/30 hover:text-red-400 light:border-slate-900/10 light:text-slate-600"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 text-red-400 transition hover:bg-red-500/20 hover:text-red-300 light:border-red-500/30 light:bg-red-50 light:text-red-600"
                 title="Remove file"
+                aria-label="Remove file"
               >
-                <RefreshCw className="h-4 w-4" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
@@ -535,21 +530,62 @@ export default function AudioConverterPage() {
                   {outputFormat === "wav" ? `${kbps}-bit` : `${kbps} kbps`}
                 </span>
               </div>
-              <input
-                type="range"
-                min={outputFormat === "wav" ? 8 : 32}
-                max={outputFormat === "wav" ? 16 : 320}
-                step={outputFormat === "wav" ? 8 : 16}
-                value={kbps}
-                onChange={(e) => setKbps(Number(e.target.value))}
-                className="w-full accent-sky-500"
-              />
-              {outputFormat !== "wav" && (
-                <div className="mt-1 flex justify-between text-[10px] text-slate-600 light:text-slate-500">
-                  <span>32 (low)</span>
-                  <span>128 (standard)</span>
-                  <span>320 (high)</span>
-                </div>
+              {outputFormat === "wav" ? (
+                <>
+                  <input
+                    type="range"
+                    min={8}
+                    max={16}
+                    step={8}
+                    value={kbps}
+                    onChange={(e) => setKbps(Number(e.target.value))}
+                    className="w-full accent-sky-500"
+                  />
+                  <div className="mt-1 flex justify-between text-[10px] text-slate-500">
+                    <span>8-bit (Compact)</span>
+                    <span>16-bit (CD Quality)</span>
+                  </div>
+                </>
+              ) : (
+                (() => {
+                  const steps = [
+                    { value: 64, label: "64 (low)" },
+                    { value: 128, label: "128 (standard)" },
+                    { value: 192, label: "192 (high)" },
+                    { value: 320, label: "320 (best)" },
+                  ];
+                  const idx = Math.max(
+                    0,
+                    steps.findIndex((s) => s.value === kbps),
+                  );
+                  return (
+                    <>
+                      <input
+                        type="range"
+                        min={0}
+                        max={steps.length - 1}
+                        step={1}
+                        value={idx}
+                        onChange={(e) => setKbps(steps[Number(e.target.value)].value)}
+                        className="w-full accent-sky-500"
+                      />
+                      <div className="mt-1 flex justify-between text-[10px] text-slate-500">
+                        {steps.map((s) => (
+                          <button
+                            key={s.value}
+                            type="button"
+                            onClick={() => setKbps(s.value)}
+                            className={`transition hover:text-slate-300 ${
+                              kbps === s.value ? "font-semibold text-sky-400" : ""
+                            }`}
+                          >
+                            {s.label}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  );
+                })()
               )}
             </div>
 
@@ -576,7 +612,7 @@ export default function AudioConverterPage() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold text-white light:text-slate-900">{output.name}</p>
-                    <p className="text-xs text-slate-400 light:text-slate-600">{formatBytes(output.size)} · ready to download</p>
+                    <p className="text-xs text-slate-400 light:text-slate-600">{formatBytes(output.size)}</p>
                   </div>
                   <button
                     onClick={download}
@@ -584,15 +620,8 @@ export default function AudioConverterPage() {
                   >
                     <Download className="h-4 w-4" /> Download
                   </button>
-                  <button
-                    onClick={copyToClipboard}
-                    disabled={!navigator.clipboard || !window.ClipboardItem}
-                    className="inline-flex items-center gap-2 rounded-lg bg-sky-600 text-white font-semibold shadow-sm hover:bg-sky-500 px-4 py-2 text-xs transition disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                    {copied ? "Copied" : "Copy"}
-                  </button>
                 </div>
+                <AudioPreviewPlayer src={output.url} />
               </div>
             )}
           </div>

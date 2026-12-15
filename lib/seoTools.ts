@@ -8,29 +8,29 @@ export type ToolSeo = {
 export const toolSeo: Record<string, ToolSeo> = {
   "audio-converter": {
     slug: "audio-converter",
-    title: "Audio Converter - Convert Between Audio Formats Online",
+    title: "Audio Converter & Video to MP3 - Convert Audio & Video Files Online",
     description:
-      "Convert MP3, WAV, OGG, M4A, and other audio formats online for free. Fast, browser-based audio conversion by Toolverse — no upload needed.",
+      "Convert audio or extract MP3, WAV, and WebM from MP4, MOV, MKV, and WebM video files right in your browser. 100% private, fast, and free with Toolverse.",
     faq: [
       {
         q: "Is the audio converter free to use?",
         a: "Yes, Toolverse audio converter is completely free with no limits on conversions.",
       },
       {
-        q: "Which audio formats are supported?",
-        a: "You can convert between popular formats including MP3, WAV, OGG, and M4A directly in your browser.",
+        q: "Which audio and video formats are supported?",
+        a: "You can upload audio (MP3, WAV, OGG, M4A, WebM, AAC, FLAC) or local video (MP4, MOV, MKV, WebM) files and convert to MP3, WAV, or WebM (Opus) directly in your browser.",
       },
       {
-        q: "Are my audio files uploaded to a server?",
-        a: "No. Conversion happens locally in your browser, so your files never leave your device.",
+        q: "Are my files uploaded to a server?",
+        a: "No. Conversion and audio extraction happen locally in your browser or device, so your files never leave your device.",
       },
       {
-        q: "Can I convert multiple audio files at once?",
-        a: "Yes, queue up several audio files and convert them one after another without reloading the page.",
+        q: "What bitrates and quality options can I choose?",
+        a: "Choose 64, 128, 192, or 320 kbps for MP3 and WebM, or 8-bit / 16-bit PCM for lossless WAV.",
       },
       {
-        q: "Does converting audio reduce its quality?",
-        a: "Quality depends on the target format and bitrate. Converting between lossless formats keeps full quality, while MP3 and OGG apply compression to shrink file size.",
+        q: "Does it work offline and in the Android app?",
+        a: "Yes, all processing runs client-side and saves directly to your device in both browsers and the Toolverse Android app.",
       },
     ],
   },
@@ -932,25 +932,25 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "video-downloader": {
     slug: "video-downloader",
-    title: "All-in-One Video & Image Downloader - TikTok, X, Reddit & LinkedIn",
+    title: "All-in-One Video & Image Downloader - Download Social Media Videos in HD",
     description:
-      "Download TikTok, X (Twitter), Reddit, and LinkedIn videos and images in HD online for free. Fast, no watermark, no signup with Toolverse.",
+      "Download public videos, GIFs, and images from TikTok, X, LinkedIn, Pinterest, Threads, Twitch, Vimeo, Dailymotion, Snapchat, ShareChat, and Moj in HD for free.",
     faq: [
       {
         q: "Which platforms are supported?",
-        a: "You can download public videos and images from TikTok, X (Twitter), Reddit, and LinkedIn in one place.",
+        a: "You can download public videos, GIFs, and images from TikTok, X (Twitter), LinkedIn, Pinterest, Threads, Twitch, Vimeo, Dailymotion, Snapchat Spotlight, ShareChat, and Moj in one place.",
       },
       {
         q: "Are TikTok videos downloaded without watermark?",
         a: "Yes, TikTok videos are fetched in clean MP4 format without watermarks when available.",
       },
       {
-        q: "Does Reddit video download include audio?",
-        a: "Yes, Reddit videos are downloaded with audio merged into a single MP4 file.",
+        q: "Can I download Pinterest pins, images, and GIFs too?",
+        a: "Yes, Pinterest video pins, Idea Pins, GIFs, and original high-resolution images are all supported alongside X, LinkedIn, and Threads media.",
       },
       {
-        q: "Can I download X (Twitter) and LinkedIn images too?",
-        a: "Yes, both videos/GIFs and original images from supported posts are extracted for download.",
+        q: "What video quality options are available?",
+        a: "Depending on the source platform, you can choose from available HD/SD MP4 resolutions as well as original-quality images.",
       },
       {
         q: "Is this video downloader free?",
@@ -1003,26 +1003,6 @@ export const toolSeo: Record<string, ToolSeo> = {
       {
         q: "Is the X / Twitter downloader free?",
         a: "Yes, it is 100% free with no limits and no login required.",
-      },
-    ],
-  },
-  "reddit-downloader": {
-    slug: "reddit-downloader",
-    title: "Reddit Video Downloader - Download Reddit Videos With Audio in HD",
-    description:
-      "Download Reddit videos with audio, GIFs, and gallery images in HD MP4 and JPG online for free. Fast, no signup with Toolverse.",
-    faq: [
-      {
-        q: "Do downloaded Reddit videos include audio?",
-        a: "Yes, Reddit separates video and audio streams — Toolverse automatically provides the video with audio included.",
-      },
-      {
-        q: "Does it support redd.it shortlinks and image galleries?",
-        a: "Yes, both full reddit.com/r/... post links and redd.it shortlinks are supported, including multi-image galleries.",
-      },
-      {
-        q: "Is the Reddit video downloader free?",
-        a: "Yes, it is completely free with no limits and no account required.",
       },
     ],
   },
@@ -1088,45 +1068,45 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "music-downloader": {
     slug: "music-downloader",
-    title: "Music Downloader - Extract Audio as MP3 Online",
+    title: "Audio & Music Downloader - Download MP3, WAV, OGG & OPUS Online",
     description:
-      "Extract audio from videos as MP3, OGG, WAV or OPUS online for free. Paste a link and download the track with Toolverse — no signup.",
+      "Download high-quality MP3, OGG, WAV, OPUS, and M4A audio from YouTube, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, and SoundCloud for free.",
     faq: [
       {
         q: "How do I download music as MP3?",
-        a: "Paste the video or track link, pick a format and bitrate, then hit Extract audio to get your download link.",
+        a: "Paste the song, track, or video link, choose your audio format, tap Get audio, and then tap Download to save it to your device.",
       },
       {
         q: "Which sites are supported?",
-        a: "YouTube, SoundCloud, TikTok and many other platforms are supported.",
+        a: "YouTube, YouTube Music, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, Bandcamp, Mixcloud, and Audiomack are all supported.",
       },
       {
         q: "What audio quality can I choose?",
-        a: "Bitrates from 96 kbps up to 320 kbps in MP3, OGG, OPUS or WAV formats.",
+        a: "You can download high-quality audio in MP3, OGG, OPUS, WAV, or M4A formats.",
       },
       {
         q: "Is the music downloader free?",
-        a: "Yes, extracting audio is completely free with no signup. Only download tracks you own or have permission to keep.",
+        a: "Yes, downloading audio is completely free with no signup. Only download tracks you own or have permission to keep.",
       },
       {
         q: "Does it work on mobile?",
-        a: "Yes, paste a link and download the audio straight from any modern mobile or desktop browser.",
+        a: "Yes, it works smoothly in any mobile or desktop browser as well as the Toolverse Android app.",
       },
     ],
   },
   "youtube-downloader": {
     slug: "youtube-downloader",
-    title: "YouTube Video Downloader - Download MP4 & MP3 Online",
+    title: "YouTube Video Downloader - Download 4K MP4 & MP3 Online",
     description:
-      "Download YouTube videos as MP4 in 360p to 1080p or extract audio as MP3 online for free. No signup, works with Toolverse.",
+      "Download YouTube videos and Shorts in MP4 up to 4K or extract MP3 audio online for free. Fast, no signup, works on web and Android with Toolverse.",
     faq: [
       {
         q: "How do I download a YouTube video?",
-        a: "Paste the YouTube link, choose a quality, and hit Get download link to save the MP4.",
+        a: "Paste the YouTube or Shorts link, tap Fetch video, and choose your preferred MP4 quality or MP3 audio to download directly.",
       },
       {
         q: "Can I download just the audio?",
-        a: "Yes, tick Audio only to extract the soundtrack as an MP3 file.",
+        a: "Yes, select the MP3 audio option after fetching the video to save only the audio track.",
       },
       {
         q: "Is the YouTube downloader free?",
@@ -1134,11 +1114,11 @@ export const toolSeo: Record<string, ToolSeo> = {
       },
       {
         q: "What video qualities are available?",
-        a: "MP4 downloads from 360p up to 1080p, depending on the source video's available resolutions.",
+        a: "MP4 downloads from 360p up to 1080p, 1440p, and 4K, depending on the source video's available resolutions.",
       },
       {
         q: "Does it work on mobile?",
-        a: "Yes, paste a link and download directly from any modern mobile or desktop browser.",
+        a: "Yes, paste a link and download directly from any modern mobile or desktop browser, or in the Toolverse Android app.",
       },
     ],
   },

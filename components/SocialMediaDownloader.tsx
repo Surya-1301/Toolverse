@@ -22,7 +22,7 @@ import { apiFetch, downloadFile, isNative, readTextNative } from "@/lib/capacito
 const inputClass =
   "min-h-12 w-full rounded-xl border border-white/10 bg-white/[0.03] px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-sky-500 light:border-slate-900/10 light:bg-white light:text-slate-900 light:placeholder:text-slate-400";
 
-export type SocialPlatform = "tiktok" | "twitter" | "reddit";
+export type SocialPlatform = "tiktok" | "twitter";
 
 export type SocialStep = {
   title: string;
@@ -52,7 +52,6 @@ type MediaDetails = {
 const PLATFORM_PATTERNS: Record<SocialPlatform, RegExp> = {
   tiktok: /(?:^|\.)(?:tiktok\.com|vm\.tiktok\.com|vt\.tiktok\.com)$/i,
   twitter: /(?:^|\.)(?:x\.com|twitter\.com|t\.co|vxtwitter\.com|fxtwitter\.com)$/i,
-  reddit: /(?:^|\.)(?:reddit\.com|redd\.it|v\.redd\.it)$/i,
 };
 
 function matchesPlatformUrl(input: string, platform: SocialPlatform): boolean {

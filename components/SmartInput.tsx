@@ -152,9 +152,9 @@ function detectContent(value: string): SmartDetection {
     };
   }
 
-  // 2b. TikTok, X (Twitter), Reddit, LinkedIn Link
+  // 2b. Social & Video Platforms (TikTok, X, LinkedIn, Threads, Twitch, Vimeo, Dailymotion, Snapchat, ShareChat, Moj)
   const socialMatch = trimmed.match(
-    /(?:https?:\/\/)?(?:www\.|vm\.|vt\.|m\.)?(?:tiktok\.com|x\.com|twitter\.com|reddit\.com|redd\.it|linkedin\.com|lnkd\.in)\/\S+/i
+    /(?:https?:\/\/)?(?:www\.|vm\.|vt\.|m\.|clips\.|story\.|t\.|player\.)?(?:tiktok\.com|x\.com|twitter\.com|linkedin\.com|lnkd\.in|threads\.net|threads\.com|twitch\.tv|vimeo\.com|dailymotion\.com|dai\.ly|snapchat\.com|sharechat\.com|mojapp\.in)\/\S+/i
   );
   if (socialMatch) {
     return {
@@ -163,7 +163,7 @@ function detectContent(value: string): SmartDetection {
       badge: "Video / Image",
       badgeColor: "bg-sky-500/15 text-sky-300 border-sky-500/30",
       description:
-        "Download TikTok, X (Twitter), Reddit, or LinkedIn videos and images in HD.",
+        "Download social media videos and images in HD.",
       icon: Clapperboard,
       iconColor: "text-sky-400",
       iconBg: "bg-sky-500/15 border-sky-500/30",
@@ -206,7 +206,7 @@ function detectContent(value: string): SmartDetection {
       actions: [
         {
           label: "Download Video / Image",
-          href: `/pinterest-downloader/?url=${encoded}`,
+          href: `/video-downloader/?url=${encoded}`,
           icon: Clapperboard,
           primary: true,
         },
