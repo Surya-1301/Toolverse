@@ -807,38 +807,32 @@ export default function YoutubeDownloaderPage() {
           steps={[
             {
               title: "Find your video",
-              description:
-                "Open YouTube and navigate to the video, Short or music track you want to download.",
+              description: "Open any YouTube video, Short, or music track.",
               icon: <Clapperboard className="h-5 w-5" />,
             },
             {
               title: "Copy the link",
-              description:
-                "Tap Share under the video, then choose Copy link to copy the URL to your clipboard.",
+              description: "Tap Share and choose Copy link.",
               icon: <Link2 className="h-5 w-5" />,
             },
             {
               title: "Paste the URL",
-              description:
-                "Paste the copied link into the input field above — or tap the clipboard button to paste automatically.",
+              description: "Paste the link above or tap the clipboard button.",
               icon: <ClipboardPaste className="h-5 w-5" />,
             },
             {
               title: "Fetch the video",
-              description:
-                "Click Fetch video and wait a few seconds while the title, thumbnail and all available qualities load.",
+              description: "Tap Fetch video to load MP4 qualities, MP3, and subtitles.",
               icon: <Download className="h-5 w-5" />,
             },
             {
-              title: "Pick quality or audio",
-              description:
-                "Choose a video quality from the list — up to 4K where available — or grab an audio-only MP3 instead.",
+              title: "Pick what to save",
+              description: "Download up to 4K MP4, MP3 audio, SRT/VTT/TXT captions, or 4K thumbnails.",
               icon: <Music className="h-5 w-5" />,
             },
             {
-              title: "Watch offline anytime",
-              description:
-                "The file saves directly to your device — watch it anytime without internet or share it with friends.",
+              title: "Watch offline",
+              description: "Saves directly to your device for offline playback anytime.",
               icon: <Check className="h-5 w-5" />,
             },
           ]}

@@ -47,12 +47,11 @@ Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 5
 
 | Tool | What it does |
 |---|---|
-| YouTube Downloader | Download YouTube videos up to 4K & MP3 audio with multi-client extraction |
-| FB & IG Downloader | Download Facebook & Instagram Reels, videos, carousels, and photos in high resolution |
-| Pinterest Downloader | Download Pinterest videos, GIFs, Idea Pins, and original high-resolution images |
-| All-in-One Video Downloader | Download videos and images from TikTok, X (Twitter), and LinkedIn |
-| Music Downloader | Extract high-bitrate audio streams directly to 320kbps MP3 |
-| Audio Converter | Convert MP3, WAV, OGG, and M4A directly in the browser |
+| YouTube Downloader | Download YouTube videos up to 4K, MP3 audio, 4K thumbnails, and SRT/VTT/TXT subtitles |
+| FB & IG Downloader | Download Facebook & Instagram Reels, videos, posts, carousels, and stories in HD |
+| All-in-One Video Downloader | Download videos and images from TikTok, X, LinkedIn, Pinterest, Threads, Twitch, Vimeo, Dailymotion, Snapchat, ShareChat, and Moj |
+| Audio Downloader | Download MP3, WAV, OGG, and OPUS audio from YouTube, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, and more |
+| Audio Converter | Convert audio or extract MP3, WAV, and WebM from local video files right in your browser |
 
 </div>
 
@@ -239,11 +238,10 @@ Deployed separately on Render (Docker).
 Toolverse/
 ├─ app/                          # Next.js App Router pages & tool routes
 │  ├─ tools/                     # Tool index & category directory
-│  ├─ youtube-downloader/        # YouTube video/audio downloader UI
-│  ├─ instagram-reels-downloader/# FB & IG Downloader (Facebook & Instagram media UI)
-│  ├─ pinterest-downloader/      # Pinterest video, GIF, Idea Pin & image downloader UI
-│  ├─ video-downloader/          # All-in-One Video Downloader (TikTok, X, LinkedIn)
-│  ├─ music-downloader/          # Music & high-bitrate MP3 extractor
+│  ├─ youtube-downloader/        # YouTube video, MP3, 4K thumbnail & subtitle downloader UI
+│  ├─ instagram-reels-downloader/# FB & IG Downloader (Facebook & Instagram media & stories UI)
+│  ├─ video-downloader/          # All-in-One Video Downloader (TikTok, X, LinkedIn, Pinterest, Threads, Twitch, etc.)
+│  ├─ music-downloader/          # Audio Downloader (YouTube, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, etc.)
 │  ├─ paste/, paste-view/        # Paste creation & viewing
 │  ├─ file/, file-share/         # Hosted & P2P WebRTC file sharing
 │  ├─ downloads/                 # Extension download manager UI

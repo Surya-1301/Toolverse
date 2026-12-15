@@ -17,7 +17,7 @@ const tools = [
   {
     title: "YouTube Downloader",
     description:
-      "Download YouTube videos and audio in multiple resolutions and formats.",
+      "Download YouTube videos up to 4K, MP3 audio, 4K thumbnails, and SRT/VTT/TXT subtitles.",
     href: "/youtube-downloader/",
     icon: (
       <svg
@@ -36,7 +36,7 @@ const tools = [
   },
   {
     title: "FB & IG Downloader",
-    description: "Download Facebook & Instagram reels, videos, posts and carousels in HD.",
+    description: "Download Facebook & Instagram reels, videos, posts, carousels, and stories in HD.",
     href: "/instagram-reels-downloader/",
     icon: (
       <div className="flex items-center justify-center gap-1">
@@ -79,7 +79,7 @@ const tools = [
   {
     title: "Audio Downloader",
     description:
-      "Download audio from YouTube and other platforms as high-quality MP3 audio.",
+      "Download high-quality MP3, WAV, OGG, and OPUS audio from music and streaming platforms.",
     href: "/music-downloader/",
     icon: <Music className="h-6 w-6" />,
   },
