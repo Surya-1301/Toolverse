@@ -2540,6 +2540,22 @@ function isMusicStreamUrl(rawUrl) {
   }
 }
 
+function parseIsoDurationSeconds(iso) {
+  if (!iso || typeof iso !== "string") return null;
+  const m = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i);
+  if (!m) return null;
+  const total = (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0);
+  return total > 0 ? total : null;
+}
+
+function extractMetaTag(html, propName) {
+  return (
+    html.match(new RegExp(`<meta[^>]+property=["']${propName}["'][^>]+content=["']([^"']+)["']`, "i"))?.[1] ||
+    html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+property=["']${propName}["']`, "i"))?.[1] ||
+    null
+  );
+}
+
 function extractMusicRecordingFromLdJson(html) {
   const scripts = [...html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)];
   const collectNodes = (node, out = []) => {
@@ -2565,9 +2581,18 @@ function extractMusicRecordingFromLdJson(html) {
         const artists = rawArtists
           .map((a) => (typeof a === "string" ? a : a?.name))
           .filter((n) => typeof n === "string" && n.trim())
-          .map((n) => decodeHtmlEntities(n))
-          .slice(0, 2);
-        return artists.length ? `${trackName} ${artists.join(" ")}` : trackName;
+          .map((n) => decodeHtmlEntities(n));
+        const imgRaw = Array.isArray(node.image) ? node.image[0] : node.image;
+        const thumbnail = typeof imgRaw === "string" ? imgRaw : imgRaw?.url || null;
+        const duration = parseIsoDurationSeconds(node.duration);
+        const searchArtists = artists.slice(0, 2);
+        return {
+          title: trackName,
+          artist: artists.length ? artists.join(", ") : null,
+          thumbnail,
+          duration,
+          query: searchArtists.length ? `${trackName} ${searchArtists.join(" ")}` : trackName,
+        };
       }
     } catch {
       /* ignore malformed ld+json block */
@@ -2590,20 +2615,30 @@ function cleanMusicPageTitle(rawTitle) {
   return cleaned;
 }
 
-async function resolveMusicStreamQuery(rawUrl) {
-  let queryTitle = null;
+async function resolveMusicStreamMeta(rawUrl) {
+  let meta = null;
   let targetUrl = rawUrl;
 
   if (/open\.spotify\.com/i.test(targetUrl)) {
     const oembedRes = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(targetUrl)}`);
     if (oembedRes.ok) {
       const oe = await oembedRes.json();
-      if (oe?.title) queryTitle = decodeHtmlEntities(oe.title);
+      if (oe?.title) {
+        const title = decodeHtmlEntities(oe.title);
+        const artist = oe.author_name ? decodeHtmlEntities(oe.author_name) : null;
+        meta = {
+          title,
+          artist,
+          thumbnail: oe.thumbnail_url || null,
+          duration: null,
+          query: artist ? `${title} ${artist}` : title,
+        };
+      }
     }
   }
 
   // Deezer public API (works even in regions where deezer.com HTML is geo-blocked)
-  if (!queryTitle && /deezer\.(?:com|page\.link)/i.test(targetUrl)) {
+  if (!meta && /deezer\.(?:com|page\.link)/i.test(targetUrl)) {
     try {
       let resolvedDeezerUrl = targetUrl;
       if (/deezer\.page\.link/i.test(targetUrl)) {
@@ -2617,7 +2652,14 @@ async function resolveMusicStreamQuery(rawUrl) {
         if (dzRes.ok) {
           const dz = await dzRes.json();
           if (dz?.title) {
-            queryTitle = dz.artist?.name ? `${dz.title} ${dz.artist.name}` : dz.title;
+            const artist = dz.artist?.name || null;
+            meta = {
+              title: dz.title,
+              artist,
+              thumbnail: dz.album?.cover_xl || dz.album?.cover_big || dz.album?.cover_medium || dz.cover_xl || dz.cover_big || null,
+              duration: typeof dz.duration === "number" ? dz.duration : null,
+              query: artist ? `${dz.title} ${artist}` : dz.title,
+            };
           }
         }
       }
@@ -2627,11 +2669,11 @@ async function resolveMusicStreamQuery(rawUrl) {
   }
 
   // Normalize listen.tidal.com/<kind>/<id> -> tidal.com/browse/<kind>/<id> for SSR metadata
-  if (!queryTitle && /listen\.tidal\.com/i.test(targetUrl)) {
+  if (!meta && /listen\.tidal\.com/i.test(targetUrl)) {
     targetUrl = targetUrl.replace(/\/\/listen\.tidal\.com\//i, "//tidal.com/browse/");
   }
 
-  if (!queryTitle) {
+  if (!meta) {
     const pageRes = await fetch(targetUrl, {
       redirect: "follow",
       headers: {
@@ -2641,44 +2683,58 @@ async function resolveMusicStreamQuery(rawUrl) {
     });
     if (pageRes.ok) {
       const html = await pageRes.text();
-      queryTitle = extractMusicRecordingFromLdJson(html);
-      if (!queryTitle) {
+      const ogImage = extractMetaTag(html, "og:image");
+      meta = extractMusicRecordingFromLdJson(html);
+      if (meta && !meta.thumbnail && ogImage) {
+        meta.thumbnail = decodeHtmlEntities(ogImage);
+      }
+      if (!meta) {
         const ogTitle =
-          html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
-          html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i)?.[1] ||
+          extractMetaTag(html, "og:title") ||
           html.match(/<title>([^<]+)<\/title>/i)?.[1];
-        if (ogTitle) {
-          queryTitle = cleanMusicPageTitle(ogTitle);
+        const cleaned = ogTitle ? cleanMusicPageTitle(ogTitle) : null;
+        if (cleaned) {
+          meta = {
+            title: cleaned,
+            artist: null,
+            thumbnail: ogImage ? decodeHtmlEntities(ogImage) : null,
+            duration: null,
+            query: cleaned,
+          };
         }
       }
     }
   }
 
-  if (!queryTitle && /gaana\.com/i.test(targetUrl)) {
+  if (!meta && /gaana\.com/i.test(targetUrl)) {
     try {
       const slugMatch = new URL(targetUrl).pathname.match(/\/(?:song|album|playlist)\/([^/?#]+)/i);
       if (slugMatch?.[1]) {
         const slugTitle = slugMatch[1].replace(/(?:-\d+)+$/, "").replace(/-/g, " ").trim();
-        if (slugTitle) queryTitle = slugTitle;
+        if (slugTitle) {
+          meta = { title: slugTitle, artist: null, thumbnail: null, duration: null, query: slugTitle };
+        }
       }
     } catch {
       /* ignore */
     }
   }
 
-  if (!queryTitle && /shazam\.com/i.test(targetUrl)) {
+  if (!meta && /shazam\.com/i.test(targetUrl)) {
     try {
       const slugMatch = new URL(targetUrl).pathname.match(/\/(?:song|track)\/\d+\/([^/?#]+)/i);
       if (slugMatch?.[1]) {
         const slugTitle = decodeURIComponent(slugMatch[1]).replace(/-/g, " ").trim();
-        if (slugTitle) queryTitle = slugTitle;
+        if (slugTitle) {
+          meta = { title: slugTitle, artist: null, thumbnail: null, duration: null, query: slugTitle };
+        }
       }
     } catch {
       /* ignore */
     }
   }
 
-  return queryTitle;
+  return meta;
 }
 
 app.post("/api/info", rateLimit(30), async (req, res) => {
@@ -2870,14 +2926,15 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
     }
   }
 
-  // Music streaming links (Spotify, Apple Music, JioSaavn, Gaana): resolve track metadata -> ytsearch1
+  // Music streaming links: resolve platform metadata (for UI & filename) + ytsearch1 (for audio download)
   const isMusicStream = isMusicStreamUrl(key);
   let effectiveKey = key;
+  let musicMeta = null;
   if (isMusicStream) {
     try {
-      const queryTitle = await resolveMusicStreamQuery(key);
-      if (queryTitle) {
-        effectiveKey = `ytsearch1:${queryTitle}`;
+      musicMeta = await resolveMusicStreamMeta(key);
+      if (musicMeta?.query) {
+        effectiveKey = `ytsearch1:${musicMeta.query}`;
       }
     } catch (musicErr) {
       console.error("[music-stream] metadata lookup failed:", musicErr.message);
@@ -2977,10 +3034,10 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
     const resources = buildResources(info);
 
     const data = {
-      title: info.title || "video",
-      thumbnail: info.thumbnail || null,
-      duration: info.duration || null,
-      uploader: info.uploader || info.channel || null,
+      title: musicMeta?.title || info.title || "video",
+      thumbnail: musicMeta?.thumbnail || info.thumbnail || null,
+      duration: musicMeta?.duration || info.duration || null,
+      uploader: musicMeta?.artist || info.uploader || info.channel || null,
       isLive: !!info.is_live,
       resources,
       qualities: resources.filter((r) => !r.audioOnly).map((r) => r.quality),
@@ -2988,7 +3045,12 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
       cookies: HAS_COOKIES || !!tempCookiePath,
     };
     if (!tempCookiePath) {
-      parseCache.set(key, { data, expires: Date.now() + CACHE_MS });
+      parseCache.set(key, {
+        data,
+        resolvedYtUrl: isMusicStream ? (info.webpage_url || null) : null,
+        searchQuery: musicMeta?.query || null,
+        expires: Date.now() + CACHE_MS,
+      });
     }
     return res.json(data);
   } catch (e) {
@@ -3265,20 +3327,32 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
   };
 
   try {
+    const cachedEntry = parseCache.get(key);
     let dlTitle =
       (req.query.title && String(req.query.title).trim()) ||
-      parseCache.get(key)?.data?.title ||
+      cachedEntry?.data?.title ||
       "";
     const isMusicSearchPlatform = isMusicStreamUrl(key);
-    if (audioOnly && isMusicSearchPlatform && !dlTitle) {
-      try {
-        dlTitle = (await resolveMusicStreamQuery(key)) || "";
-      } catch {
-        /* ignore */
+    let dlTarget = key;
+    if (audioOnly && isMusicSearchPlatform) {
+      if (cachedEntry?.resolvedYtUrl) {
+        dlTarget = cachedEntry.resolvedYtUrl;
+      } else if (cachedEntry?.searchQuery) {
+        dlTarget = `ytsearch1:${cachedEntry.searchQuery}`;
+      } else {
+        try {
+          const meta = await resolveMusicStreamMeta(key);
+          if (meta?.query) {
+            dlTarget = `ytsearch1:${meta.query}`;
+            if (!dlTitle && meta.title) dlTitle = meta.title;
+          } else if (dlTitle) {
+            dlTarget = `ytsearch1:${dlTitle}`;
+          }
+        } catch {
+          if (dlTitle) dlTarget = `ytsearch1:${dlTitle}`;
+        }
       }
     }
-    const dlTarget =
-      audioOnly && isMusicSearchPlatform && dlTitle ? `ytsearch1:${dlTitle}` : key;
     const dlExtra = key.includes("/stories/") ? [] : ["--no-playlist"];
     await runYtDlpWithFallback(
       [
