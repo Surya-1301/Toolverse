@@ -118,7 +118,7 @@ function detectContent(value: string): SmartDetection {
 
   // 2c. Audio Platforms (YouTube Music, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, JioSaavn, Gaana, SoundCloud, Bandcamp, Mixcloud, Audiomack)
   const audioMatch = trimmed.match(
-    /(?:https?:\/\/)?(?:www\.|m\.|open\.|music\.|listen\.)?(?:music\.youtube\.com|open\.spotify\.com|music\.apple\.com|music\.amazon\.[a-z.]+|tidal\.com|listen\.tidal\.com|deezer\.com|deezer\.page\.link|shazam\.com|jiosaavn\.com|saavn\.com|gaana\.com|soundcloud\.com|on\.soundcloud\.com|bandcamp\.com|mixcloud\.com|audiomack\.com)\/\S+/i
+    /(?:https?:\/\/)?(?:www\.|m\.|open\.|music\.|listen\.|link\.)?(?:music\.youtube\.com|open\.spotify\.com|music\.apple\.com|music\.amazon\.[a-z.]+|tidal\.com|listen\.tidal\.com|deezer\.com|link\.deezer\.com|deezer\.page\.link|shazam\.com|jiosaavn\.com|saavn\.com|gaana\.com|soundcloud\.com|on\.soundcloud\.com|bandcamp\.com|mixcloud\.com|audiomack\.com)\/\S+/i
   );
   if (audioMatch) {
     return {

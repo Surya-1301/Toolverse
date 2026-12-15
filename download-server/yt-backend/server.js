@@ -2610,7 +2610,11 @@ function cleanMusicPageTitle(rawTitle) {
     .replace(/\s*\bon\s+(?:Apple Music|Spotify|Amazon Music|TIDAL|Deezer|Shazam|JioSaavn|Gaana)\b.*$/i, "")
     .replace(/^Listen\s+(?:(?:&|and)\s+Enjoy|to)\s+/i, "")
     .trim();
-  if (!cleaned || /^(?:Spotify|Apple Music|Amazon Music|TIDAL|Deezer|Shazam|JioSaavn|Gaana)$/i.test(cleaned)) {
+  if (
+    !cleaned ||
+    /^(?:Spotify|Apple Music|Amazon Music|TIDAL|Deezer|Shazam|JioSaavn|Gaana)$/i.test(cleaned) ||
+    /deezer will soon be available/i.test(cleaned)
+  ) {
     return null;
   }
   return cleaned;
@@ -2642,11 +2646,31 @@ async function resolveMusicStreamMeta(rawUrl) {
   if (!meta && /deezer\.(?:com|page\.link)/i.test(targetUrl)) {
     try {
       let resolvedDeezerUrl = targetUrl;
-      if (/deezer\.page\.link/i.test(targetUrl)) {
-        const redirRes = await fetch(targetUrl, { method: "HEAD", redirect: "follow" });
-        if (redirRes.url) resolvedDeezerUrl = redirRes.url;
+      let dzMatch = resolvedDeezerUrl.match(/deezer\.com\/(?:[a-z]{2}\/)?(track|album)\/(\d+)/i);
+      if (!dzMatch) {
+        let hopUrl = targetUrl;
+        for (let i = 0; i < 4 && !dzMatch; i++) {
+          const hopRes = await fetch(hopUrl, { method: "GET", redirect: "manual" });
+          const loc = hopRes.headers.get("location");
+          if (!loc) break;
+          const nextUrl = new URL(loc, hopUrl).toString();
+          const destParam = (() => {
+            try {
+              const u = new URL(nextUrl);
+              return u.searchParams.get("dest") || u.searchParams.get("awf") || "";
+            } catch {
+              return "";
+            }
+          })();
+          const candidate = destParam || nextUrl;
+          dzMatch = candidate.match(/deezer\.com\/(?:[a-z]{2}\/)?(track|album)\/(\d+)/i);
+          if (dzMatch) {
+            resolvedDeezerUrl = candidate;
+            break;
+          }
+          hopUrl = nextUrl;
+        }
       }
-      const dzMatch = resolvedDeezerUrl.match(/deezer\.com\/(?:[a-z]{2}\/)?(track|album)\/(\d+)/i);
       if (dzMatch) {
         const [, kind, id] = dzMatch;
         const dzRes = await fetch(`https://api.deezer.com/${kind.toLowerCase()}/${id}`);
