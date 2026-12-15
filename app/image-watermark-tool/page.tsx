@@ -18,19 +18,10 @@ import { UniversalPreview } from "@/components/UniversalPreview";
 // PDF support requires: npm install pdf-lib
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import JSZip from "jszip";
+import { saveBlobNative } from "@/lib/capacitor";
 
 function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-
-  link.href = url;
-  link.download = filename;
-
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-
-  URL.revokeObjectURL(url);
+  void saveBlobNative(blob, filename);
 }
 
 function baseName(file: File | null) {

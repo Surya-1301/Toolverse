@@ -17,6 +17,7 @@ import {
 import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
 import UploadZone from "@/components/UploadZone";
+import { saveBlobNative } from "@/lib/capacitor";
 
 const SCALES = [
   { factor: 2, label: "2×" },
@@ -159,13 +160,11 @@ export default function ImageUpscalerPage() {
     }, 30);
   }
 
-  function download() {
+  async function download() {
     if (!resultUrl) return;
     const used = appliedFactor ?? factor;
-    const anchor = document.createElement("a");
-    anchor.href = resultUrl;
-    anchor.download = `${imageName || "image"}-${used.toFixed(1).replace(/\.0$/, "")}x-upscaled.png`;
-    anchor.click();
+    const blob = await (await fetch(resultUrl)).blob();
+    await saveBlobNative(blob, `${imageName || "image"}-${used.toFixed(1).replace(/\.0$/, "")}x-upscaled.png`);
   }
 
   function clearAll() {

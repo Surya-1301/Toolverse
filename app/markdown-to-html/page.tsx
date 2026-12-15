@@ -1,6 +1,7 @@
 "use client";
 
 import { BackButton } from "@/components/BackButton";
+import { saveBlobNative } from "@/lib/capacitor";
 
 import { useMemo, useState } from "react";
 import {
@@ -137,17 +138,7 @@ export default function MarkdownToHtmlPage() {
 
   function downloadHtml() {
     const blob = new Blob([output], { type: "text/html" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = "markdown.html";
-
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    URL.revokeObjectURL(url);
+    void saveBlobNative(blob, "markdown.html");
   }
 
   return (

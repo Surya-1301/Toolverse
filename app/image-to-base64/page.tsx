@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
+import { saveBlobNative } from "@/lib/capacitor";
 import { copyTextNative } from "@/lib/capacitor";
 
 const OCR_LANGUAGES = [
@@ -166,17 +167,7 @@ export default function ImageToBase64Page() {
       const blob = new Blob([byteArray], { type: mimeType });
 
       const extension = mimeType.split("/")[1]?.split("+")[0] || "png";
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-
-      link.href = url;
-      link.download = `${fileName || "image"}.${extension}`;
-
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-
-      URL.revokeObjectURL(url);
+      void saveBlobNative(blob, `${fileName || "image"}.${extension}`);
     } catch {
       setError("Could not convert Base64 to an image. Check that the data is valid.");
     }
@@ -256,14 +247,7 @@ export default function ImageToBase64Page() {
   function downloadOcrText() {
     if (!ocrText) return;
     const blob = new Blob([ocrText], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `${fileName || "extracted-text"}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    void saveBlobNative(blob, `${fileName || "extracted-text"}.txt`);
   }
 
   return (

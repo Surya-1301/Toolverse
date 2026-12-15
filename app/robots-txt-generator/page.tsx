@@ -1,6 +1,7 @@
 "use client";
 
 import { BackButton } from "@/components/BackButton";
+import { saveBlobNative } from "@/lib/capacitor";
 
 import { useMemo, useState } from "react";
 import {
@@ -119,14 +120,7 @@ export default function RobotsTxtGeneratorPage() {
 
   function downloadTxt() {
     const blob = new Blob([robotsTxt], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "robots.txt";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    void saveBlobNative(blob, "robots.txt");
   }
 
   function updateRule(id: number, patch: Partial<AgentRule>) {

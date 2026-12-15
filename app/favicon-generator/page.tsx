@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
+import { saveBlobNative } from "@/lib/capacitor";
 import UploadZone from "@/components/UploadZone";
 import { copyTextNative } from "@/lib/capacitor";
 
@@ -165,11 +166,9 @@ export default function FaviconGeneratorPage() {
     }, 30);
   }
 
-  function downloadDataUrl(dataUrl: string, filename: string) {
-    const anchor = document.createElement("a");
-    anchor.href = dataUrl;
-    anchor.download = filename;
-    anchor.click();
+  async function downloadDataUrl(dataUrl: string, filename: string) {
+    const blob = await (await fetch(dataUrl)).blob();
+    await saveBlobNative(blob, filename);
   }
 
   function downloadManifest() {
@@ -194,12 +193,7 @@ export default function FaviconGeneratorPage() {
     const blob = new Blob([JSON.stringify(manifest, null, 2)], {
       type: "application/json",
     });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "site.webmanifest";
-    anchor.click();
-    URL.revokeObjectURL(url);
+    void saveBlobNative(blob, "site.webmanifest");
   }
 
   function htmlSnippet() {

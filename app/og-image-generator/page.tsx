@@ -17,6 +17,7 @@ import {
 import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
 import UploadZone from "@/components/UploadZone";
+import { saveBlobNative } from "@/lib/capacitor";
 
 const WIDTH = 1200;
 const HEIGHT = 630;
@@ -226,13 +227,11 @@ export default function OgImageGeneratorPage() {
     }, 30);
   }
 
-  function download() {
+  async function download() {
     if (!previewUrl) return;
 
-    const anchor = document.createElement("a");
-    anchor.href = previewUrl;
-    anchor.download = "og-image.png";
-    anchor.click();
+    const blob = await (await fetch(previewUrl)).blob();
+    await saveBlobNative(blob, "og-image.png");
   }
 
   function clearAll() {

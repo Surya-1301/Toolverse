@@ -1,6 +1,7 @@
 "use client";
 
 import { BackButton } from "@/components/BackButton";
+import { saveBlobNative } from "@/lib/capacitor";
 
 import { useMemo, useState } from "react";
 import {
@@ -122,12 +123,7 @@ export default function DuplicateLineRemoverPage() {
     if (!output) return;
 
     const blob = new Blob([output], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "cleaned-lines.txt";
-    anchor.click();
-    URL.revokeObjectURL(url);
+    void saveBlobNative(blob, "cleaned-lines.txt");
   }
 
   function clearAll() {

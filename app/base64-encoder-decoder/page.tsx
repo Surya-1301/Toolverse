@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
-import { copyTextNative } from "@/lib/capacitor";
+import { copyTextNative, saveBlobNative } from "@/lib/capacitor";
 
 function textToBase64(value: string) {
   return btoa(unescape(encodeURIComponent(value)));
@@ -28,17 +28,7 @@ function base64ToText(value: string) {
 }
 
 function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-
-  link.href = url;
-  link.download = filename;
-
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-
-  URL.revokeObjectURL(url);
+  void saveBlobNative(blob, filename);
 }
 
 function base64ToBlob(base64: string, mimeType = "application/octet-stream") {

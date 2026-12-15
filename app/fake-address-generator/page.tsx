@@ -1,6 +1,7 @@
 "use client";
 
 import { BackButton } from "@/components/BackButton";
+import { saveBlobNative } from "@/lib/capacitor";
 
 import { useState } from "react";
 import {
@@ -113,12 +114,7 @@ export default function FakeAddressGeneratorPage() {
     const header = "First Name,Last Name,Email,Phone,Username,Street,Secondary,City,State,Zip,Country";
     const rows = addresses.map((a, i) => addressToCsvRow(a, users[i]));
     const blob = new Blob([header, "\n", rows.join("\n")], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `fake-addresses-${selectedLocale.key.toLowerCase()}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    void saveBlobNative(blob, `fake-addresses-${selectedLocale.key.toLowerCase()}.csv`);
   }
 
   function downloadJson() {
@@ -144,12 +140,7 @@ export default function FakeAddressGeneratorPage() {
       },
     }));
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `fake-addresses-${selectedLocale.key.toLowerCase()}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
+    void saveBlobNative(blob, `fake-addresses-${selectedLocale.key.toLowerCase()}.json`);
   }
 
   async function copyOne(index: number) {

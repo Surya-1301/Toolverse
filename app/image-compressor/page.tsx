@@ -18,6 +18,7 @@ import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
 import { UniversalPreview } from "@/components/UniversalPreview";
 import { formatFileSize } from "@/lib/formatFileSize";
+import { saveBlobNative } from "@/lib/capacitor";
 import { Capacitor } from "@capacitor/core";
 
 function getImageApiBaseUrl() {
@@ -757,9 +758,6 @@ export default function ImageCompressorPage() {
   function downloadCompressedFile() {
     if (!compressedFile) return;
 
-    const url = URL.createObjectURL(compressedFile);
-    const link = document.createElement("a");
-
     const originalName =
       originalFile?.name || (mode === "image" ? "image" : "document");
 
@@ -778,13 +776,7 @@ export default function ImageCompressorPage() {
       extension = "webp";
     }
 
-    link.href = url;
-    link.download = `${selectedBaseName}.${extension}`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    URL.revokeObjectURL(url);
+    void saveBlobNative(compressedFile, `${selectedBaseName}.${extension}`);
   }
 
   function clearAll() {

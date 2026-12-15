@@ -18,6 +18,7 @@ import {
 import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
 import { formatFileSize } from "@/lib/formatFileSize";
+import { saveBlobNative } from "@/lib/capacitor";
 import { fetchApi, getApiBaseUrl } from "@/lib/apiBase";
 import { copyTextNative } from "@/lib/capacitor";
 
@@ -182,31 +183,18 @@ function QrGeneratorContent() {
     }, 1500);
   }
 
-  function downloadPng() {
+  async function downloadPng() {
     if (!qrPng) return;
 
-    const link = document.createElement("a");
-    link.href = qrPng;
-    link.download = "Toolverse-qr-code.png";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const blob = await (await fetch(qrPng)).blob();
+    await saveBlobNative(blob, "Toolverse-qr-code.png");
   }
 
   function downloadSvg() {
     if (!qrSvg) return;
 
     const blob = new Blob([qrSvg], { type: "image/svg+xml" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-
-    link.href = url;
-    link.download = "Toolverse-qr-code.svg";
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-
-    URL.revokeObjectURL(url);
+    void saveBlobNative(blob, "Toolverse-qr-code.svg");
   }
 
   function clearAll() {

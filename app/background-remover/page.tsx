@@ -4,6 +4,7 @@ import { BackButton } from "@/components/BackButton";
 
 import { useState } from "react";
 import { Capacitor } from "@capacitor/core";
+import { saveBlobNative } from "@/lib/capacitor";
 import {
   Download,
   Eraser,
@@ -35,17 +36,7 @@ function getImageApiBaseUrl() {
 }
 
 function downloadBlob(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-
-  link.href = url;
-  link.download = filename;
-
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-
-  URL.revokeObjectURL(url);
+  void saveBlobNative(blob, filename);
 }
 
 function baseName(file: File | null) {

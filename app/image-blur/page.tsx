@@ -16,6 +16,7 @@ import {
 import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
 import UploadZone from "@/components/UploadZone";
+import { saveBlobNative } from "@/lib/capacitor";
 
 type Mode = "full" | "region";
 
@@ -136,13 +137,11 @@ export default function BlurImagePage() {
     }, 30);
   }
 
-  function download() {
+  async function download() {
     if (!previewUrl) return;
 
-    const anchor = document.createElement("a");
-    anchor.href = previewUrl;
-    anchor.download = `${imageName || "image"}-blurred.png`;
-    anchor.click();
+    const blob = await (await fetch(previewUrl)).blob();
+    await saveBlobNative(blob, `${imageName || "image"}-blurred.png`);
   }
 
   function onRegionPointerDown(

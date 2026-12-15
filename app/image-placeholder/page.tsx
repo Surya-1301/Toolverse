@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
-import { copyTextNative } from "@/lib/capacitor";
+import { copyTextNative, saveBlobNative } from "@/lib/capacitor";
 
 /* ==========================================================================
    SVG PLACEHOLDER GENERATOR
@@ -146,10 +146,8 @@ export default function ImagePlaceholderPage() {
     setIsRasterizing(kind);
     try {
       const url = await rasterize(svg, width, height, kind === "png" ? "image/png" : "image/webp");
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `placeholder-${width}x${height}.${kind}`;
-      anchor.click();
+      const blob = await (await fetch(url)).blob();
+      await saveBlobNative(blob, `placeholder-${width}x${height}.${kind}`);
     } catch {
       // fall through
     } finally {
