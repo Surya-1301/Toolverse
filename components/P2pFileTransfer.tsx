@@ -502,8 +502,8 @@ export function P2pFileTransfer() {
 
       try {
         const qr = await QRCode.toDataURL(url, {
-          width: 200,
-          margin: 1,
+          width: 360,
+          margin: 2,
           color: { dark: "#0f172a", light: "#ffffff" },
         });
         setQrDataUrl(qr);
@@ -1426,10 +1426,12 @@ export function P2pFileTransfer() {
 
                   {/* Share Details */}
                   {roomCode && (
-                    <div className="grid gap-4 overflow-hidden rounded-xl border border-white/10 bg-slate-950/50 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center light:border-slate-200 light:bg-slate-50">
-                      <div className="min-w-0 space-y-3">
-                        <span className="block text-xs text-slate-400">Share Code</span>
-                        <div className="rounded-lg border border-white/10 bg-slate-900 px-3 py-2 text-center font-mono text-lg font-semibold tracking-widest text-white light:border-slate-200 light:bg-white light:text-slate-900">
+                    <div className="grid gap-5 overflow-hidden rounded-xl border border-white/10 bg-slate-950/50 p-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6 light:border-slate-200 light:bg-slate-50">
+                      <div className="min-w-0 space-y-3.5">
+                        <span className="block text-xs font-medium text-slate-400">
+                          Share Code
+                        </span>
+                        <div className="rounded-lg border border-white/10 bg-slate-900 px-3 py-2.5 text-center font-mono text-xl font-semibold tracking-widest text-white light:border-slate-200 light:bg-white light:text-slate-900">
                           {roomCode}
                         </div>
 
@@ -1469,14 +1471,14 @@ export function P2pFileTransfer() {
                       </div>
 
                       {qrDataUrl && (
-                        <div className="flex flex-col items-center gap-1.5 border-t border-white/10 pt-4 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4 light:border-slate-200">
+                        <div className="flex shrink-0 flex-col items-center justify-center gap-2 border-t border-white/10 pt-5 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-6 light:border-slate-200">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
                             src={qrDataUrl}
                             alt="QR code"
-                            className="h-28 w-28 rounded-lg bg-white p-1.5 sm:h-24 sm:w-24 sm:p-1"
+                            className="h-40 w-40 rounded-xl bg-white p-2 shadow-sm sm:h-36 sm:w-36"
                           />
-                          <span className="text-[11px] text-slate-400">
+                          <span className="text-xs font-medium text-slate-400">
                             Scan to receive
                           </span>
                         </div>
