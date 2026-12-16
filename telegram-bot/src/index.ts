@@ -841,45 +841,6 @@ bot.on("message:document", async (ctx) => {
   });
 });
 
-// Plain text auto-detection (URLs & JWTs)
-bot.on("message:text", async (ctx) => {
-  const text = ctx.message.text.trim();
-  if (text.startsWith("/")) return;
-
-  if (SOCIAL_MEDIA_URL_RE.test(text)) {
-    const key = storePendingUrl(text);
-    const kb = new InlineKeyboard()
-      .text("Download Video", `url:dl:${key}`)
-      .text("Download MP3", `url:mp3:${key}`)
-      .row()
-      .text("Shorten URL", `url:short:${key}`)
-      .text("QR Code", `url:qr:${key}`);
-    return ctx.reply("Detected media link — choose an action:", {
-      reply_markup: kb,
-    });
-  }
-
-  if (GENERIC_URL_RE.test(text)) {
-    const key = storePendingUrl(text);
-    const kb = new InlineKeyboard()
-      .text("Shorten URL", `url:short:${key}`)
-      .text("QR Code", `url:qr:${key}`);
-    return ctx.reply("Detected URL — choose an action:", { reply_markup: kb });
-  }
-
-  if (JWT_RE.test(text)) {
-    try {
-      const decoded = decodeJwtToken(text);
-      return ctx.reply(
-        `Detected JWT Payload:\n\`\`\`json\n${JSON.stringify(decoded.payload, null, 2)}\n\`\`\``,
-        { parse_mode: "Markdown" },
-      );
-    } catch {
-      // Ignore if not valid base64 JSON
-    }
-  }
-});
-
 function isAdmin(ctx: Context): boolean {
   const userId = ctx.from?.id;
   return Boolean(userId && CONFIG.adminIds.has(userId));
@@ -962,7 +923,12 @@ bot.command(["status", "health"], async (ctx) => {
     `Services: \`${Object.keys(ALLOWED_SERVICES).join("`, `")}\``,
   );
 
-  await ctx.reply(lines.join("\n"), { parse_mode: "Markdown" });
+  const text = lines.join("\n");
+  try {
+    await ctx.reply(text, { parse_mode: "Markdown" });
+  } catch {
+    await ctx.reply(text);
+  }
 });
 
 bot.command("logs", async (ctx) => {
@@ -1041,6 +1007,45 @@ bot.command(["sh", "cmd"], async (ctx) => {
       await ctx.reply(`SSH Error:\n\`\`\`\n${msg}\n\`\`\``, {
         parse_mode: "Markdown",
       });
+    }
+  }
+});
+
+// Plain text auto-detection (URLs & JWTs) — registered after all commands
+bot.on("message:text", async (ctx, next) => {
+  const text = ctx.message.text.trim();
+  if (text.startsWith("/")) return next();
+
+  if (SOCIAL_MEDIA_URL_RE.test(text)) {
+    const key = storePendingUrl(text);
+    const kb = new InlineKeyboard()
+      .text("Download Video", `url:dl:${key}`)
+      .text("Download MP3", `url:mp3:${key}`)
+      .row()
+      .text("Shorten URL", `url:short:${key}`)
+      .text("QR Code", `url:qr:${key}`);
+    return ctx.reply("Detected media link — choose an action:", {
+      reply_markup: kb,
+    });
+  }
+
+  if (GENERIC_URL_RE.test(text)) {
+    const key = storePendingUrl(text);
+    const kb = new InlineKeyboard()
+      .text("Shorten URL", `url:short:${key}`)
+      .text("QR Code", `url:qr:${key}`);
+    return ctx.reply("Detected URL — choose an action:", { reply_markup: kb });
+  }
+
+  if (JWT_RE.test(text)) {
+    try {
+      const decoded = decodeJwtToken(text);
+      return ctx.reply(
+        `Detected JWT Payload:\n\`\`\`json\n${JSON.stringify(decoded.payload, null, 2)}\n\`\`\``,
+        { parse_mode: "Markdown" },
+      );
+    } catch {
+      // Ignore if not valid base64 JSON
     }
   }
 });
