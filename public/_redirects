@@ -9,6 +9,8 @@ http://www.toolversee.site/* https://toolversee.site/:splat 301
 /tools/text-developer-tools/ /tools/developer-tools/ 301
 /download /tools/download-tools/ 301
 /download/ /tools/download-tools/ 301
+/instagram-reels-downloader /fb-ig-downloader/ 301
+/instagram-reels-downloader/ /fb-ig-downloader/ 301
 
 # Merged tools
 /image-cropper /image-resizer-cropper/ 301

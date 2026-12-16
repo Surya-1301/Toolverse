@@ -1,7 +1,7 @@
 # Toolverse
 
 [![GitHub release](https://img.shields.io/github/v/release/Surya-1301/Toolverse)](https://github.com/Surya-1301/Toolverse/releases)
-[![Live site](https://img.shields.io/website?url=https%3A%2F%2Ftoolversee.pages.dev&label=live%20site)](https://toolversee.pages.dev)
+[![Live site](https://img.shields.io/website?url=https%3A%2F%2Ftoolversee.site&label=live%20site)](https://toolversee.site/)
 [![Android app](https://img.shields.io/badge/Android-APK_download-3DDC84?logo=android&logoColor=white)](https://downloadtoolverse.dpdns.org/)
 [![License](https://img.shields.io/github/license/Surya-1301/Toolverse)](LICENSE)
 
@@ -15,7 +15,7 @@ No sign-up. Most tools run entirely on your device, so your input never leaves y
 
 | 🌐 Live site | 📱 Android app |
 |---|---|
-| [toolversee.pages.dev](https://toolversee.pages.dev) | [downloadtoolverse.dpdns.org](https://downloadtoolverse.dpdns.org/) |
+| [toolversee.site](https://toolversee.site/) | [downloadtoolverse.dpdns.org](https://downloadtoolverse.dpdns.org/) |
 
 </div>
 
@@ -148,12 +148,12 @@ HTML Formatter · CSS Formatter · JavaScript Formatter · TypeScript Formatter 
 
 ### PDF Tools
 
-The standalone PDF editor now lives on [PDFVerse](https://pdfverse.pages.dev/) — a dedicated
+The standalone PDF editor now lives on [PDFVerse](https://pdfverse.site/) — a dedicated
 site with merging, splitting, extraction, conversion, compression, forms, OCR, and security
 tools. On Toolverse, `/pdf-editor` and `/pdf-to-markdown` simply redirect there.
 
 PDF compression itself remains available on Toolverse via the
-[Image & PDF Compressor](/image-compressor), and Markdown to PDF stays in the
+[Image & PDF Compressor](https://toolversee.site/image-compressor/), and Markdown to PDF stays in the
 Conversion Tools category.
 
 ---
@@ -180,7 +180,7 @@ Conversion Tools category.
 
 **Chrome Extension.** A Manifest V3 companion extension injects download controls directly into video platforms, connects to Toolverse for rapid media conversion, and syncs with the `/downloads` manager (pause, resume, cancel, and speed/ETA tracking).
 
-**PDF editor.** The standalone PDF editor lives on [PDFVerse](https://pdfverse.pages.dev/); the Toolverse `/pdf-editor` and `/pdf-to-markdown` routes redirect there.
+**PDF editor.** The standalone PDF editor lives on [PDFVerse](https://pdfverse.site/); the Toolverse `/pdf-editor` and `/pdf-to-markdown` routes redirect there.
 
 ---
 
@@ -239,7 +239,7 @@ Toolverse/
 ├─ app/                          # Next.js App Router pages & tool routes
 │  ├─ tools/                     # Tool index & category directory
 │  ├─ youtube-downloader/        # YouTube video, MP3, 4K thumbnail & subtitle downloader UI
-│  ├─ instagram-reels-downloader/# FB & IG Downloader (Facebook & Instagram media & stories UI)
+│  ├─ fb-ig-downloader/         # FB & IG Downloader (Facebook & Instagram media & stories UI)
 │  ├─ video-downloader/          # All-in-One Video Downloader (TikTok, X, LinkedIn, Pinterest, Threads, Twitch, etc.)
 │  ├─ music-downloader/          # Audio Downloader (YouTube, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, etc.)
 │  ├─ paste/, paste-view/        # Paste creation & viewing
@@ -468,8 +468,8 @@ Base URL: `NEXT_PUBLIC_IMAGE_API_BASE_URL`
 - **Browser tools:** files never leave the user's device. No upload, no tracking of file contents.
 - **Sharing tools:** pastes, images, and files are uploaded to the Cloudflare API (D1 + R2) so they can be shared via link.
 - **Server processing:** background removal, media extraction, and PDF compression are processed securely over HTTPS; temporary artifacts are deleted immediately after download.
-- Full details: https://toolversee.pages.dev/privacy
-- Report abuse: https://toolversee.pages.dev/report-abuse
+- Full details: https://toolversee.site/privacy/
+- Report abuse: https://toolversee.site/report-abuse/
 
 ---
 

@@ -9,6 +9,69 @@ function getYouTubeId(url) {
   return m ? m[1] : null;
 }
 
+function detectMediaRoute(url) {
+  try {
+    const host = new URL(String(url || "").trim()).hostname.toLowerCase();
+    if (host === "music.youtube.com") return "music-downloader";
+    if (host.includes("youtube.com") || host === "youtu.be") return "youtube-downloader";
+    if (
+      host.includes("instagram.com") ||
+      host === "instagr.am" ||
+      host.includes("facebook.com") ||
+      host === "fb.watch" ||
+      host === "fb.com" ||
+      host.endsWith(".fb.com")
+    ) {
+      return "fb-ig-downloader";
+    }
+    if (host.includes("tiktok.com")) return "tiktok-downloader";
+    if (host === "x.com" || host.endsWith(".x.com") || host.includes("twitter.com") || host === "t.co") {
+      return "twitter-downloader";
+    }
+    if (
+      host.includes("spotify.com") ||
+      host.includes("music.apple.com") ||
+      host.includes("music.amazon.") ||
+      host.includes("tidal.com") ||
+      host.includes("deezer.com") ||
+      host.includes("shazam.com") ||
+      host.includes("gaana.com") ||
+      host.includes("jiosaavn.com") ||
+      host.includes("saavn.com") ||
+      host.includes("soundcloud.com") ||
+      host.includes("bandcamp.com")
+    ) {
+      return "music-downloader";
+    }
+    if (
+      host.includes("linkedin.com") ||
+      host === "lnkd.in" ||
+      host.includes("pinterest.") ||
+      host === "pin.it" ||
+      host.includes("threads.net") ||
+      host.includes("threads.com") ||
+      host.includes("twitch.tv") ||
+      host.includes("vimeo.com") ||
+      host.includes("dailymotion.com") ||
+      host === "dai.ly" ||
+      host.includes("snapchat.com") ||
+      host.includes("sharechat.com") ||
+      host.includes("mojapp.in") ||
+      host.includes("reddit.com") ||
+      host === "redd.it" ||
+      host === "v.redd.it" ||
+      host.includes("bilibili.com") ||
+      host.includes("rumble.com") ||
+      host.includes("streamable.com")
+    ) {
+      return "video-downloader";
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 let contextMenuSetupPromise = null;
 
 // Setup Right-Click Context Menu (single auto-detect action)
@@ -282,13 +345,10 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     return;
   }
 
-  const ytId = getYouTubeId(targetUrl);
-  const isIg = /instagram\.com/i.test(targetUrl);
-
-  if (ytId || isIg) {
-    const webTargetPage = isIg ? "instagram-reels-downloader" : "youtube-downloader";
+  const mediaRoute = detectMediaRoute(targetUrl);
+  if (mediaRoute) {
     const encoded = encodeURIComponent(targetUrl);
-    chrome.tabs.create({ url: `${TOOLVERSE_WEB}/${webTargetPage}?url=${encoded}` });
+    chrome.tabs.create({ url: `${TOOLVERSE_WEB}/${mediaRoute}/?url=${encoded}` });
     return;
   }
 

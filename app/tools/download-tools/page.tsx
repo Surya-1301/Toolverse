@@ -37,7 +37,7 @@ const tools = [
   {
     title: "FB & IG Downloader",
     description: "Download Facebook & Instagram reels, videos, posts, carousels, and stories in HD.",
-    href: "/instagram-reels-downloader/",
+    href: "/fb-ig-downloader/",
     icon: (
       <div className="flex items-center justify-center gap-1">
         <svg

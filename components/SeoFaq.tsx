@@ -52,6 +52,7 @@ const TOOL_CATEGORY: Record<string, { parent: string; parentUrl: string }> = {
   "url-tools": { parent: "Developer Tools", parentUrl: "/tools/developer-tools" },
   "text-to-speech": { parent: "Text Tools", parentUrl: "/tools/text-tools" },
   "audio-converter": { parent: "Download Tools", parentUrl: "/tools/download-tools" },
+  "fb-ig-downloader": { parent: "Download Tools", parentUrl: "/tools/download-tools" },
   "domain-lookup": { parent: "Developer Tools", parentUrl: "/tools/developer-tools" },
   "http-request-tester": { parent: "Developer Tools", parentUrl: "/tools/developer-tools" },
   "text-compare": { parent: "Text Tools", parentUrl: "/tools/text-tools" },

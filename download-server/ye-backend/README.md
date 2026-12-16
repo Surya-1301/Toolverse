@@ -78,7 +78,7 @@ Fallback limitations: ciphered streams (no direct URL, only
    Dockerfile Path `./download-server/Dockerfile.ye-backend`.
 3. Environment:
    - `API_KEY` — **same value** as in `lib/downloadServers.ts`.
-   - `CORS_ORIGIN` — `https://toolversee.pages.dev`
+   - `CORS_ORIGIN` — `https://toolversee.site`
    - No cookie variables. Owner cookies are deliberately not used;
      visitor cookies arrive per request (see method note 4).
 4. Deploy, then point the frontend at it: in `lib/downloadServers.ts`,

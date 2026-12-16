@@ -39,8 +39,71 @@ document.addEventListener("DOMContentLoaded", () => {
     errorBox.classList.add("hidden");
   }
 
+  function detectPlatformRoute(url) {
+    try {
+      const host = new URL(String(url || "").trim()).hostname.toLowerCase();
+      if (host === "music.youtube.com") return "music-downloader";
+      if (host.includes("youtube.com") || host === "youtu.be") return "youtube-downloader";
+      if (
+        host.includes("instagram.com") ||
+        host === "instagr.am" ||
+        host.includes("facebook.com") ||
+        host === "fb.watch" ||
+        host === "fb.com" ||
+        host.endsWith(".fb.com")
+      ) {
+        return "fb-ig-downloader";
+      }
+      if (host.includes("tiktok.com")) return "tiktok-downloader";
+      if (host === "x.com" || host.endsWith(".x.com") || host.includes("twitter.com") || host === "t.co") {
+        return "twitter-downloader";
+      }
+      if (
+        host.includes("spotify.com") ||
+        host.includes("music.apple.com") ||
+        host.includes("music.amazon.") ||
+        host.includes("tidal.com") ||
+        host.includes("deezer.com") ||
+        host.includes("shazam.com") ||
+        host.includes("gaana.com") ||
+        host.includes("jiosaavn.com") ||
+        host.includes("saavn.com") ||
+        host.includes("soundcloud.com") ||
+        host.includes("bandcamp.com")
+      ) {
+        return "music-downloader";
+      }
+      if (
+        host.includes("linkedin.com") ||
+        host === "lnkd.in" ||
+        host.includes("pinterest.") ||
+        host === "pin.it" ||
+        host.includes("threads.net") ||
+        host.includes("threads.com") ||
+        host.includes("twitch.tv") ||
+        host.includes("vimeo.com") ||
+        host.includes("dailymotion.com") ||
+        host === "dai.ly" ||
+        host.includes("snapchat.com") ||
+        host.includes("sharechat.com") ||
+        host.includes("mojapp.in") ||
+        host.includes("reddit.com") ||
+        host === "redd.it" ||
+        host === "v.redd.it" ||
+        host.includes("bilibili.com") ||
+        host.includes("rumble.com") ||
+        host.includes("streamable.com")
+      ) {
+        return "video-downloader";
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
   function isSupportedMediaUrl(url) {
-    return /youtube\.com|youtu\.be|instagram\.com/i.test(url);
+    return Boolean(detectPlatformRoute(url));
   }
 
   function isValidHttpUrl(raw) {
@@ -602,7 +665,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     qualitiesListEl.innerHTML = "";
 
-    const isIg = /instagram\.com/i.test(sourceUrl);
+    const route = detectPlatformRoute(sourceUrl) || "video-downloader";
+    const isFbIg = route === "fb-ig-downloader";
+    const isYt = route === "youtube-downloader";
+    const isMusic = route === "music-downloader";
     const safeTitle = (data.title || "video")
       .replace(/[<>:"/\\|?*\x00-\x1F#]/g, " ")
       .replace(/\s+/g, " ")
@@ -613,8 +679,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const allPhotos = resources.filter((r) => r.isImage);
     const audioRes = resources.find((r) => r.audioOnly);
 
-    if (isIg) {
-      // 1. Instagram Videos / Reels
+    if (isFbIg) {
+      // 1. Facebook / Instagram Videos & Reels
       if (allVideos.length > 0) {
         allVideos.forEach((v) => {
           const row = document.createElement("div");
@@ -631,7 +697,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
       }
 
-      // 2. Instagram Photos / Multi-Slide Carousels
+      // 2. Facebook / Instagram Photos & Multi-Slide Carousels
       if (allPhotos.length > 0) {
         allPhotos.forEach((p, idx) => {
           const row = document.createElement("div");
@@ -650,7 +716,7 @@ document.addEventListener("DOMContentLoaded", () => {
         });
       }
 
-      // 3. Instagram Audio (MP3)
+      // 3. Facebook / Instagram Audio (MP3)
       if (audioRes || data.hasAudio) {
         const audioRow = document.createElement("div");
         audioRow.className = "quality-row";
@@ -663,8 +729,20 @@ document.addEventListener("DOMContentLoaded", () => {
         });
         qualitiesListEl.appendChild(audioRow);
       }
+    } else if (isMusic) {
+      // Music & Audio platforms: prioritize MP3 audio download
+      const audioRow = document.createElement("div");
+      audioRow.className = "quality-row";
+      audioRow.innerHTML = `
+        <span class="quality-label">Audio (MP3)</span>
+        <button class="btn-dl-row" data-id="${audioRes?.id || ''}">Download</button>
+      `;
+      audioRow.querySelector("button").addEventListener("click", () => {
+        triggerDownload(sourceUrl, audioRes?.id || "", "1", null, null, `${safeTitle}.mp3`);
+      });
+      qualitiesListEl.appendChild(audioRow);
     } else {
-      // YouTube: Only display qualities that ACTUALLY EXIST for this video!
+      // YouTube & all other video platforms: display available qualities + Audio (MP3)
       const availableHeights = [...new Set(allVideos.map((v) => v.quality).filter(Boolean))].sort(
         (a, b) => b - a
       );
@@ -718,24 +796,30 @@ document.addEventListener("DOMContentLoaded", () => {
 
     btnOpenToolverse.onclick = () => {
       const encoded = encodeURIComponent(sourceUrl);
-      const targetPage = isIg ? "instagram-reels-downloader" : "youtube-downloader";
-      chrome.tabs.create({ url: `${TOOLVERSE_WEB}/${targetPage}?url=${encoded}` });
+      chrome.tabs.create({ url: `${TOOLVERSE_WEB}/${route}/?url=${encoded}` });
     };
 
     if (btnOpenToolverse.querySelector("span")) {
-      btnOpenToolverse.querySelector("span").textContent = isIg
-        ? "Open in Toolverse Instagram Downloader"
-        : "Open Full Quality Table (4K / 1080p)";
+      const btnLabels = {
+        "fb-ig-downloader": "Open in Toolverse FB & IG Downloader",
+        "tiktok-downloader": "Open in Toolverse TikTok Downloader",
+        "twitter-downloader": "Open in Toolverse X / Twitter Downloader",
+        "music-downloader": "Open in Toolverse Music Downloader",
+        "video-downloader": "Open in Toolverse Video Downloader",
+        "youtube-downloader": "Open Full Quality Table (4K / 1080p)",
+      };
+      btnOpenToolverse.querySelector("span").textContent =
+        btnLabels[route] || "Open in Toolverse Downloader";
     }
 
     if (btnDownloadSub) {
-      btnDownloadSub.style.display = isIg ? "none" : "inline-flex";
+      btnDownloadSub.style.display = isYt ? "inline-flex" : "none";
     }
 
     const ytId = getYouTubeVideoId(sourceUrl);
 
     if (btnDownloadThumb) {
-      btnDownloadThumb.textContent = isIg ? "🖼️ Cover / Photo" : "🖼️ HD Thumbnail";
+      btnDownloadThumb.textContent = isFbIg ? "🖼️ Cover / Photo" : "🖼️ HD Thumbnail";
       btnDownloadThumb.onclick = () => {
         const thumbUrl = ytId
           ? `https://i.ytimg.com/vi/${ytId}/maxresdefault.jpg`
@@ -748,7 +832,7 @@ document.addEventListener("DOMContentLoaded", () => {
       };
     }
 
-    if (btnDownloadSub && !isIg) {
+    if (btnDownloadSub && isYt) {
       btnDownloadSub.onclick = async () => {
         if (!ytId) {
           showError("Subtitles are currently available for YouTube videos.");
@@ -788,7 +872,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function isSpecificVideoUrl(url) {
-    return /youtube\.com\/watch\?v=|youtu\.be\/[A-Za-z0-9_-]{11}|youtube\.com\/shorts\/|instagram\.com\/(?:reel|reels|p|stories|story)\//i.test(url);
+    return isSupportedMediaUrl(url) && /\/(?:watch\?v=|shorts\/|reel|reels|p\/|stories|story|video\/|status\/|track\/|album\/|song\/|pin\/|videos\/|comments\/)|youtu\.be\/|fb\.watch\/|vm\.tiktok\.com|vt\.tiktok\.com|t\.co\/|pin\.it\/|dai\.ly\/|redd\.it\/|on\.soundcloud\.com|link\.deezer\.com/i.test(url);
   }
 
   // Pre-fill active supported video URL into the input without auto-fetching

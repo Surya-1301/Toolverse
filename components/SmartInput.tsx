@@ -242,7 +242,7 @@ function detectContent(value: string): SmartDetection {
       actions: [
         {
           label: "Download Reel / Post",
-          href: `/instagram-reels-downloader/?url=${encoded}`,
+          href: `/fb-ig-downloader/?url=${encoded}`,
           icon: Clapperboard,
           primary: true,
         },

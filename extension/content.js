@@ -224,7 +224,7 @@
         label: "🚀 Open Toolverse HD Table",
         action: () => {
           const vid = getYouTubeVideoId();
-          window.open(`${TOOLVERSE_WEB}/youtube-downloader?url=https://www.youtube.com/watch?v=${vid}`, "_blank");
+          window.open(`${TOOLVERSE_WEB}/youtube-downloader/?url=https://www.youtube.com/watch?v=${vid}`, "_blank");
         },
       },
     ];
@@ -453,7 +453,7 @@
           label: "🚀 Open Toolverse Downloader",
           action: () => {
             window.open(
-              `${TOOLVERSE_WEB}/instagram-reels-downloader?url=${encodeURIComponent(window.location.href)}`,
+              `${TOOLVERSE_WEB}/fb-ig-downloader/?url=${encodeURIComponent(window.location.href)}`,
               "_blank"
             );
           },
@@ -553,7 +553,7 @@
             label: "🚀 Open in Toolverse HD Table",
             action: () => {
               window.open(
-                `${TOOLVERSE_WEB}/instagram-reels-downloader?url=${encodeURIComponent(postUrl)}`,
+                `${TOOLVERSE_WEB}/fb-ig-downloader/?url=${encodeURIComponent(postUrl)}`,
                 "_blank"
               );
             },
@@ -651,7 +651,7 @@
           label: "🚀 Open in Toolverse",
           action: () => {
             window.open(
-              `${TOOLVERSE_WEB}/instagram-reels-downloader?url=${encodeURIComponent(window.location.href)}`,
+              `${TOOLVERSE_WEB}/fb-ig-downloader/?url=${encodeURIComponent(window.location.href)}`,
               "_blank"
             );
           },

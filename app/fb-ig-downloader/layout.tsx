@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import SeoFaq from "@/components/SeoFaq";
 import { toolSeo } from "@/lib/seoTools";
 
-const seo = toolSeo["instagram-reels-downloader"];
+const seo = toolSeo["fb-ig-downloader"];
 
 export const metadata: Metadata = {
   title: seo.title,
@@ -25,7 +25,7 @@ export default function InstagramReelsDownloaderLayout({
   return (
     <>
       {children}
-      <SeoFaq faq={seo.faq} pageUrl="https://toolversee.site/instagram-reels-downloader/" />
+      <SeoFaq faq={seo.faq} pageUrl="https://toolversee.site/fb-ig-downloader/" />
     </>
   );
 }

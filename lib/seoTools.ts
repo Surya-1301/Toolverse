@@ -1034,8 +1034,8 @@ export const toolSeo: Record<string, ToolSeo> = {
       },
     ],
   },
-  "instagram-reels-downloader": {
-    slug: "instagram-reels-downloader",
+  "fb-ig-downloader": {
+    slug: "fb-ig-downloader",
     title: "FB & IG Downloader - Download Facebook & Instagram Reels, Videos & Stories in HD",
     description:
       "Download Facebook & Instagram reels, videos, posts, photos, carousels, and stories in HD online for free. Fast, watermark-free download with Toolverse.",

@@ -70,7 +70,7 @@ export const COMMAND_ITEMS: CommandItem[] = [
     id: "pdf-editor",
     title: "PDF Editor & Tools",
     description: "Merge, split, compress, convert, and sign PDF documents online.",
-    href: "https://pdfverse.pages.dev/",
+    href: "https://pdfverse.site/",
     category: "Sharing & Core",
     keywords: ["pdf", "merge pdf", "split pdf", "compress pdf", "edit pdf"],
     external: true,
@@ -543,10 +543,10 @@ export const COMMAND_ITEMS: CommandItem[] = [
     ],
   },
   {
-    id: "instagram-reels-downloader",
+    id: "fb-ig-downloader",
     title: "FB & IG Downloader",
     description: "Download Facebook & Instagram reels, videos, posts, photos, carousels, and stories.",
-    href: "/instagram-reels-downloader/",
+    href: "/fb-ig-downloader/",
     category: "Download",
     keywords: [
       "facebook",

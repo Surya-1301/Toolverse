@@ -7,7 +7,7 @@
 # Env vars (Render dashboard):
 #   API_KEY     required for /api/* — use the SAME value baked into
 #               lib/downloadServers.ts, or the frontend gets 401s.
-#   CORS_ORIGIN https://toolversee.pages.dev (comma-separated if more)
+#   CORS_ORIGIN https://toolversee.site (comma-separated if more)
 #   COOKIES_B64 optional Netscape-format cookies, base64 — only if this
 #               IP ever gets flagged (never commit cookie files to git).
 #   MAX_MINUTES 10, CACHE_MIN 10 (defaults fine)
