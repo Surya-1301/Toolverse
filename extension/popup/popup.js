@@ -664,7 +664,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function renderVideoCard(data, sourceUrl) {
     if (actionButtonsEl) actionButtonsEl.classList.remove("hidden");
-    if (extraToolsGridEl) extraToolsGridEl.classList.remove("hidden");
     if (sectionTitleEl) sectionTitleEl.textContent = "Quick Downloads:";
     titleEl.textContent = data.title || "Video";
     thumbEl.src = data.thumbnail || "https://toolversee.site/icon.png";
@@ -845,14 +844,17 @@ document.addEventListener("DOMContentLoaded", () => {
         btnLabels[route] || "Open in Toolverse Downloader";
     }
 
+    if (extraToolsGridEl) {
+      extraToolsGridEl.classList.toggle("hidden", !isYt);
+    }
     if (btnDownloadSub) {
       btnDownloadSub.style.display = isYt ? "inline-flex" : "none";
     }
 
     const ytId = getYouTubeVideoId(sourceUrl);
 
-    if (btnDownloadThumb) {
-      btnDownloadThumb.textContent = isFbIg ? "🖼️ Cover / Photo" : "🖼️ HD Thumbnail";
+    if (btnDownloadThumb && isYt) {
+      btnDownloadThumb.textContent = "🖼️ HD Thumbnail";
       btnDownloadThumb.onclick = () => {
         const thumbUrl = ytId
           ? `https://i.ytimg.com/vi/${ytId}/maxresdefault.jpg`
