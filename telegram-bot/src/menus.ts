@@ -1,10 +1,8 @@
 import { InlineKeyboard } from "grammy";
-import { CONFIG } from "./config.js";
 import { TOOL_CATEGORIES, type ToolCategory } from "./tools/catalog.js";
 
 export function buildMainMenuKeyboard(): InlineKeyboard {
   const kb = new InlineKeyboard();
-  kb.webApp("Open Toolverse Mini App", CONFIG.webUrl).row();
 
   for (let i = 0; i < TOOL_CATEGORIES.length; i += 2) {
     const first = TOOL_CATEGORIES[i];
@@ -25,9 +23,9 @@ export function buildCategoryKeyboard(category: ToolCategory): InlineKeyboard {
   for (let i = 0; i < category.tools.length; i += 2) {
     const first = category.tools[i];
     const second = category.tools[i + 1];
-    kb.webApp(first.name, `${CONFIG.webUrl}${first.path}`);
+    kb.text(first.name, `tool:${first.id}`);
     if (second) {
-      kb.webApp(second.name, `${CONFIG.webUrl}${second.path}`);
+      kb.text(second.name, `tool:${second.id}`);
     }
     kb.row();
   }
@@ -41,13 +39,9 @@ export function formatCategoryText(category: ToolCategory): string {
     `*${category.label}*`,
     category.description,
     "",
-    ...category.tools.map((tool) =>
-      tool.botCommand
-        ? `• *${tool.name}* — \`${tool.botCommand}\``
-        : `• *${tool.name}* — Mini App`,
-    ),
+    ...category.tools.map((tool) => `• *${tool.name}* — \`${tool.usage}\``),
     "",
-    "Tap any tool below to open it inside Telegram:",
+    "Tap any tool below for quick usage or instant output:",
   ];
   return lines.join("\n");
 }

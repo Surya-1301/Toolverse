@@ -31,16 +31,22 @@ import {
   uploadImageToHost,
 } from "./tools/apiClient.js";
 import {
+  blurImageBuffer,
   compressImageBuffer,
   computeHashes,
+  convertCase,
+  convertColor,
   convertImageBuffer,
   convertTimestamp,
   countTextStats,
   decodeJwtToken,
+  deduplicateLines,
   formatJsonText,
+  generateLorem,
   generatePassword,
   generateQrPng,
   generateUuids,
+  resizeImageHalf,
 } from "./tools/localTools.js";
 
 const token = assertBotToken();
@@ -116,17 +122,18 @@ const JWT_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 function buildWelcomeText(): string {
   return [
     "*Welcome to Toolverse Bot*",
-    "Use Toolverse utilities directly inside Telegram or launch the full Mini App.",
+    "All Toolverse utilities directly inside Telegram chat.",
     "",
     "*Quick Commands:*",
     "• `/short <url> [alias]` — Shorten a URL",
     "• `/paste <text>` — Create a shareable paste",
     "• `/qr <text>` — Generate a QR code",
-    "• `/dl <url>` — Download video (YouTube, IG, TikTok, X, FB, Pinterest)",
-    "• `/mp3 <url>` — Download audio / MP3",
+    "• `/dl <url>` / `/mp3 <url>` — Download video or MP3",
     "• `/tts <text>` — Text to speech MP3",
-    "• `/ip <ip>` & `/ssl <domain>` — Network & SSL lookup",
-    "• `/json`, `/jwt`, `/hash`, `/b64e`, `/b64d`, `/uuid`, `/pass`, `/ts`, `/count`",
+    "• `/ip <ip>`, `/ssl <domain>`, `/http <url>` — Network tools",
+    "• `/json`, `/jwt`, `/hash`, `/b64e`, `/b64d`, `/urlenc`, `/urldec`, `/regex`",
+    "• `/uuid`, `/pass`, `/ts`, `/count`, `/case`, `/dedup`, `/color`, `/lorem`",
+    "• `/status`, `/logs`, `/restart`, `/sh <cmd>` — Azure server controls",
     "",
     "*Tip:* Send any *photo*, *PDF/file*, or *URL* directly in chat for instant action buttons.",
   ].join("\n");
@@ -176,16 +183,6 @@ bot.command(["start", "help", "tools"], async (ctx) => {
   await ctx.reply(buildWelcomeText(), {
     parse_mode: "Markdown",
     reply_markup: buildMainMenuKeyboard(),
-  });
-});
-
-bot.command("app", async (ctx) => {
-  const kb = new InlineKeyboard().webApp(
-    "Launch Toolverse Mini App",
-    CONFIG.webUrl,
-  );
-  await ctx.reply("Open the full Toolverse suite inside Telegram:", {
-    reply_markup: kb,
   });
 });
 
@@ -505,6 +502,119 @@ bot.command("count", async (ctx) => {
   );
 });
 
+bot.command("urlenc", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) return ctx.reply("Usage: `/urlenc <text>`", { parse_mode: "Markdown" });
+  await ctx.reply(`\`${encodeURIComponent(arg)}\``, { parse_mode: "Markdown" });
+});
+
+bot.command("urldec", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) return ctx.reply("Usage: `/urldec <encoded>`", { parse_mode: "Markdown" });
+  try {
+    await ctx.reply(decodeURIComponent(arg));
+  } catch {
+    await ctx.reply("Invalid URL-encoded string.");
+  }
+});
+
+bot.command("case", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  const spaceIdx = arg.indexOf(" ");
+  if (spaceIdx === -1) {
+    return ctx.reply(
+      "Usage: `/case <upper|lower|title|camel|snake> <text>`",
+      { parse_mode: "Markdown" },
+    );
+  }
+  const mode = arg.slice(0, spaceIdx).trim();
+  const text = arg.slice(spaceIdx + 1).trim();
+  try {
+    await ctx.reply(convertCase(mode, text));
+  } catch (err) {
+    await ctx.reply(`Error: ${(err as Error).message}`);
+  }
+});
+
+bot.command("dedup", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) {
+    return ctx.reply("Usage: `/dedup <multiline text>` (or reply to a message)", {
+      parse_mode: "Markdown",
+    });
+  }
+  const { result, removed } = deduplicateLines(arg);
+  await ctx.reply(`Removed ${removed} duplicate line(s):\n\n${result}`);
+});
+
+bot.command("lorem", async (ctx) => {
+  const count = Number(getCommandArg(ctx)) || 1;
+  await ctx.reply(generateLorem(count));
+});
+
+bot.command("color", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) {
+    return ctx.reply("Usage: `/color #ff5500` or `/color rgb(255, 85, 0)`", {
+      parse_mode: "Markdown",
+    });
+  }
+  try {
+    const c = convertColor(arg);
+    await ctx.reply(
+      [`HEX: \`${c.hex}\``, `RGB: \`${c.rgb}\``, `HSL: \`${c.hsl}\``].join("\n"),
+      { parse_mode: "Markdown" },
+    );
+  } catch (err) {
+    await ctx.reply(`Error: ${(err as Error).message}`);
+  }
+});
+
+bot.command("http", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg || !GENERIC_URL_RE.test(arg)) {
+    return ctx.reply("Usage: `/http https://example.com`", {
+      parse_mode: "Markdown",
+    });
+  }
+  const start = Date.now();
+  try {
+    const res = await fetch(arg, { signal: AbortSignal.timeout(8000) });
+    const ms = Date.now() - start;
+    const body = (await res.text()).slice(0, 1200);
+    await ctx.reply(
+      `HTTP *${res.status} ${res.statusText}* (${ms}ms)\n\`\`\`\n${body}\n\`\`\``,
+      { parse_mode: "Markdown" },
+    );
+  } catch (err) {
+    await ctx.reply(`HTTP Error: ${(err as Error).message}`);
+  }
+});
+
+bot.command("regex", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  const sep = arg.indexOf("|");
+  if (sep === -1) {
+    return ctx.reply("Usage: `/regex <pattern> | <text>`", {
+      parse_mode: "Markdown",
+    });
+  }
+  const pattern = arg.slice(0, sep).trim();
+  const text = arg.slice(sep + 1).trim();
+  try {
+    const re = new RegExp(pattern, "g");
+    const matches = [...text.matchAll(re)].map((m) => m[0]);
+    await ctx.reply(
+      matches.length
+        ? `Matched ${matches.length}:\n${matches.map((m) => `• \`${m}\``).join("\n")}`
+        : "No matches.",
+      { parse_mode: "Markdown" },
+    );
+  } catch (err) {
+    await ctx.reply(`Invalid regex: ${(err as Error).message}`);
+  }
+});
+
 // Callback queries: category menus, file actions, URL actions
 bot.on("callback_query:data", async (ctx) => {
   const data = ctx.callbackQuery.data;
@@ -529,6 +639,34 @@ bot.on("callback_query:data", async (ctx) => {
       parse_mode: "Markdown",
       reply_markup: buildCategoryKeyboard(category),
     });
+    return;
+  }
+
+  if (data.startsWith("tool:")) {
+    const toolId = data.slice(5);
+    await ctx.answerCallbackQuery();
+    if (toolId === "uuid") {
+      return ctx.reply(`\`${generateUuids(1)[0]}\``, { parse_mode: "Markdown" });
+    }
+    if (toolId === "pass") {
+      return ctx.reply(`\`${generatePassword(16)}\``, { parse_mode: "Markdown" });
+    }
+    if (toolId === "ts") {
+      const res = convertTimestamp();
+      return ctx.reply(
+        `Unix (s): \`${res.unixSeconds}\`\nISO: \`${res.iso}\``,
+        { parse_mode: "Markdown" },
+      );
+    }
+    if (toolId === "lorem") {
+      return ctx.reply(generateLorem(1));
+    }
+    const found = TOOL_CATEGORIES.flatMap((c) => c.tools).find((t) => t.id === toolId);
+    if (found) {
+      return ctx.reply(`*${found.name}*\nUsage: \`${found.usage}\``, {
+        parse_mode: "Markdown",
+      });
+    }
     return;
   }
 
@@ -618,6 +756,22 @@ bot.on("callback_query:data", async (ctx) => {
           new InputFile(out, `compressed-${item.filename}`),
           { caption: "Compressed PDF" },
         );
+      } else if (action === "blurimg") {
+        const out = await blurImageBuffer(buffer);
+        await ctx.replyWithDocument(new InputFile(out, "blurred.png"), {
+          caption: "Blurred image",
+        });
+      } else if (action === "resize50") {
+        const out = await resizeImageHalf(buffer);
+        await ctx.replyWithDocument(new InputFile(out.buffer, "resized.png"), {
+          caption: `Resized to ${out.width}x${out.height}`,
+        });
+      } else if (action === "imgb64") {
+        const b64 = `data:${item.mimeType};base64,${buffer.toString("base64")}`;
+        await ctx.replyWithDocument(
+          new InputFile(Buffer.from(b64, "utf8"), "image-base64.txt"),
+          { caption: `Base64 (${b64.length} chars)` },
+        );
       }
     } catch (err) {
       await ctx.reply(`Error: ${(err as Error).message}`);
@@ -645,8 +799,11 @@ bot.on("message:photo", async (ctx) => {
     .text("To WebP", `file:towebp:${key}`)
     .text("To JPG", `file:tojpg:${key}`)
     .row()
-    .text("Remove Background", `file:removebg:${key}`)
-    .webApp("More Image Tools", `${CONFIG.webUrl}/image-compressor`);
+    .text("Resize 50%", `file:resize50:${key}`)
+    .text("Blur Image", `file:blurimg:${key}`)
+    .text("To Base64", `file:imgb64:${key}`)
+    .row()
+    .text("Remove Background", `file:removebg:${key}`);
 
   await ctx.reply("Choose an action for this image:", { reply_markup: kb });
 });
@@ -894,8 +1051,7 @@ bot.catch((err) => {
 
 async function registerBotCommands() {
   await bot.api.setMyCommands([
-    { command: "start", description: "Open Toolverse menu & Mini App" },
-    { command: "app", description: "Launch Toolverse Mini App" },
+    { command: "start", description: "Open Toolverse tools menu" },
     { command: "short", description: "Shorten a URL" },
     { command: "paste", description: "Create a shareable paste" },
     { command: "qr", description: "Generate a QR code" },
@@ -904,6 +1060,7 @@ async function registerBotCommands() {
     { command: "tts", description: "Convert text to speech MP3" },
     { command: "ip", description: "Look up IP geolocation & ASN" },
     { command: "ssl", description: "Check SSL certificates for a domain" },
+    { command: "http", description: "Test an HTTP GET request" },
     { command: "json", description: "Format & validate JSON" },
     { command: "jwt", description: "Decode a JWT token" },
     { command: "hash", description: "Generate MD5/SHA1/SHA256/SHA512" },
@@ -911,6 +1068,10 @@ async function registerBotCommands() {
     { command: "pass", description: "Generate a secure password" },
     { command: "ts", description: "Convert Unix timestamp / ISO date" },
     { command: "count", description: "Count words, characters, and lines" },
+    { command: "case", description: "Convert text case" },
+    { command: "color", description: "Convert HEX / RGB / HSL color" },
+    { command: "status", description: "Azure server & container status" },
+    { command: "sh", description: "Run shell command on Azure VM" },
   ]);
 }
 
