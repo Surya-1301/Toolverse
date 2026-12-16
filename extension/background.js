@@ -253,7 +253,7 @@ async function startExtensionDownload(opts) {
   const downloadOpts = {
     url: opts.url,
     conflictAction: "uniquify",
-    saveAs: opts.saveAs !== false,
+    saveAs: Boolean(opts.saveAs),
     ...(safeFilename ? { filename: safeFilename } : {}),
   };
 
@@ -296,7 +296,7 @@ async function resolveAndDownloadInBackground(url) {
       (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml"))
     ) {
       controller.abort();
-      startExtensionDownload({ url: res.url || url, saveAs: true });
+      startExtensionDownload({ url: res.url || url, saveAs: false });
       return;
     }
 
@@ -307,7 +307,7 @@ async function resolveAndDownloadInBackground(url) {
     const refreshMatch = html.match(/<meta[^>]+http-equiv=["']?refresh["']?[^>]+content=["'][^"']*url=([^"'\s>]+)/i);
     if (refreshMatch && refreshMatch[1]) {
       const nextUrl = new URL(refreshMatch[1].trim(), baseUrl).toString();
-      startExtensionDownload({ url: nextUrl, saveAs: true });
+      startExtensionDownload({ url: nextUrl, saveAs: false });
       return;
     }
 
@@ -318,7 +318,7 @@ async function resolveAndDownloadInBackground(url) {
       try {
         const absUrl = new URL(m[1], baseUrl).toString();
         if (fileExtRe.test(absUrl)) {
-          startExtensionDownload({ url: absUrl, saveAs: true });
+          startExtensionDownload({ url: absUrl, saveAs: false });
           return;
         }
       } catch {
@@ -326,9 +326,9 @@ async function resolveAndDownloadInBackground(url) {
       }
     }
 
-    startExtensionDownload({ url: baseUrl, saveAs: true });
+    startExtensionDownload({ url: baseUrl, saveAs: false });
   } catch {
-    startExtensionDownload({ url, saveAs: true });
+    startExtensionDownload({ url, saveAs: false });
   }
 }
 
@@ -341,7 +341,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 
   // Direct media/image element or non-YT/IG link: auto-resolve & download directly
   if (info.srcUrl && !/youtube\.com|youtu\.be|instagram\.com/i.test(info.srcUrl)) {
-    startExtensionDownload({ url: info.srcUrl, saveAs: true });
+    startExtensionDownload({ url: info.srcUrl, saveAs: false });
     return;
   }
 
@@ -358,7 +358,7 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
 // Listen for messages from popup, offscreen, or content scripts
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === "startOffscreenDownload") {
-    startExtensionDownload({ url: request.url, filename: request.filename, saveAs: true }).then((result) => {
+    startExtensionDownload({ url: request.url, filename: request.filename, saveAs: false }).then((result) => {
       sendResponse(result);
     });
     return true;
@@ -499,7 +499,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             pendingFilenamesByUrl.delete(request.blobUrl);
             const errMsg = chrome.runtime.lastError?.message || "Save failed";
             if (!saveAs && /cancel/i.test(errMsg)) {
-              tryDownload(true);
+              tryDownload(false);
               return;
             }
             sendResponse({ success: false, error: errMsg });
@@ -515,7 +515,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
               pendingFilenamesByUrl.delete(request.blobUrl);
               const errCode = delta.error?.current || "Save interrupted";
               if (!saveAs && errCode === "USER_CANCELED") {
-                tryDownload(true);
+                tryDownload(false);
                 return;
               }
               sendResponse({ success: false, error: errCode });
@@ -526,7 +526,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       );
     };
 
-    tryDownload(true);
+    tryDownload(false);
     return true;
   }
 
@@ -534,7 +534,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     startExtensionDownload({
       url: request.url,
       filename: request.filename || "toolverse_download.mp4",
-      saveAs: true,
+      saveAs: false,
     }).then((result) => {
       sendResponse(result);
     });
@@ -545,7 +545,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     startExtensionDownload({
       url: `https://i.ytimg.com/vi/${request.videoId}/maxresdefault.jpg`,
       filename: `youtube_thumb_${request.videoId}.jpg`,
-      saveAs: true,
+      saveAs: false,
     }).then((result) => {
       sendResponse(result);
     });

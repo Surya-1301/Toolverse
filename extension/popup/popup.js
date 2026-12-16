@@ -592,7 +592,7 @@ document.addEventListener("DOMContentLoaded", () => {
       chrome.downloads.download({
         url: reader.result,
         filename: `${title}.srt`,
-        saveAs: true,
+        saveAs: false,
       });
     };
     reader.readAsDataURL(blob);
@@ -860,7 +860,7 @@ document.addEventListener("DOMContentLoaded", () => {
         chrome.downloads.download({
           url: thumbUrl,
           filename: `${safeTitle}_thumb.jpg`,
-          saveAs: true,
+          saveAs: false,
         });
       };
     }
