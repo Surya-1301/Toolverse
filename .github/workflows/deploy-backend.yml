@@ -11,6 +11,7 @@ on:
       - "download-server/docker-compose.yml"
       - "download-server/docker-compose.azure.yml"
       - "image-backend/**"
+      - "telegram-bot/**"
       - ".github/workflows/deploy-backend.yml"
   workflow_dispatch:
 
@@ -30,5 +31,5 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
             cd download-server
-            docker compose -f docker-compose.azure.yml up -d --build yt-backend image-backend caddy
+            docker compose -f docker-compose.azure.yml up -d --build yt-backend image-backend caddy telegram-bot
             docker exec toolverse-caddy caddy reload --config /etc/caddy/Caddyfile || true

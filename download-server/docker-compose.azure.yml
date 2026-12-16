@@ -38,6 +38,23 @@ services:
     expose:
       - "10000"
 
+  telegram-bot:
+    build:
+      context: ../telegram-bot
+      dockerfile: Dockerfile
+    container_name: toolverse-telegram-bot
+    restart: unless-stopped
+    environment:
+      - BOT_MODE=polling
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TOOLVERSE_WEB_URL=${TOOLVERSE_WEB_URL:-https://toolversee.site}
+      - TOOLVERSE_API_BASE=${TOOLVERSE_API_BASE:-https://api.toolversee.site}
+      - TOOLVERSE_YT_BACKEND=${TOOLVERSE_YT_BACKEND:-https://toolverse-backend.centralindia.cloudapp.azure.com}
+      - TOOLVERSE_IMAGE_BACKEND=${TOOLVERSE_IMAGE_BACKEND:-https://toolverse-backend.centralindia.cloudapp.azure.com}
+    depends_on:
+      - yt-backend
+      - image-backend
+
   caddy:
     image: caddy:2-alpine
     container_name: toolverse-caddy

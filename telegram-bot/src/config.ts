@@ -1,0 +1,38 @@
+import "dotenv/config";
+
+function stripTrailingSlash(url: string | undefined, fallback = ""): string {
+  const value = (url || fallback).trim();
+  return value.replace(/\/+$/, "");
+}
+
+export const CONFIG = {
+  botToken: (process.env.TELEGRAM_BOT_TOKEN || "").trim(),
+  botMode: (process.env.BOT_MODE || "polling").trim().toLowerCase(),
+  webhookUrl: stripTrailingSlash(process.env.WEBHOOK_URL),
+  port: Number(process.env.PORT || 3001),
+  webUrl: stripTrailingSlash(
+    process.env.TOOLVERSE_WEB_URL,
+    "https://toolversee.site",
+  ),
+  apiBase: stripTrailingSlash(
+    process.env.TOOLVERSE_API_BASE,
+    "https://api.toolversee.site",
+  ),
+  ytBackend: stripTrailingSlash(
+    process.env.TOOLVERSE_YT_BACKEND,
+    "https://toolverse-backend.centralindia.cloudapp.azure.com",
+  ),
+  imageBackend: stripTrailingSlash(
+    process.env.TOOLVERSE_IMAGE_BACKEND,
+    "https://toolverse-backend.centralindia.cloudapp.azure.com",
+  ),
+} as const;
+
+export function assertBotToken(): string {
+  if (!CONFIG.botToken) {
+    throw new Error(
+      "Missing TELEGRAM_BOT_TOKEN. Copy .env.example to .env and set your token from @BotFather.",
+    );
+  }
+  return CONFIG.botToken;
+}

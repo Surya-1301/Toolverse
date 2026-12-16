@@ -1,0 +1,738 @@
+import http from "node:http";
+import crypto from "node:crypto";
+import { Bot, Context, InlineKeyboard, InputFile, webhookCallback } from "grammy";
+import { assertBotToken, CONFIG } from "./config.js";
+import {
+  buildCategoryKeyboard,
+  buildMainMenuKeyboard,
+  formatCategoryText,
+} from "./menus.js";
+import { TOOL_CATEGORIES } from "./tools/catalog.js";
+import {
+  checkSsl,
+  compressPdfBuffer,
+  createPaste,
+  downloadMediaBuffer,
+  getMediaInfo,
+  lookupIp,
+  removeBackgroundImage,
+  shortenUrl,
+  synthesizeTts,
+  uploadFileToShare,
+  uploadImageToHost,
+} from "./tools/apiClient.js";
+import {
+  compressImageBuffer,
+  computeHashes,
+  convertImageBuffer,
+  convertTimestamp,
+  countTextStats,
+  decodeJwtToken,
+  formatJsonText,
+  generatePassword,
+  generateQrPng,
+  generateUuids,
+} from "./tools/localTools.js";
+
+const token = assertBotToken();
+const bot = new Bot(token);
+
+interface PendingFile {
+  fileId: string;
+  filename: string;
+  mimeType: string;
+  isImage: boolean;
+  isPdf: boolean;
+  createdAt: number;
+}
+
+interface PendingUrl {
+  url: string;
+  createdAt: number;
+}
+
+const pendingFiles = new Map<string, PendingFile>();
+const pendingUrls = new Map<string, PendingUrl>();
+
+function storePendingFile(entry: Omit<PendingFile, "createdAt">): string {
+  const key = crypto.randomBytes(6).toString("hex");
+  pendingFiles.set(key, { ...entry, createdAt: Date.now() });
+  cleanupPendingMaps();
+  return key;
+}
+
+function storePendingUrl(url: string): string {
+  const key = crypto.randomBytes(6).toString("hex");
+  pendingUrls.set(key, { url, createdAt: Date.now() });
+  cleanupPendingMaps();
+  return key;
+}
+
+function cleanupPendingMaps() {
+  const cutoff = Date.now() - 30 * 60 * 1000;
+  for (const [k, v] of pendingFiles) {
+    if (v.createdAt < cutoff) pendingFiles.delete(k);
+  }
+  for (const [k, v] of pendingUrls) {
+    if (v.createdAt < cutoff) pendingUrls.delete(k);
+  }
+}
+
+function getCommandArg(ctx: Context): string {
+  const match = typeof ctx.match === "string" ? ctx.match.trim() : "";
+  if (match) return match;
+  const repliedText = ctx.message?.reply_to_message?.text?.trim();
+  return repliedText || "";
+}
+
+async function downloadTelegramFile(fileId: string): Promise<Buffer> {
+  const file = await bot.api.getFile(fileId);
+  if (!file.file_path) {
+    throw new Error("Telegram did not return a file path.");
+  }
+  const fileUrl = `https://api.telegram.org/file/bot${token}/${file.file_path}`;
+  const res = await fetch(fileUrl);
+  if (!res.ok) {
+    throw new Error(`Failed to download file from Telegram (${res.status}).`);
+  }
+  return Buffer.from(await res.arrayBuffer());
+}
+
+const SOCIAL_MEDIA_URL_RE =
+  /^https?:\/\/(?:www\.|m\.|vm\.|vt\.)?(?:youtube\.com|youtu\.be|instagram\.com|instagr\.am|facebook\.com|fb\.watch|tiktok\.com|twitter\.com|x\.com|pinterest\.com|pin\.it)\/\S+/i;
+
+const GENERIC_URL_RE = /^https?:\/\/\S+$/i;
+const JWT_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+
+function buildWelcomeText(): string {
+  return [
+    "*Welcome to Toolverse Bot*",
+    "Use Toolverse utilities directly inside Telegram or launch the full Mini App.",
+    "",
+    "*Quick Commands:*",
+    "• `/short <url> [alias]` — Shorten a URL",
+    "• `/paste <text>` — Create a shareable paste",
+    "• `/qr <text>` — Generate a QR code",
+    "• `/dl <url>` — Download video (YouTube, IG, TikTok, X, FB, Pinterest)",
+    "• `/mp3 <url>` — Download audio / MP3",
+    "• `/tts <text>` — Text to speech MP3",
+    "• `/ip <ip>` & `/ssl <domain>` — Network & SSL lookup",
+    "• `/json`, `/jwt`, `/hash`, `/b64e`, `/b64d`, `/uuid`, `/pass`, `/ts`, `/count`",
+    "",
+    "*Tip:* Send any *photo*, *PDF/file*, or *URL* directly in chat for instant action buttons.",
+  ].join("\n");
+}
+
+bot.command(["start", "help", "tools"], async (ctx) => {
+  await ctx.reply(buildWelcomeText(), {
+    parse_mode: "Markdown",
+    reply_markup: buildMainMenuKeyboard(),
+  });
+});
+
+bot.command("app", async (ctx) => {
+  const kb = new InlineKeyboard().webApp(
+    "Launch Toolverse Mini App",
+    CONFIG.webUrl,
+  );
+  await ctx.reply("Open the full Toolverse suite inside Telegram:", {
+    reply_markup: kb,
+  });
+});
+
+bot.command("short", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) {
+    return ctx.reply("Usage: `/short https://example.com [custom-alias]`", {
+      parse_mode: "Markdown",
+    });
+  }
+  const [url, alias] = arg.split(/\s+/, 2);
+  try {
+    const result = await shortenUrl(url, alias);
+    await ctx.reply(
+      `Short URL created:\n${result.fullShortUrl}\n\nTarget: ${result.longUrl}`,
+    );
+  } catch (err) {
+    await ctx.reply(`Error: ${(err as Error).message}`);
+  }
+});
+
+bot.command("paste", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) {
+    return ctx.reply("Usage: `/paste <text>` or reply to a message with `/paste`", {
+      parse_mode: "Markdown",
+    });
+  }
+  try {
+    const result = await createPaste(arg);
+    await ctx.reply(
+      `Paste created:\n${result.fullPasteUrl}\nRaw: ${result.fullRawUrl}`,
+    );
+  } catch (err) {
+    await ctx.reply(`Error: ${(err as Error).message}`);
+  }
+});
+
+bot.command("qr", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) {
+    return ctx.reply("Usage: `/qr <text or URL>`", { parse_mode: "Markdown" });
+  }
+  try {
+    const png = await generateQrPng(arg);
+    await ctx.replyWithPhoto(new InputFile(png, "toolverse-qr.png"), {
+      caption: `QR Code for: ${arg.slice(0, 120)}`,
+    });
+  } catch (err) {
+    await ctx.reply(`Error: ${(err as Error).message}`);
+  }
+});
+
+bot.command("tts", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) {
+    return ctx.reply("Usage: `/tts <text>` or reply to a message with `/tts`", {
+      parse_mode: "Markdown",
+    });
+  }
+  try {
+    await ctx.replyWithChatAction("upload_voice");
+    const audio = await synthesizeTts(arg);
+    await ctx.replyWithAudio(new InputFile(audio, "toolverse-speech.mp3"), {
+      title: "Toolverse TTS",
+    });
+  } catch (err) {
+    await ctx.reply(`Error: ${(err as Error).message}`);
+  }
+});
+
+async function handleMediaDownload(
+  ctx: Context,
+  url: string,
+  audioOnly: boolean,
+) {
+  const statusMsg = await ctx.reply(
+    audioOnly ? "Fetching audio..." : "Fetching media info...",
+  );
+  try {
+    const info = await getMediaInfo(url);
+    const resources = info.resources || [];
+    const chosen = audioOnly
+      ? resources.find((r) => r.audioOnly) || resources[0]
+      : resources.find((r) => !r.audioOnly) || resources[0];
+
+    await ctx.replyWithChatAction(
+      audioOnly ? "upload_voice" : "upload_video",
+    );
+
+    const downloaded = await downloadMediaBuffer(url, {
+      formatId: chosen?.id,
+      audioOnly,
+      directUrl: chosen?.directUrl || info.directUrl,
+    });
+
+    const sizeMb = downloaded.buffer.byteLength / (1024 * 1024);
+    if (sizeMb > 48) {
+      const directParams = new URLSearchParams({ url });
+      if (chosen?.id) directParams.set("format_id", chosen.id);
+      if (audioOnly) directParams.set("audio", "1");
+      await ctx.api.editMessageText(
+        ctx.chat!.id,
+        statusMsg.message_id,
+        `${info.title || "Media"} is ${sizeMb.toFixed(1)} MB (Telegram bot limit is 50 MB).\n\nDownload directly:\n${CONFIG.ytBackend}/api/download?${directParams.toString()}`,
+      );
+      return;
+    }
+
+    if (audioOnly) {
+      await ctx.replyWithAudio(
+        new InputFile(downloaded.buffer, downloaded.filename),
+        { caption: info.title || "Toolverse Audio" },
+      );
+    } else if (downloaded.contentType.startsWith("image/")) {
+      await ctx.replyWithPhoto(
+        new InputFile(downloaded.buffer, downloaded.filename),
+        { caption: info.title || "Toolverse Image" },
+      );
+    } else {
+      await ctx.replyWithVideo(
+        new InputFile(downloaded.buffer, downloaded.filename),
+        { caption: info.title || "Toolverse Video" },
+      );
+    }
+    await ctx.api.deleteMessage(ctx.chat!.id, statusMsg.message_id).catch(() => {});
+  } catch (err) {
+    await ctx.api
+      .editMessageText(
+        ctx.chat!.id,
+        statusMsg.message_id,
+        `Download failed: ${(err as Error).message}`,
+      )
+      .catch(() => {});
+  }
+}
+
+bot.command(["dl", "yt"], async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg || !GENERIC_URL_RE.test(arg)) {
+    return ctx.reply("Usage: `/dl <video or post URL>`", {
+      parse_mode: "Markdown",
+    });
+  }
+  await handleMediaDownload(ctx, arg, false);
+});
+
+bot.command("mp3", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg || !GENERIC_URL_RE.test(arg)) {
+    return ctx.reply("Usage: `/mp3 <video or music URL>`", {
+      parse_mode: "Markdown",
+    });
+  }
+  await handleMediaDownload(ctx, arg, true);
+});
+
+bot.command("ip", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) {
+    return ctx.reply("Usage: `/ip <IPv4 or IPv6>`", { parse_mode: "Markdown" });
+  }
+  try {
+    const data = await lookupIp(arg);
+    const lines = [
+      `*IP Lookup:* \`${data.ip || arg}\``,
+      `Location: ${[data.city, data.region, data.country].filter(Boolean).join(", ") || "N/A"}`,
+      `ISP / Org: ${data.isp || data.asOrganization || "N/A"}`,
+      `ASN: ${data.asn || "N/A"}`,
+      `Timezone: ${data.timezone || "N/A"}`,
+    ];
+    await ctx.reply(lines.join("\n"), { parse_mode: "Markdown" });
+  } catch (err) {
+    await ctx.reply(`Error: ${(err as Error).message}`);
+  }
+});
+
+bot.command("ssl", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) {
+    return ctx.reply("Usage: `/ssl example.com`", { parse_mode: "Markdown" });
+  }
+  try {
+    const data = await checkSsl(arg);
+    const certs = (data.certificates || []).slice(0, 5);
+    if (certs.length === 0) {
+      return ctx.reply(`No certificate records found for ${data.domain || arg}.`);
+    }
+    const lines = [
+      `*SSL Certificates for ${data.domain || arg}:*`,
+      ...certs.map(
+        (c, idx) =>
+          `${idx + 1}. \`${c.commonName || "N/A"}\`\n   Issuer: ${c.issuerName || "N/A"}\n   Valid: ${c.notBefore?.slice(0, 10) || "?"} -> ${c.notAfter?.slice(0, 10) || "?"}`,
+      ),
+    ];
+    await ctx.reply(lines.join("\n"), { parse_mode: "Markdown" });
+  } catch (err) {
+    await ctx.reply(`Error: ${(err as Error).message}`);
+  }
+});
+
+bot.command("json", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) {
+    return ctx.reply("Usage: `/json {\"hello\":\"world\"}`", {
+      parse_mode: "Markdown",
+    });
+  }
+  try {
+    const formatted = formatJsonText(arg);
+    if (formatted.length > 3800) {
+      await ctx.replyWithDocument(
+        new InputFile(Buffer.from(formatted, "utf8"), "formatted.json"),
+      );
+    } else {
+      await ctx.reply(`\`\`\`json\n${formatted}\n\`\`\``, {
+        parse_mode: "Markdown",
+      });
+    }
+  } catch (err) {
+    await ctx.reply(`Invalid JSON: ${(err as Error).message}`);
+  }
+});
+
+bot.command("jwt", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) {
+    return ctx.reply("Usage: `/jwt <token>`", { parse_mode: "Markdown" });
+  }
+  try {
+    const decoded = decodeJwtToken(arg);
+    const text = [
+      "*Header:*",
+      `\`\`\`json\n${JSON.stringify(decoded.header, null, 2)}\n\`\`\``,
+      "*Payload:*",
+      `\`\`\`json\n${JSON.stringify(decoded.payload, null, 2)}\n\`\`\``,
+    ].join("\n");
+    await ctx.reply(text, { parse_mode: "Markdown" });
+  } catch (err) {
+    await ctx.reply(`Error: ${(err as Error).message}`);
+  }
+});
+
+bot.command("b64e", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) return ctx.reply("Usage: `/b64e <text>`", { parse_mode: "Markdown" });
+  const encoded = Buffer.from(arg, "utf8").toString("base64");
+  await ctx.reply(`\`${encoded}\``, { parse_mode: "Markdown" });
+});
+
+bot.command("b64d", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) return ctx.reply("Usage: `/b64d <base64>`", { parse_mode: "Markdown" });
+  const decoded = Buffer.from(arg, "base64").toString("utf8");
+  await ctx.reply(decoded || "(empty)");
+});
+
+bot.command("hash", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) return ctx.reply("Usage: `/hash <text>`", { parse_mode: "Markdown" });
+  const h = computeHashes(arg);
+  await ctx.reply(
+    [
+      `MD5: \`${h.md5}\``,
+      `SHA-1: \`${h.sha1}\``,
+      `SHA-256: \`${h.sha256}\``,
+      `SHA-512: \`${h.sha512}\``,
+    ].join("\n"),
+    { parse_mode: "Markdown" },
+  );
+});
+
+bot.command("uuid", async (ctx) => {
+  const count = Number(getCommandArg(ctx)) || 1;
+  const list = generateUuids(count);
+  await ctx.reply(list.map((u) => `\`${u}\``).join("\n"), {
+    parse_mode: "Markdown",
+  });
+});
+
+bot.command("pass", async (ctx) => {
+  const len = Number(getCommandArg(ctx)) || 16;
+  const pw = generatePassword(len);
+  await ctx.reply(`\`${pw}\``, { parse_mode: "Markdown" });
+});
+
+bot.command("ts", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  try {
+    const res = convertTimestamp(arg);
+    await ctx.reply(
+      [
+        `Unix (s): \`${res.unixSeconds}\``,
+        `Unix (ms): \`${res.unixMillis}\``,
+        `ISO 8601: \`${res.iso}\``,
+        `UTC: \`${res.utc}\``,
+      ].join("\n"),
+      { parse_mode: "Markdown" },
+    );
+  } catch (err) {
+    await ctx.reply(`Error: ${(err as Error).message}`);
+  }
+});
+
+bot.command("count", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg) return ctx.reply("Usage: `/count <text>`", { parse_mode: "Markdown" });
+  const s = countTextStats(arg);
+  await ctx.reply(
+    [
+      `Words: *${s.words}*`,
+      `Characters: *${s.chars}* (${s.charsNoSpaces} without spaces)`,
+      `Lines: *${s.lines}*`,
+      `UTF-8 Bytes: *${s.bytes}*`,
+    ].join("\n"),
+    { parse_mode: "Markdown" },
+  );
+});
+
+// Callback queries: category menus, file actions, URL actions
+bot.on("callback_query:data", async (ctx) => {
+  const data = ctx.callbackQuery.data;
+
+  if (data === "menu:main") {
+    await ctx.answerCallbackQuery();
+    await ctx.editMessageText(buildWelcomeText(), {
+      parse_mode: "Markdown",
+      reply_markup: buildMainMenuKeyboard(),
+    });
+    return;
+  }
+
+  if (data.startsWith("cat:")) {
+    const catId = data.slice(4);
+    const category = TOOL_CATEGORIES.find((c) => c.id === catId);
+    if (!category) {
+      return ctx.answerCallbackQuery({ text: "Category not found." });
+    }
+    await ctx.answerCallbackQuery();
+    await ctx.editMessageText(formatCategoryText(category), {
+      parse_mode: "Markdown",
+      reply_markup: buildCategoryKeyboard(category),
+    });
+    return;
+  }
+
+  if (data.startsWith("url:")) {
+    const [, action, key] = data.split(":");
+    const item = pendingUrls.get(key);
+    if (!item) {
+      return ctx.answerCallbackQuery({
+        text: "Link expired. Please send the URL again.",
+        show_alert: true,
+      });
+    }
+    await ctx.answerCallbackQuery();
+    if (action === "dl") {
+      await handleMediaDownload(ctx, item.url, false);
+    } else if (action === "mp3") {
+      await handleMediaDownload(ctx, item.url, true);
+    } else if (action === "short") {
+      try {
+        const res = await shortenUrl(item.url);
+        await ctx.reply(`Short URL:\n${res.fullShortUrl}`);
+      } catch (err) {
+        await ctx.reply(`Error: ${(err as Error).message}`);
+      }
+    } else if (action === "qr") {
+      const png = await generateQrPng(item.url);
+      await ctx.replyWithPhoto(new InputFile(png, "toolverse-qr.png"));
+    }
+    return;
+  }
+
+  if (data.startsWith("file:")) {
+    const [, action, key] = data.split(":");
+    const item = pendingFiles.get(key);
+    if (!item) {
+      return ctx.answerCallbackQuery({
+        text: "File session expired. Please send the file again.",
+        show_alert: true,
+      });
+    }
+    await ctx.answerCallbackQuery({ text: "Processing..." });
+    try {
+      const buffer = await downloadTelegramFile(item.fileId);
+
+      if (action === "hostimg") {
+        const res = await uploadImageToHost(buffer, item.filename, item.mimeType);
+        await ctx.reply(
+          `Image hosted on Toolverse:\nView: ${res.viewUrl}\nDirect: ${res.fullDirectUrl}`,
+        );
+      } else if (action === "sharefile") {
+        const res = await uploadFileToShare(buffer, item.filename, item.mimeType);
+        await ctx.reply(
+          `File uploaded to Toolverse:\nShare: ${res.shareUrl}\nDownload: ${res.fullDownloadUrl}`,
+        );
+      } else if (action === "compressimg") {
+        const out = await compressImageBuffer(buffer);
+        const savedPct = Math.max(
+          0,
+          Math.round((1 - out.compressedBytes / out.originalBytes) * 100),
+        );
+        await ctx.replyWithDocument(
+          new InputFile(out.buffer, `compressed.${out.format}`),
+          {
+            caption: `Compressed: ${(out.originalBytes / 1024).toFixed(1)} KB -> ${(out.compressedBytes / 1024).toFixed(1)} KB (${savedPct}% smaller)`,
+          },
+        );
+      } else if (action === "topng" || action === "tojpg" || action === "towebp") {
+        const target =
+          action === "topng" ? "png" : action === "tojpg" ? "jpg" : "webp";
+        const converted = await convertImageBuffer(buffer, target);
+        await ctx.replyWithDocument(
+          new InputFile(converted, `converted.${target}`),
+        );
+      } else if (action === "removebg") {
+        const out = await removeBackgroundImage(
+          buffer,
+          item.filename,
+          item.mimeType,
+        );
+        await ctx.replyWithDocument(
+          new InputFile(out, "toolverse-nobg.png"),
+          { caption: "Background removed" },
+        );
+      } else if (action === "compresspdf") {
+        const out = await compressPdfBuffer(buffer, item.filename);
+        await ctx.replyWithDocument(
+          new InputFile(out, `compressed-${item.filename}`),
+          { caption: "Compressed PDF" },
+        );
+      }
+    } catch (err) {
+      await ctx.reply(`Error: ${(err as Error).message}`);
+    }
+  }
+});
+
+// Photo upload -> instant image tool actions
+bot.on("message:photo", async (ctx) => {
+  const photos = ctx.message.photo;
+  const largest = photos[photos.length - 1];
+  const key = storePendingFile({
+    fileId: largest.file_id,
+    filename: `photo-${Date.now()}.jpg`,
+    mimeType: "image/jpeg",
+    isImage: true,
+    isPdf: false,
+  });
+
+  const kb = new InlineKeyboard()
+    .text("Host Image (Link)", `file:hostimg:${key}`)
+    .text("Compress Image", `file:compressimg:${key}`)
+    .row()
+    .text("To PNG", `file:topng:${key}`)
+    .text("To WebP", `file:towebp:${key}`)
+    .text("To JPG", `file:tojpg:${key}`)
+    .row()
+    .text("Remove Background", `file:removebg:${key}`)
+    .webApp("More Image Tools", `${CONFIG.webUrl}/image-compressor`);
+
+  await ctx.reply("Choose an action for this image:", { reply_markup: kb });
+});
+
+// Document upload -> image/PDF/file share actions
+bot.on("message:document", async (ctx) => {
+  const doc = ctx.message.document;
+  const mime = doc.mime_type || "application/octet-stream";
+  const filename = doc.file_name || `file-${Date.now()}`;
+  const isImage = mime.startsWith("image/") && mime !== "image/svg+xml";
+  const isPdf = mime === "application/pdf" || filename.toLowerCase().endsWith(".pdf");
+
+  const key = storePendingFile({
+    fileId: doc.file_id,
+    filename,
+    mimeType: mime,
+    isImage,
+    isPdf,
+  });
+
+  const kb = new InlineKeyboard().text("Share File (Link)", `file:sharefile:${key}`);
+  if (isImage) {
+    kb.text("Host Image", `file:hostimg:${key}`)
+      .row()
+      .text("Compress", `file:compressimg:${key}`)
+      .text("To PNG", `file:topng:${key}`)
+      .text("To WebP", `file:towebp:${key}`);
+  } else if (isPdf) {
+    kb.text("Compress PDF", `file:compresspdf:${key}`);
+  }
+
+  await ctx.reply(`Choose an action for \`${filename}\`:`, {
+    parse_mode: "Markdown",
+    reply_markup: kb,
+  });
+});
+
+// Plain text auto-detection (URLs & JWTs)
+bot.on("message:text", async (ctx) => {
+  const text = ctx.message.text.trim();
+  if (text.startsWith("/")) return;
+
+  if (SOCIAL_MEDIA_URL_RE.test(text)) {
+    const key = storePendingUrl(text);
+    const kb = new InlineKeyboard()
+      .text("Download Video", `url:dl:${key}`)
+      .text("Download MP3", `url:mp3:${key}`)
+      .row()
+      .text("Shorten URL", `url:short:${key}`)
+      .text("QR Code", `url:qr:${key}`);
+    return ctx.reply("Detected media link — choose an action:", {
+      reply_markup: kb,
+    });
+  }
+
+  if (GENERIC_URL_RE.test(text)) {
+    const key = storePendingUrl(text);
+    const kb = new InlineKeyboard()
+      .text("Shorten URL", `url:short:${key}`)
+      .text("QR Code", `url:qr:${key}`);
+    return ctx.reply("Detected URL — choose an action:", { reply_markup: kb });
+  }
+
+  if (JWT_RE.test(text)) {
+    try {
+      const decoded = decodeJwtToken(text);
+      return ctx.reply(
+        `Detected JWT Payload:\n\`\`\`json\n${JSON.stringify(decoded.payload, null, 2)}\n\`\`\``,
+        { parse_mode: "Markdown" },
+      );
+    } catch {
+      // Ignore if not valid base64 JSON
+    }
+  }
+});
+
+bot.catch((err) => {
+  console.error("Toolverse Bot Error:", err.error);
+});
+
+async function registerBotCommands() {
+  await bot.api.setMyCommands([
+    { command: "start", description: "Open Toolverse menu & Mini App" },
+    { command: "app", description: "Launch Toolverse Mini App" },
+    { command: "short", description: "Shorten a URL" },
+    { command: "paste", description: "Create a shareable paste" },
+    { command: "qr", description: "Generate a QR code" },
+    { command: "dl", description: "Download video from YouTube/IG/TikTok/X" },
+    { command: "mp3", description: "Download audio / MP3" },
+    { command: "tts", description: "Convert text to speech MP3" },
+    { command: "ip", description: "Look up IP geolocation & ASN" },
+    { command: "ssl", description: "Check SSL certificates for a domain" },
+    { command: "json", description: "Format & validate JSON" },
+    { command: "jwt", description: "Decode a JWT token" },
+    { command: "hash", description: "Generate MD5/SHA1/SHA256/SHA512" },
+    { command: "uuid", description: "Generate UUIDs" },
+    { command: "pass", description: "Generate a secure password" },
+    { command: "ts", description: "Convert Unix timestamp / ISO date" },
+    { command: "count", description: "Count words, characters, and lines" },
+  ]);
+}
+
+async function main() {
+  await registerBotCommands();
+
+  if (CONFIG.botMode === "webhook") {
+    if (!CONFIG.webhookUrl) {
+      throw new Error("WEBHOOK_URL is required when BOT_MODE=webhook.");
+    }
+    const handleUpdate = webhookCallback(bot, "http");
+    const server = http.createServer(async (req, res) => {
+      if (req.url === "/health") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+      if (req.method === "POST") {
+        await handleUpdate(req, res);
+        return;
+      }
+      res.writeHead(404);
+      res.end("Not found");
+    });
+    await bot.api.setWebhook(CONFIG.webhookUrl);
+    server.listen(CONFIG.port, () => {
+      console.log(`Toolverse Telegram Bot webhook listening on :${CONFIG.port}`);
+    });
+  } else {
+    await bot.api.deleteWebhook({ drop_pending_updates: false });
+    console.log("Toolverse Telegram Bot started in polling mode.");
+    await bot.start();
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
