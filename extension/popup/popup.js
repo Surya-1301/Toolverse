@@ -258,16 +258,33 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function downloadDirectFile(url, filename) {
     clearError();
-    chrome.runtime.sendMessage(
-      {
-        action: "startOffscreenDownload",
-        url,
-        filename: filename ? sanitizeDownloadFilename(filename) : null,
-      },
-      () => {
-        renderDownloadsList();
-      }
-    );
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage(
+        {
+          action: "startOffscreenDownload",
+          url,
+          filename: filename ? sanitizeDownloadFilename(filename) : null,
+        },
+        (res) => {
+          void chrome.runtime.lastError;
+          renderDownloadsList();
+          resolve(res);
+        }
+      );
+    });
+  }
+
+  async function withFetchingButton(btn, task) {
+    if (!btn || btn.disabled) return;
+    const origText = btn.textContent || "Download";
+    btn.disabled = true;
+    btn.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span>Fetching…</span>`;
+    try {
+      await task();
+    } finally {
+      btn.disabled = false;
+      btn.textContent = origText;
+    }
   }
 
   async function resolveAndDownload(url, preferredFilename) {
@@ -283,7 +300,7 @@ document.addEventListener("DOMContentLoaded", () => {
         (contentType && !contentType.includes("text/html") && !contentType.includes("application/xhtml"))
       ) {
         controller.abort();
-        downloadDirectFile(res.url || url, preferredFilename);
+        await downloadDirectFile(res.url || url, preferredFilename);
         return;
       }
 
@@ -295,7 +312,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const refreshMatch = refreshContent.match(/url=(.+)$/i);
       if (refreshMatch && refreshMatch[1]) {
         const nextUrl = new URL(refreshMatch[1].trim().replace(/^['"]|['"]$/g, ""), res.url || url).toString();
-        downloadDirectFile(nextUrl, preferredFilename);
+        await downloadDirectFile(nextUrl, preferredFilename);
         return;
       }
 
@@ -303,14 +320,14 @@ document.addEventListener("DOMContentLoaded", () => {
       const directCandidate =
         nested.links.find((l) => isDirectDownloadUrl(l.url)) || nested.links[0];
       if (directCandidate) {
-        downloadDirectFile(directCandidate.url, preferredFilename);
+        await downloadDirectFile(directCandidate.url, preferredFilename);
         return;
       }
 
       // Fallback: let Chrome try downloading the URL directly
-      downloadDirectFile(res.url || url, preferredFilename);
+      await downloadDirectFile(res.url || url, preferredFilename);
     } catch {
-      downloadDirectFile(url, preferredFilename);
+      await downloadDirectFile(url, preferredFilename);
     }
   }
 
@@ -384,15 +401,10 @@ document.addEventListener("DOMContentLoaded", () => {
       btn.className = "btn-dl-row";
       btn.textContent = "Download";
       btn.addEventListener("click", () => {
-        btn.disabled = true;
-        btn.textContent = "Starting...";
         const suggestedName = /\.[a-z0-9]{2,5}$/i.test(pageData.title || "")
           ? pageData.title
           : null;
-        resolveAndDownload(item.url, suggestedName).finally(() => {
-          btn.disabled = false;
-          btn.textContent = "Download";
-        });
+        withFetchingButton(btn, () => resolveAndDownload(item.url, suggestedName));
       });
       row.appendChild(labelSpan);
       row.appendChild(btn);
@@ -690,8 +702,11 @@ document.addEventListener("DOMContentLoaded", () => {
             <span class="quality-label">${label}</span>
             <button class="btn-dl-row" data-id="${v.id}">Download</button>
           `;
-          row.querySelector("button").addEventListener("click", () => {
-            triggerDownload(sourceUrl, v.id, "0", v.quality, v.directUrl, `${safeTitle}.mp4`);
+          const btn = row.querySelector("button");
+          btn.addEventListener("click", () => {
+            withFetchingButton(btn, () =>
+              triggerDownload(sourceUrl, v.id, "0", v.quality, v.directUrl, `${safeTitle}.mp4`)
+            );
           });
           qualitiesListEl.appendChild(row);
         });
@@ -709,8 +724,11 @@ document.addEventListener("DOMContentLoaded", () => {
             <span class="quality-label">${label}</span>
             <button class="btn-dl-row" data-id="${p.id}">Download</button>
           `;
-          row.querySelector("button").addEventListener("click", () => {
-            triggerDownload(sourceUrl, p.id, "0", null, p.directUrl, `${safeTitle}${allPhotos.length > 1 ? `_${idx + 1}` : ""}.jpg`);
+          const btn = row.querySelector("button");
+          btn.addEventListener("click", () => {
+            withFetchingButton(btn, () =>
+              triggerDownload(sourceUrl, p.id, "0", null, p.directUrl, `${safeTitle}${allPhotos.length > 1 ? `_${idx + 1}` : ""}.jpg`)
+            );
           });
           qualitiesListEl.appendChild(row);
         });
@@ -724,8 +742,11 @@ document.addEventListener("DOMContentLoaded", () => {
           <span class="quality-label">Audio (MP3)</span>
           <button class="btn-dl-row" data-id="${audioRes?.id || ''}">Download</button>
         `;
-        audioRow.querySelector("button").addEventListener("click", () => {
-          triggerDownload(sourceUrl, audioRes?.id || "", "1", null, null, `${safeTitle}.mp3`);
+        const audioBtn = audioRow.querySelector("button");
+        audioBtn.addEventListener("click", () => {
+          withFetchingButton(audioBtn, () =>
+            triggerDownload(sourceUrl, audioRes?.id || "", "1", null, null, `${safeTitle}.mp3`)
+          );
         });
         qualitiesListEl.appendChild(audioRow);
       }
@@ -737,8 +758,11 @@ document.addEventListener("DOMContentLoaded", () => {
         <span class="quality-label">Audio (MP3)</span>
         <button class="btn-dl-row" data-id="${audioRes?.id || ''}">Download</button>
       `;
-      audioRow.querySelector("button").addEventListener("click", () => {
-        triggerDownload(sourceUrl, audioRes?.id || "", "1", null, null, `${safeTitle}.mp3`);
+      const musicBtn = audioRow.querySelector("button");
+      musicBtn.addEventListener("click", () => {
+        withFetchingButton(musicBtn, () =>
+          triggerDownload(sourceUrl, audioRes?.id || "", "1", null, null, `${safeTitle}.mp3`)
+        );
       });
       qualitiesListEl.appendChild(audioRow);
     } else {
@@ -762,8 +786,11 @@ document.addEventListener("DOMContentLoaded", () => {
             <span class="quality-label">${label}</span>
             <button class="btn-dl-row" data-id="${matchedRes?.id || ''}">Download</button>
           `;
-          row.querySelector("button").addEventListener("click", () => {
-            triggerDownload(sourceUrl, matchedRes?.id || "", "0", q, null, `${safeTitle}.mp4`);
+          const btn = row.querySelector("button");
+          btn.addEventListener("click", () => {
+            withFetchingButton(btn, () =>
+              triggerDownload(sourceUrl, matchedRes?.id || "", "0", q, null, `${safeTitle}.mp4`)
+            );
           });
           qualitiesListEl.appendChild(row);
         });
@@ -774,8 +801,11 @@ document.addEventListener("DOMContentLoaded", () => {
           <span class="quality-label">Best Quality (MP4)</span>
           <button class="btn-dl-row">Download</button>
         `;
-        row.querySelector("button").addEventListener("click", () => {
-          triggerDownload(sourceUrl, "", "0", 720, null, `${safeTitle}.mp4`);
+        const btn = row.querySelector("button");
+        btn.addEventListener("click", () => {
+          withFetchingButton(btn, () =>
+            triggerDownload(sourceUrl, "", "0", 720, null, `${safeTitle}.mp4`)
+          );
         });
         qualitiesListEl.appendChild(row);
       }
@@ -787,8 +817,11 @@ document.addEventListener("DOMContentLoaded", () => {
           <span class="quality-label">Audio (MP3)</span>
           <button class="btn-dl-row" data-id="${audioRes?.id || ''}">Download</button>
         `;
-        audioRow.querySelector("button").addEventListener("click", () => {
-          triggerDownload(sourceUrl, audioRes?.id || "", "1", null, null, `${safeTitle}.mp3`);
+        const audioBtn = audioRow.querySelector("button");
+        audioBtn.addEventListener("click", () => {
+          withFetchingButton(audioBtn, () =>
+            triggerDownload(sourceUrl, audioRes?.id || "", "1", null, null, `${safeTitle}.mp3`)
+          );
         });
         qualitiesListEl.appendChild(audioRow);
       }
@@ -868,7 +901,7 @@ document.addEventListener("DOMContentLoaded", () => {
       params.set("direct_url", directUrl);
     }
     const downloadUrl = `${activeServerBase}/api/download?${params.toString()}`;
-    downloadDirectFile(downloadUrl, suggestedFilename || null);
+    return downloadDirectFile(downloadUrl, suggestedFilename || null);
   }
 
   function isSpecificVideoUrl(url) {

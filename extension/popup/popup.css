@@ -199,6 +199,10 @@ body {
 }
 
 .btn-dl-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
   background: #10b981;
   color: #ffffff;
   padding: 4px 10px;
@@ -209,8 +213,23 @@ body {
   cursor: pointer;
 }
 
-.btn-dl-row:hover {
+.btn-dl-row:hover:not(:disabled) {
   background: #059669;
+}
+
+.btn-dl-row:disabled {
+  opacity: 0.85;
+  cursor: wait;
+}
+
+.btn-spinner {
+  width: 11px;
+  height: 11px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: spin 0.75s linear infinite;
+  flex-shrink: 0;
 }
 
 .manual-box {
