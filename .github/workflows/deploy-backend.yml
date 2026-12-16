@@ -27,7 +27,8 @@ jobs:
           script: |
             set -e
             cd ~/Toolverse
-            git pull origin main
+            git fetch origin main
+            git reset --hard origin/main
             cd download-server
             docker compose -f docker-compose.azure.yml up -d --build yt-backend image-backend caddy
             docker exec toolverse-caddy caddy reload --config /etc/caddy/Caddyfile || true
