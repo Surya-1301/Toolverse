@@ -33,6 +33,7 @@
   "exclude": [
     "node_modules",
     "backend",
+    "telegram-bot",
     ".next",
     ".open-next",
     "out"
