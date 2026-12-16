@@ -1,4 +1,4 @@
-name: Deploy yt-backend to Azure
+name: Deploy backend to Azure
 
 on:
   push:
@@ -7,16 +7,18 @@ on:
     paths:
       - "download-server/yt-backend/**"
       - "download-server/Dockerfile.yt-backend"
+      - "download-server/Caddyfile"
       - "download-server/docker-compose.yml"
       - "download-server/docker-compose.azure.yml"
-      - ".github/workflows/deploy-yt-backend.yml"
+      - "image-backend/**"
+      - ".github/workflows/deploy-backend.yml"
   workflow_dispatch:
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy to Azure VM via SSH
+      - name: Deploy backend to Azure VM via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.AZURE_VM_HOST }}
@@ -27,4 +29,5 @@ jobs:
             cd ~/Toolverse
             git pull origin main
             cd download-server
-            docker compose up -d --build yt-backend
+            docker compose -f docker-compose.azure.yml up -d --build yt-backend image-backend caddy
+            docker exec toolverse-caddy caddy reload --config /etc/caddy/Caddyfile || true

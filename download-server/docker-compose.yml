@@ -20,3 +20,16 @@ services:
       - COOKIES_B64=${COOKIES_B64:-}
     volumes:
       - ./yt-backend/cookies.txt:/app/cookies.txt:ro
+
+  image-backend:
+    build:
+      context: ../image-backend
+      dockerfile: Dockerfile
+    container_name: toolverse-image-backend
+    restart: unless-stopped
+    ports:
+      - "${IMAGE_PORT:-10000}:10000"
+    environment:
+      - PORT=10000
+      - REMOVEBG_API_KEY=${REMOVEBG_API_KEY:-}
+      - FRONTEND_ORIGIN=${FRONTEND_ORIGIN:-https://toolversee.site}

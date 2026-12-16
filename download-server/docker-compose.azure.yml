@@ -25,6 +25,19 @@ services:
       - ./yt-backend/cookies.txt:/app/cookies.txt
       - ./yt-backend/server.js:/app/server.js
 
+  image-backend:
+    build:
+      context: ../image-backend
+      dockerfile: Dockerfile
+    container_name: toolverse-image-backend
+    restart: unless-stopped
+    environment:
+      - PORT=10000
+      - REMOVEBG_API_KEY=${REMOVEBG_API_KEY:-}
+      - FRONTEND_ORIGIN=${FRONTEND_ORIGIN:-https://toolversee.site}
+    expose:
+      - "10000"
+
   caddy:
     image: caddy:2-alpine
     container_name: toolverse-caddy
@@ -41,6 +54,7 @@ services:
       - caddy_config:/config
     depends_on:
       - yt-backend
+      - image-backend
 
 volumes:
   caddy_data:

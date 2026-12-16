@@ -8,6 +8,7 @@ import { DownloadInterceptor } from "@/components/DownloadInterceptor";
 import { StatusBarHandler } from "@/components/StatusBarHandler";
 import { CommandPalette } from "@/components/CommandPalette";
 import { PwaRegister } from "@/components/PwaRegister";
+import { TelegramMiniAppInit } from "@/components/TelegramMiniAppInit";
 import "./globals.css";
 
 const siteUrl = "https://toolversee.site";
@@ -137,9 +138,14 @@ export default function RootLayout({
           data-cf-beacon='{"token":"4fdd1b111cc042a1b8559e0c749b5a8f"}'
           strategy="afterInteractive"
         />
+        <Script
+          src="https://telegram.org/js/telegram-web-app.js"
+          strategy="afterInteractive"
+        />
 
         <div className="flex min-h-screen flex-col">
           <PwaRegister />
+          <TelegramMiniAppInit />
           <CommandPalette />
           <BackButtonHandler />
           <DownloadInterceptor />
