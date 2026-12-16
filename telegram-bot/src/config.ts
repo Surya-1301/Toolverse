@@ -26,6 +26,12 @@ export const CONFIG = {
     process.env.TOOLVERSE_IMAGE_BACKEND,
     "https://toolverse-backend.centralindia.cloudapp.azure.com",
   ),
+  adminIds: new Set(
+    (process.env.ADMIN_TELEGRAM_IDS || "")
+      .split(",")
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n > 0),
+  ),
 } as const;
 
 export function assertBotToken(): string {

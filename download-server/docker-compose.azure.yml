@@ -51,6 +51,9 @@ services:
       - TOOLVERSE_API_BASE=${TOOLVERSE_API_BASE:-https://api.toolversee.site}
       - TOOLVERSE_YT_BACKEND=${TOOLVERSE_YT_BACKEND:-https://toolverse-backend.centralindia.cloudapp.azure.com}
       - TOOLVERSE_IMAGE_BACKEND=${TOOLVERSE_IMAGE_BACKEND:-https://toolverse-backend.centralindia.cloudapp.azure.com}
+      - ADMIN_TELEGRAM_IDS=${ADMIN_TELEGRAM_IDS:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       - yt-backend
       - image-backend

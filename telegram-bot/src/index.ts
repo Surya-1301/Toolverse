@@ -1,3 +1,4 @@
+import os from "node:os";
 import http from "node:http";
 import crypto from "node:crypto";
 import { Bot, Context, InlineKeyboard, InputFile, webhookCallback } from "grammy";
@@ -8,6 +9,13 @@ import {
   formatCategoryText,
 } from "./menus.js";
 import { TOOL_CATEGORIES } from "./tools/catalog.js";
+import {
+  ALLOWED_SERVICES,
+  getContainerLogs,
+  hasDockerSocket,
+  listToolverseContainers,
+  restartContainer,
+} from "./tools/dockerClient.js";
 import {
   checkSsl,
   compressPdfBuffer,
@@ -122,6 +130,46 @@ function buildWelcomeText(): string {
     "*Tip:* Send any *photo*, *PDF/file*, or *URL* directly in chat for instant action buttons.",
   ].join("\n");
 }
+
+// Private bot guard: only allow users in ADMIN_TELEGRAM_IDS
+bot.use(async (ctx, next) => {
+  const userId = ctx.from?.id;
+
+  if (CONFIG.adminIds.size === 0) {
+    const text = ctx.message?.text?.trim() || "";
+    if (text === "/myid" || text.startsWith("/myid@")) {
+      return next();
+    }
+    if (ctx.callbackQuery) {
+      await ctx.answerCallbackQuery({
+        text: "Bot is locked until ADMIN_TELEGRAM_IDS is configured.",
+        show_alert: true,
+      });
+      return;
+    }
+    await ctx.reply(
+      `Bot is in private mode, but \`ADMIN_TELEGRAM_IDS\` is not set yet.\nSend \`/myid\` to get your ID, then add \`ADMIN_TELEGRAM_IDS=${userId ?? ""}\` to \`.env\` and restart.`,
+      { parse_mode: "Markdown" },
+    );
+    return;
+  }
+
+  if (!userId || !CONFIG.adminIds.has(userId)) {
+    if (ctx.callbackQuery) {
+      await ctx.answerCallbackQuery({
+        text: "This is a private bot.",
+        show_alert: true,
+      });
+      return;
+    }
+    if (ctx.message) {
+      await ctx.reply("This is a private bot.");
+    }
+    return;
+  }
+
+  return next();
+});
 
 bot.command(["start", "help", "tools"], async (ctx) => {
   await ctx.reply(buildWelcomeText(), {
@@ -671,6 +719,138 @@ bot.on("message:text", async (ctx) => {
     } catch {
       // Ignore if not valid base64 JSON
     }
+  }
+});
+
+function isAdmin(ctx: Context): boolean {
+  const userId = ctx.from?.id;
+  return Boolean(userId && CONFIG.adminIds.has(userId));
+}
+
+async function requireAdmin(ctx: Context): Promise<boolean> {
+  if (CONFIG.adminIds.size === 0) {
+    await ctx.reply(
+      `Admin access is not configured yet. Set \`ADMIN_TELEGRAM_IDS=${ctx.from?.id ?? ""}\` in \`.env\` and restart the bot.`,
+      { parse_mode: "Markdown" },
+    );
+    return false;
+  }
+  if (!isAdmin(ctx)) {
+    await ctx.reply("Unauthorized. This command is restricted to server admins.");
+    return false;
+  }
+  return true;
+}
+
+async function pingEndpoint(url: string): Promise<string> {
+  const start = Date.now();
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(5000) });
+    return `UP (${res.status}, ${Date.now() - start}ms)`;
+  } catch (err) {
+    return `DOWN (${(err as Error).message})`;
+  }
+}
+
+bot.command("myid", async (ctx) => {
+  await ctx.reply(`Your Telegram User ID: \`${ctx.from?.id ?? "unknown"}\``, {
+    parse_mode: "Markdown",
+  });
+});
+
+bot.command(["status", "health"], async (ctx) => {
+  if (!(await requireAdmin(ctx))) return;
+
+  const [ytStatus, imgStatus, apiStatus] = await Promise.all([
+    pingEndpoint(`${CONFIG.ytBackend}/health`),
+    pingEndpoint(`${CONFIG.imageBackend}/api/pdf/compress`),
+    pingEndpoint(`${CONFIG.apiBase}/`),
+  ]);
+
+  const totalMemMb = Math.round(os.totalmem() / (1024 * 1024));
+  const freeMemMb = Math.round(os.freemem() / (1024 * 1024));
+  const load = os.loadavg().map((n) => n.toFixed(2)).join(", ");
+  const uptimeHours = (os.uptime() / 3600).toFixed(1);
+
+  const lines = [
+    "*Azure Server & Toolverse Status*",
+    "",
+    `*Endpoints:*`,
+    `• \`yt-backend\`: ${ytStatus}`,
+    `• \`image-backend\`: ${imgStatus}`,
+    `• \`api.toolversee.site\`: ${apiStatus}`,
+    "",
+    `*Host / Container:*`,
+    `• RAM Free: ${freeMemMb} MB / ${totalMemMb} MB`,
+    `• Load Avg: ${load}`,
+    `• Uptime: ${uptimeHours}h`,
+  ];
+
+  if (hasDockerSocket()) {
+    try {
+      const containers = await listToolverseContainers();
+      lines.push("", "*Docker Containers:*");
+      for (const c of containers) {
+        lines.push(`• \`${c.name}\`: *${c.state}* (${c.status})`);
+      }
+    } catch (err) {
+      lines.push("", `Docker error: ${(err as Error).message}`);
+    }
+  }
+
+  lines.push(
+    "",
+    `Admin commands: \`/logs <service> [lines]\`, \`/restart <service>\``,
+    `Services: \`${Object.keys(ALLOWED_SERVICES).join("`, `")}\``,
+  );
+
+  await ctx.reply(lines.join("\n"), { parse_mode: "Markdown" });
+});
+
+bot.command("logs", async (ctx) => {
+  if (!(await requireAdmin(ctx))) return;
+
+  const arg = getCommandArg(ctx);
+  const [service, tailStr] = arg.split(/\s+/, 2);
+  if (!service) {
+    return ctx.reply(
+      `Usage: \`/logs <service> [lines]\`\nServices: \`${Object.keys(ALLOWED_SERVICES).join("`, `")}\``,
+      { parse_mode: "Markdown" },
+    );
+  }
+  const tail = Number(tailStr) || 40;
+  try {
+    const logs = await getContainerLogs(service, tail);
+    if (logs.length > 3500) {
+      await ctx.replyWithDocument(
+        new InputFile(Buffer.from(logs, "utf8"), `${service}-logs.txt`),
+      );
+    } else {
+      await ctx.reply(`\`\`\`\n${logs}\n\`\`\``, { parse_mode: "Markdown" });
+    }
+  } catch (err) {
+    await ctx.reply(`Error: ${(err as Error).message}`);
+  }
+});
+
+bot.command("restart", async (ctx) => {
+  if (!(await requireAdmin(ctx))) return;
+
+  const service = getCommandArg(ctx).split(/\s+/)[0];
+  if (!service) {
+    return ctx.reply(
+      `Usage: \`/restart <service>\`\nServices: \`${Object.keys(ALLOWED_SERVICES).join("`, `")}\``,
+      { parse_mode: "Markdown" },
+    );
+  }
+  try {
+    await ctx.reply(`Restarting \`${service}\`...`, { parse_mode: "Markdown" });
+    const containerName = await restartContainer(service);
+    await ctx.reply(`Restarted \`${containerName}\` successfully.`, {
+      parse_mode: "Markdown",
+    });
+  } catch (err) {
+    await ctx.reply(`Error: ${(err as Error).message}`);
   }
 });
 
