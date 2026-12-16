@@ -16,6 +16,7 @@ import {
   listToolverseContainers,
   restartContainer,
 } from "./tools/dockerClient.js";
+import { runAzureSshCommand } from "./tools/sshClient.js";
 import {
   checkSsl,
   compressPdfBuffer,
@@ -851,6 +852,39 @@ bot.command("restart", async (ctx) => {
     });
   } catch (err) {
     await ctx.reply(`Error: ${(err as Error).message}`);
+  }
+});
+
+bot.command(["sh", "cmd"], async (ctx) => {
+  if (!(await requireAdmin(ctx))) return;
+
+  const command = getCommandArg(ctx);
+  if (!command) {
+    return ctx.reply("Usage: `/sh <command>`\nExample: `/sh docker ps`", {
+      parse_mode: "Markdown",
+    });
+  }
+
+  try {
+    const output = await runAzureSshCommand(command);
+    if (output.length > 3500) {
+      await ctx.replyWithDocument(
+        new InputFile(Buffer.from(output, "utf8"), "ssh-output.txt"),
+      );
+    } else {
+      await ctx.reply(`\`\`\`\n${output}\n\`\`\``, { parse_mode: "Markdown" });
+    }
+  } catch (err) {
+    const msg = (err as Error).message;
+    if (msg.length > 3500) {
+      await ctx.replyWithDocument(
+        new InputFile(Buffer.from(msg, "utf8"), "ssh-error.txt"),
+      );
+    } else {
+      await ctx.reply(`SSH Error:\n\`\`\`\n${msg}\n\`\`\``, {
+        parse_mode: "Markdown",
+      });
+    }
   }
 });
 

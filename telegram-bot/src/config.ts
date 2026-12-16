@@ -32,6 +32,11 @@ export const CONFIG = {
       .map((s) => Number(s.trim()))
       .filter((n) => Number.isInteger(n) && n > 0),
   ),
+  sshHost: (process.env.AZURE_VM_HOST || "toolverse-backend.centralindia.cloudapp.azure.com").trim(),
+  sshUser: (process.env.AZURE_VM_USER || "azureuser").trim(),
+  sshPort: Number(process.env.AZURE_VM_PORT || 22),
+  sshKey: (process.env.AZURE_VM_SSH_KEY || "").trim(),
+  sshKeyPath: (process.env.AZURE_VM_SSH_KEY_PATH || "").trim(),
 } as const;
 
 export function assertBotToken(): string {
