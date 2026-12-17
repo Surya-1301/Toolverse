@@ -50,12 +50,7 @@ import {
 } from "./tools/localTools.js";
 
 const token = assertBotToken();
-const bot = new Bot(
-  token,
-  CONFIG.telegramApiRoot !== "https://api.telegram.org"
-    ? { client: { apiRoot: CONFIG.telegramApiRoot } }
-    : undefined,
-);
+const bot = new Bot(token);
 
 // Group restriction middleware: allow only configured groups and configured commands in groups.
 bot.use(async (ctx, next) => {
@@ -355,33 +350,48 @@ async function handleMediaDownload(
     });
 
     const sizeMb = downloaded.buffer.byteLength / (1024 * 1024);
-    if (sizeMb > CONFIG.maxUploadMb) {
-      const directParams = new URLSearchParams({ url });
-      if (chosen?.id) directParams.set("format_id", chosen.id);
-      if (audioOnly) directParams.set("audio", "1");
+    const directParams = new URLSearchParams({ url });
+    if (chosen?.id) directParams.set("format_id", chosen.id);
+    if (audioOnly) directParams.set("audio", "1");
+    const directLink = `${CONFIG.ytBackend}/api/download?${directParams.toString()}`;
+
+    if (sizeMb > 100) {
       await ctx.api.editMessageText(
         ctx.chat!.id,
         statusMsg.message_id,
-        `${infoTitle} is ${sizeMb.toFixed(1)} MB (upload limit is ${CONFIG.maxUploadMb} MB).\n\nDownload directly:\n${CONFIG.ytBackend}/api/download?${directParams.toString()}`,
+        `${infoTitle} is ${sizeMb.toFixed(1)} MB (limit is 100 MB).\n\nDownload directly:\n${directLink}`,
       );
       return;
     }
 
-    if (audioOnly) {
-      await ctx.replyWithAudio(
-        new InputFile(downloaded.buffer, downloaded.filename),
-        { caption: infoTitle },
-      );
-    } else if (downloaded.contentType.startsWith("image/")) {
-      await ctx.replyWithPhoto(
-        new InputFile(downloaded.buffer, downloaded.filename),
-        { caption: infoTitle },
-      );
-    } else {
-      await ctx.replyWithVideo(
-        new InputFile(downloaded.buffer, downloaded.filename),
-        { caption: infoTitle },
-      );
+    try {
+      if (audioOnly) {
+        await ctx.replyWithAudio(
+          new InputFile(downloaded.buffer, downloaded.filename),
+          { caption: infoTitle },
+        );
+      } else if (downloaded.contentType.startsWith("image/")) {
+        await ctx.replyWithPhoto(
+          new InputFile(downloaded.buffer, downloaded.filename),
+          { caption: infoTitle },
+        );
+      } else {
+        await ctx.replyWithVideo(
+          new InputFile(downloaded.buffer, downloaded.filename),
+          { caption: infoTitle },
+        );
+      }
+    } catch (uploadErr) {
+      const msg = String((uploadErr as Error)?.message || uploadErr);
+      if (msg.includes("413") || /too large/i.test(msg)) {
+        await ctx.api.editMessageText(
+          ctx.chat!.id,
+          statusMsg.message_id,
+          `${infoTitle} (${sizeMb.toFixed(1)} MB) exceeded Telegram's upload limit.\n\nDownload directly:\n${directLink}`,
+        );
+        return;
+      }
+      throw uploadErr;
     }
     await ctx.api.deleteMessage(ctx.chat!.id, statusMsg.message_id).catch(() => {});
   } catch (err) {
