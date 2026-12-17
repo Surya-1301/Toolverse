@@ -9,9 +9,16 @@ function stripTrailingSlash(url: string | undefined, fallback = ""): string {
 
 export const CONFIG = {
   botToken: (process.env.TELEGRAM_BOT_TOKEN || "").trim(),
-  apiRoot: stripTrailingSlash(process.env.TELEGRAM_API_ROOT),
-  maxUploadMb: Number(
-    process.env.MAX_UPLOAD_MB || (process.env.TELEGRAM_API_ROOT ? 2000 : 48),
+  telegramApiRoot: stripTrailingSlash(
+    process.env.TELEGRAM_API_ROOT,
+    "https://api.telegram.org",
+  ),
+  maxUploadMb: Math.max(
+    1,
+    Number(
+      process.env.TELEGRAM_MAX_UPLOAD_MB ||
+        (process.env.TELEGRAM_API_ROOT ? 1024 : 48),
+    ),
   ),
   botMode: (process.env.BOT_MODE || "polling").trim().toLowerCase(),
   webhookUrl: stripTrailingSlash(process.env.WEBHOOK_URL),

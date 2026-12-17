@@ -48,7 +48,7 @@ services:
       - BOT_MODE=polling
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_API_ROOT=${TELEGRAM_API_ROOT:-}
-      - MAX_UPLOAD_MB=${MAX_UPLOAD_MB:-48}
+      - TELEGRAM_MAX_UPLOAD_MB=${TELEGRAM_MAX_UPLOAD_MB:-}
       - TOOLVERSE_WEB_URL=${TOOLVERSE_WEB_URL:-https://toolversee.site}
       - TOOLVERSE_API_BASE=${TOOLVERSE_API_BASE:-https://api.toolversee.site}
       - TOOLVERSE_YT_BACKEND=${TOOLVERSE_YT_BACKEND:-https://toolverse-backend.centralindia.cloudapp.azure.com}
