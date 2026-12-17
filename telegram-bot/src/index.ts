@@ -108,8 +108,17 @@ interface PendingUrl {
   createdAt: number;
 }
 
+interface PendingMediaOption {
+  url: string;
+  title?: string;
+  directUrl?: string;
+  resources: Array<{ id?: string; quality?: string; ext?: string; audioOnly?: boolean; directUrl?: string }>;
+  createdAt: number;
+}
+
 const pendingFiles = new Map<string, PendingFile>();
 const pendingUrls = new Map<string, PendingUrl>();
+const pendingMediaOptions = new Map<string, PendingMediaOption>();
 
 function storePendingFile(entry: Omit<PendingFile, "createdAt">): string {
   const key = crypto.randomBytes(6).toString("hex");
@@ -125,6 +134,13 @@ function storePendingUrl(url: string): string {
   return key;
 }
 
+function storePendingMediaOption(entry: Omit<PendingMediaOption, "createdAt">): string {
+  const key = crypto.randomBytes(6).toString("hex");
+  pendingMediaOptions.set(key, { ...entry, createdAt: Date.now() });
+  cleanupPendingMaps();
+  return key;
+}
+
 function cleanupPendingMaps() {
   const cutoff = Date.now() - 30 * 60 * 1000;
   for (const [k, v] of pendingFiles) {
@@ -132,6 +148,9 @@ function cleanupPendingMaps() {
   }
   for (const [k, v] of pendingUrls) {
     if (v.createdAt < cutoff) pendingUrls.delete(k);
+  }
+  for (const [k, v] of pendingMediaOptions) {
+    if (v.createdAt < cutoff) pendingMediaOptions.delete(k);
   }
 }
 
@@ -300,16 +319,25 @@ async function handleMediaDownload(
   ctx: Context,
   url: string,
   audioOnly: boolean,
+  selectedResource?: { id?: string; directUrl?: string },
 ) {
   const statusMsg = await ctx.reply(
-    audioOnly ? "Fetching audio..." : "Fetching media info...",
+    audioOnly ? "Fetching audio..." : "Downloading media...",
   );
   try {
-    const info = await getMediaInfo(url);
-    const resources = info.resources || [];
-    const chosen = audioOnly
-      ? resources.find((r) => r.audioOnly) || resources[0]
-      : resources.find((r) => !r.audioOnly) || resources[0];
+    let infoTitle = "Toolverse Media";
+    let chosen = selectedResource;
+    let fallbackDirectUrl: string | undefined = selectedResource?.directUrl;
+
+    if (!chosen) {
+      const info = await getMediaInfo(url);
+      infoTitle = info.title || infoTitle;
+      const resources = info.resources || [];
+      chosen = audioOnly
+        ? resources.find((r) => r.audioOnly) || resources[0]
+        : resources.find((r) => !r.audioOnly) || resources[0];
+      fallbackDirectUrl = chosen?.directUrl || info.directUrl;
+    }
 
     await ctx.replyWithChatAction(
       audioOnly ? "upload_voice" : "upload_video",
@@ -318,7 +346,7 @@ async function handleMediaDownload(
     const downloaded = await downloadMediaBuffer(url, {
       formatId: chosen?.id,
       audioOnly,
-      directUrl: chosen?.directUrl || info.directUrl,
+      directUrl: fallbackDirectUrl,
     });
 
     const sizeMb = downloaded.buffer.byteLength / (1024 * 1024);
@@ -329,7 +357,7 @@ async function handleMediaDownload(
       await ctx.api.editMessageText(
         ctx.chat!.id,
         statusMsg.message_id,
-        `${info.title || "Media"} is ${sizeMb.toFixed(1)} MB (Telegram bot limit is 50 MB).\n\nDownload directly:\n${CONFIG.ytBackend}/api/download?${directParams.toString()}`,
+        `${infoTitle} is ${sizeMb.toFixed(1)} MB (Telegram bot limit is 50 MB).\n\nDownload directly:\n${CONFIG.ytBackend}/api/download?${directParams.toString()}`,
       );
       return;
     }
@@ -337,17 +365,17 @@ async function handleMediaDownload(
     if (audioOnly) {
       await ctx.replyWithAudio(
         new InputFile(downloaded.buffer, downloaded.filename),
-        { caption: info.title || "Toolverse Audio" },
+        { caption: infoTitle },
       );
     } else if (downloaded.contentType.startsWith("image/")) {
       await ctx.replyWithPhoto(
         new InputFile(downloaded.buffer, downloaded.filename),
-        { caption: info.title || "Toolverse Image" },
+        { caption: infoTitle },
       );
     } else {
       await ctx.replyWithVideo(
         new InputFile(downloaded.buffer, downloaded.filename),
-        { caption: info.title || "Toolverse Video" },
+        { caption: infoTitle },
       );
     }
     await ctx.api.deleteMessage(ctx.chat!.id, statusMsg.message_id).catch(() => {});
@@ -357,6 +385,65 @@ async function handleMediaDownload(
         ctx.chat!.id,
         statusMsg.message_id,
         `Download failed: ${(err as Error).message}`,
+      )
+      .catch(() => {});
+  }
+}
+
+async function showMediaOptions(ctx: Context, url: string) {
+  const statusMsg = await ctx.reply("Fetching available formats...");
+  try {
+    const info = await getMediaInfo(url);
+    const resources = info.resources || [];
+
+    // Deduplicate video qualities (up to 6)
+    const seen = new Set<string>();
+    const videoOpts: Array<{ id?: string; quality?: string; ext?: string; audioOnly?: boolean; directUrl?: string }> = [];
+    for (const r of resources) {
+      if (r.audioOnly) continue;
+      const label = (r.quality || r.ext || r.id || "Video").trim();
+      if (!seen.has(label)) {
+        seen.add(label);
+        videoOpts.push(r);
+      }
+      if (videoOpts.length >= 6) break;
+    }
+
+    // If no multiple video options exist, download directly
+    if (videoOpts.length <= 1 && !resources.some((r) => r.audioOnly)) {
+      await ctx.api.deleteMessage(ctx.chat!.id, statusMsg.message_id).catch(() => {});
+      await handleMediaDownload(ctx, url, false, videoOpts[0] || resources[0]);
+      return;
+    }
+
+    const key = storePendingMediaOption({
+      url,
+      title: info.title,
+      directUrl: info.directUrl,
+      resources: videoOpts,
+    });
+
+    const kb = new InlineKeyboard();
+    videoOpts.forEach((opt, idx) => {
+      const label = opt.quality || opt.ext?.toUpperCase() || `Option ${idx + 1}`;
+      kb.text(`🎬 ${label}`, `dlopt:${key}:${idx}`);
+      if (idx % 2 === 1) kb.row();
+    });
+    if (videoOpts.length % 2 === 1) kb.row();
+    kb.text("🎵 Audio (MP3)", `dlopt:${key}:mp3`);
+
+    await ctx.api.editMessageText(
+      ctx.chat!.id,
+      statusMsg.message_id,
+      `*${(info.title || "Media").replace(/[*_`[\]]/g, "")}*\nChoose a quality or format:`,
+      { parse_mode: "Markdown", reply_markup: kb },
+    );
+  } catch (err) {
+    await ctx.api
+      .editMessageText(
+        ctx.chat!.id,
+        statusMsg.message_id,
+        `Failed to fetch formats: ${(err as Error).message}`,
       )
       .catch(() => {});
   }
@@ -376,7 +463,7 @@ bot.command("dl", async (ctx) => {
       { parse_mode: "Markdown" },
     );
   }
-  await handleMediaDownload(ctx, arg, false);
+  await showMediaOptions(ctx, arg);
 });
 
 bot.command("yt", async (ctx) => {
@@ -387,7 +474,7 @@ bot.command("yt", async (ctx) => {
       { parse_mode: "Markdown" },
     );
   }
-  await handleMediaDownload(ctx, arg, false);
+  await showMediaOptions(ctx, arg);
 });
 
 bot.command("mp3", async (ctx) => {
@@ -727,6 +814,26 @@ bot.on("callback_query:data", async (ctx) => {
       return ctx.reply(`*${found.name}*\nUsage: \`${found.usage}\``, {
         parse_mode: "Markdown",
       });
+    }
+    return;
+  }
+
+  if (data.startsWith("dlopt:")) {
+    const [, key, choice] = data.split(":");
+    const item = pendingMediaOptions.get(key);
+    if (!item) {
+      return ctx.answerCallbackQuery({
+        text: "Options expired. Please send the command again.",
+        show_alert: true,
+      });
+    }
+    await ctx.answerCallbackQuery();
+    if (choice === "mp3") {
+      await handleMediaDownload(ctx, item.url, true);
+    } else {
+      const idx = Number(choice);
+      const res = Number.isInteger(idx) ? item.resources[idx] : undefined;
+      await handleMediaDownload(ctx, item.url, false, res || { directUrl: item.directUrl });
     }
     return;
   }
