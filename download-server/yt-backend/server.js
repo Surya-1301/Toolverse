@@ -3246,12 +3246,16 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
   const id = crypto.randomBytes(8).toString("hex");
   const outTmpl = path.join(TMPDIR, `tvdl-${id}.%(ext)s`);
 
+  let af = "mp3";
   let args;
   if (audioOnly) {
-    const af = ["mp3", "ogg", "opus", "wav", "m4a"].includes(String(audio_format))
+    af = ["mp3", "flac", "ogg", "opus", "wav", "m4a"].includes(String(audio_format))
       ? String(audio_format)
       : "mp3";
-    args = ["-f", "ba/ba*/b/best", "-x", "--audio-format", af, "--audio-quality", "0"];
+    args = ["-f", "ba/ba*/b/best", "-x", "--audio-format", af, "--audio-quality", "0", "--embed-metadata"];
+    if (["mp3", "m4a", "flac"].includes(af)) {
+      args.push("--embed-thumbnail", "--convert-thumbnails", "jpg");
+    }
   } else if (format_id && /^[A-Za-z0-9_-]+$/.test(String(format_id))) {
     // Exact resource from /api/info; merge with best audio only when needed.
     const cleanId = String(format_id).replace(/^ye_/, "");
@@ -3361,7 +3365,7 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
       }
     }
 
-    const ext = audioOnly ? "mp3" : "mp4";
+    const ext = audioOnly ? af : "mp4";
     const filename = `${sanitizeFilename(title)}.${ext}`;
     const cleanup = () => {
       if (tempCookiePath) fsp.unlink(tempCookiePath).catch(() => {});
@@ -3495,6 +3499,93 @@ app.get("/api/subtitles", rateLimit(20), async (req, res) => {
         detail: String((e && e.message) || e).slice(0, 200),
       });
     }
+  }
+});
+
+// Resolve album or playlist tracks (Spotify embed / yt-dlp flat-playlist).
+app.post("/api/playlist", rateLimit(20), async (req, res) => {
+  const { url } = req.body || {};
+  if (!isValidUrl(url)) {
+    return res.status(400).json({ error: "A valid playlist or album URL is required." });
+  }
+  const key = normalizeUrl(url);
+
+  try {
+    // 1. Spotify album/playlist via embed page
+    const spMatch = key.match(/open\.spotify\.com\/(playlist|album)\/([A-Za-z0-9]+)/i);
+    if (spMatch) {
+      const [, kind, spId] = spMatch;
+      const embedRes = await fetch(`https://open.spotify.com/embed/${kind.toLowerCase()}/${spId}`, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+        },
+      });
+      if (embedRes.ok) {
+        const html = await embedRes.text();
+        const nextMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
+        if (nextMatch) {
+          const nextJson = JSON.parse(nextMatch[1]);
+          const entity = nextJson?.props?.pageProps?.state?.data?.entity;
+          const trackList = entity?.trackList || [];
+          if (trackList.length > 0) {
+            const tracks = trackList.slice(0, 50).map((t) => {
+              const title = t.title || "Track";
+              const artist = t.subtitle || "";
+              const duration = typeof t.duration === "number" ? Math.round(t.duration / 1000) : null;
+              const uriParts = String(t.uri || "").split(":");
+              const trackUrl = uriParts[2] ? `https://open.spotify.com/track/${uriParts[2]}` : key;
+              return {
+                title,
+                artist,
+                duration,
+                url: trackUrl,
+                query: artist ? `${title} ${artist}` : title,
+              };
+            });
+            return res.json({
+              title: entity?.name || entity?.title || "Spotify Playlist",
+              thumbnail: entity?.coverArt?.sources?.[0]?.url || null,
+              tracks,
+            });
+          }
+        }
+      }
+    }
+
+    // 2. Fallback: yt-dlp --flat-playlist -J (YouTube, SoundCloud, etc.)
+    const { stdout } = await runYtDlpWithFallback(
+      ["--flat-playlist", "-J", "--no-warnings", "--playlist-end", "50", key],
+      35000,
+      null,
+      key,
+    );
+    const parsed = JSON.parse(stdout);
+    const entries = Array.isArray(parsed.entries) ? parsed.entries : [];
+    const tracks = entries
+      .filter((e) => e && (e.title || e.url || e.id))
+      .slice(0, 50)
+      .map((e) => {
+        const title = e.title || "Track";
+        const artist = e.uploader || e.channel || e.artist || "";
+        const entryUrl = e.webpage_url || e.url || (e.id ? `https://www.youtube.com/watch?v=${e.id}` : key);
+        return {
+          title,
+          artist,
+          duration: typeof e.duration === "number" ? Math.round(e.duration) : null,
+          url: entryUrl,
+          query: artist ? `${title} ${artist}` : title,
+        };
+      });
+    return res.json({
+      title: parsed.title || "Playlist",
+      thumbnail: parsed.thumbnail || (parsed.thumbnails && parsed.thumbnails[0]?.url) || null,
+      tracks,
+    });
+  } catch (e) {
+    return res.status(502).json({
+      error: "Failed to resolve playlist or album.",
+      detail: String((e && e.message) || e).slice(0, 200),
+    });
   }
 });
 

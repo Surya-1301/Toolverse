@@ -10,7 +10,10 @@ import {
   ClipboardPaste,
   Download,
   Eraser,
+  FileText,
+  ImageDown,
   Link2,
+  ListMusic,
   Loader2,
   Music,
 } from "lucide-react";
@@ -40,6 +43,28 @@ type MediaDetails = {
   uploader: string | null;
 };
 
+type PlaylistTrack = {
+  title: string;
+  artist: string;
+  duration: number | null;
+  url: string;
+  query: string;
+};
+
+type PlaylistDetails = {
+  title: string;
+  thumbnail: string | null;
+  tracks: PlaylistTrack[];
+};
+
+function isPlaylistOrAlbumUrl(u: string): boolean {
+  return (
+    /open\.spotify\.com\/(playlist|album)\//i.test(u) ||
+    /[?&]list=/i.test(u) ||
+    /soundcloud\.com\/[^/]+\/sets\//i.test(u)
+  );
+}
+
 function fmtDuration(sec: unknown): string | null {
   const s = Number(sec);
   if (!s || s <= 0) return null;
@@ -57,6 +82,10 @@ export default function MusicDownloaderPage() {
   const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [details, setDetails] = useState<MediaDetails | null>(null);
+  const [playlist, setPlaylist] = useState<PlaylistDetails | null>(null);
+  const [downloadingTrackIdx, setDownloadingTrackIdx] = useState<number | null>(null);
+  const [lyricsLoading, setLyricsLoading] = useState(false);
+  const [lyricsNotice, setLyricsNotice] = useState<string | null>(null);
   const [clipboardFeedback, setClipboardFeedback] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -90,10 +119,43 @@ export default function MusicDownloaderPage() {
     setLoading(true);
     setError(null);
     setDetails(null);
+    setPlaylist(null);
+    setLyricsNotice(null);
 
     const isYt = isYouTube(clean);
     const primaryBase = PRIVATE_YT_BACKEND.trim().replace(/\/+$/, "");
     const fallbackBase = PRIVATE_YE_BACKEND.trim().replace(/\/+$/, "");
+
+    if (isPlaylistOrAlbumUrl(clean)) {
+      try {
+        setActiveServer(primaryBase);
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (ytKey) headers["x-api-key"] = ytKey;
+        const res = await apiFetch(`${primaryBase}/api/playlist`, {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ url: clean }),
+          signal: controller.signal,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data?.detail || data?.error || `Server error ${res.status}`);
+        if (Array.isArray(data?.tracks) && data.tracks.length > 0) {
+          setPlaylist({
+            title: data.title || "Playlist",
+            thumbnail: data.thumbnail || null,
+            tracks: data.tracks,
+          });
+          setLoading(false);
+          return;
+        }
+      } catch (plErr) {
+        if ((plErr as Error).name === "AbortError") {
+          setLoading(false);
+          return;
+        }
+        /* fall through to single-track lookup */
+      }
+    }
 
     try {
       setActiveServer(primaryBase);
@@ -189,7 +251,80 @@ export default function MusicDownloaderPage() {
     setUrl("");
     setError(null);
     setDetails(null);
+    setPlaylist(null);
+    setLyricsNotice(null);
     setLoading(false);
+  }
+
+  async function downloadTrackFromPlaylist(track: PlaylistTrack, idx: number) {
+    const params = new URLSearchParams({
+      url: track.url,
+      audio: "1",
+      audio_format: format,
+      title: track.artist ? `${track.artist} - ${track.title}` : track.title,
+    });
+    if (ytKey) params.set("api_key", ytKey);
+    const href = `${activeServer.trim().replace(/\/+$/, "")}/api/download?${params.toString()}`;
+    const safeTitle = (track.artist ? `${track.artist} - ${track.title}` : track.title)
+      .replace(/[/\\?%*:|"<>#]/g, "-")
+      .slice(0, 80);
+    const filename = `${safeTitle}.${format}`;
+    setDownloadingTrackIdx(idx);
+    try {
+      if (isNative()) {
+        await downloadFile(href, filename);
+      } else {
+        const res = await fetch(href);
+        if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+      }
+    } catch (err: unknown) {
+      setError((err as Error).message || "Track download failed.");
+    } finally {
+      setDownloadingTrackIdx(null);
+    }
+  }
+
+  async function fetchAndDownloadLyrics() {
+    if (!details) return;
+    setLyricsLoading(true);
+    setLyricsNotice(null);
+    try {
+      const q = [details.title, details.uploader].filter(Boolean).join(" ");
+      const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`);
+      if (!res.ok) throw new Error(`LRCLIB returned ${res.status}`);
+      const items = (await res.json()) as Array<{ syncedLyrics?: string; plainLyrics?: string }>;
+      const match = items.find((i) => i.syncedLyrics) || items.find((i) => i.plainLyrics);
+      const text = match?.syncedLyrics || match?.plainLyrics;
+      if (!text) {
+        setLyricsNotice("No synced lyrics found for this track.");
+        return;
+      }
+      const safeTitle = (details.title || "lyrics").replace(/[/\\?%*:|"<>#]/g, "-").slice(0, 80);
+      const ext = match?.syncedLyrics ? "lrc" : "txt";
+      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = `${safeTitle}.${ext}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+      setLyricsNotice(`Saved ${safeTitle}.${ext}`);
+    } catch {
+      setLyricsNotice("Could not fetch lyrics right now.");
+    } finally {
+      setLyricsLoading(false);
+    }
   }
 
   return (
@@ -202,7 +337,7 @@ export default function MusicDownloaderPage() {
           Audio Downloader
         </h1>
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
-          Paste a link, download the audio as MP3, OGG, WAV, or OPUS -  Free, fast, private.
+          Paste a track, album, or playlist link — download as MP3, FLAC, OGG, WAV, OPUS, or M4A with metadata &amp; cover art.
         </p>
       </div>
 
@@ -253,9 +388,11 @@ export default function MusicDownloaderPage() {
               className={`${selectClass} w-full`}
             >
               <option value="mp3">MP3 — universal</option>
+              <option value="flac">FLAC — lossless + metadata</option>
+              <option value="m4a">M4A — AAC + cover art</option>
               <option value="ogg">OGG — open</option>
               <option value="opus">OPUS — efficient</option>
-              <option value="wav">WAV — lossless</option>
+              <option value="wav">WAV — uncompressed</option>
             </select>
           </label>
         </div>
@@ -335,6 +472,81 @@ export default function MusicDownloaderPage() {
                 </>
               )}
             </button>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={fetchAndDownloadLyrics}
+                disabled={lyricsLoading}
+                className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-xs font-semibold text-slate-200 transition hover:bg-white/10 disabled:opacity-50 light:border-slate-900/15 light:text-slate-700"
+              >
+                {lyricsLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+                <span>Download Synced Lyrics (.lrc)</span>
+              </button>
+              {details.thumbnail ? (
+                <a
+                  href={details.thumbnail}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  download
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-xs font-semibold text-slate-200 transition hover:bg-white/10 light:border-slate-900/15 light:text-slate-700"
+                >
+                  <ImageDown className="h-4 w-4" />
+                  <span>Cover Art</span>
+                </a>
+              ) : null}
+            </div>
+            {lyricsNotice ? (
+              <p className="mt-2 text-xs text-slate-300 light:text-slate-600">{lyricsNotice}</p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {playlist ? (
+          <div className="mt-4 rounded-2xl border border-sky-500/30 bg-sky-500/10 p-4">
+            <div className="flex items-center gap-3 pb-3 border-b border-white/10">
+              {playlist.thumbnail ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={playlist.thumbnail} alt="" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+              ) : (
+                <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-sky-500/20 text-sky-300">
+                  <ListMusic className="h-6 w-6" />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-white light:text-slate-900">{playlist.title}</p>
+                <p className="text-xs text-slate-400">{playlist.tracks.length} tracks found</p>
+              </div>
+            </div>
+            <div className="mt-3 max-h-80 space-y-2 overflow-y-auto pr-1">
+              {playlist.tracks.map((track, idx) => (
+                <div
+                  key={`${track.url}-${idx}`}
+                  className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 light:border-slate-900/10 light:bg-white"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-white light:text-slate-900">
+                      {idx + 1}. {track.title}
+                    </p>
+                    <p className="truncate text-xs text-slate-400">
+                      {[track.artist, fmtDuration(track.duration)].filter(Boolean).join(" • ")}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => downloadTrackFromPlaylist(track, idx)}
+                    disabled={downloadingTrackIdx === idx}
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                  >
+                    {downloadingTrackIdx === idx ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    <span>{format.toUpperCase()}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         ) : null}
 
