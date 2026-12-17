@@ -2,7 +2,7 @@ import os from "node:os";
 import http from "node:http";
 import crypto from "node:crypto";
 import { Bot, Context, InlineKeyboard, InputFile, webhookCallback } from "grammy";
-import { assertBotToken, CONFIG } from "./config.js";
+import { assertBotToken, CONFIG, saveGroupPolicy } from "./config.js";
 import {
   buildCategoryKeyboard,
   buildMainMenuKeyboard,
@@ -60,8 +60,15 @@ bot.use(async (ctx, next) => {
     const cmdMatch = text.match(/^\/([a-zA-Z0-9_]+)(?:@[a-zA-Z0-9_]+)?(?:\s|$)/);
     const cmd = cmdMatch ? cmdMatch[1].toLowerCase() : null;
 
-    // Always allow /myid so admins can discover the group's chat ID
+    // Always allow /myid (and admin group-policy commands) so admins can configure groups from Telegram
     if (cmd === "myid") {
+      return next();
+    }
+    if (
+      (cmd === "groupallow" || cmd === "groupcmds" || cmd === "groupautodetect") &&
+      ctx.from?.id &&
+      CONFIG.adminIds.has(ctx.from.id)
+    ) {
       return next();
     }
 
@@ -914,6 +921,154 @@ bot.command("myid", async (ctx) => {
   await ctx.reply(msg, {
     parse_mode: "Markdown",
   });
+});
+
+function formatGroupPolicyStatus(): string {
+  const groups = CONFIG.allowedGroupIds.size
+    ? [...CONFIG.allowedGroupIds].map((id) => `\`${id}\``).join(", ")
+    : "_all groups allowed_";
+  const cmds = CONFIG.groupAllowedCommands.size
+    ? [...CONFIG.groupAllowedCommands].map((c) => `/${c}`).join(", ")
+    : "_all commands allowed_";
+  return (
+    `*Group Policy*\n` +
+    `• Allowed groups: ${groups}\n` +
+    `• Allowed commands: ${cmds}\n` +
+    `• Group auto-detect: \`${CONFIG.groupAutoDetect}\``
+  );
+}
+
+bot.command("groupallow", async (ctx) => {
+  if (!(await requireAdmin(ctx))) return;
+  const parts = (ctx.match || "").trim().split(/\s+/).filter(Boolean);
+  const action = (parts[0] || "").toLowerCase();
+
+  if (!action || action === "list") {
+    await ctx.reply(
+      `${formatGroupPolicyStatus()}\n\nUsage:\n` +
+        `• \`/groupallow add\` (current group) or \`/groupallow add -1001234567890\`\n` +
+        `• \`/groupallow remove -1001234567890\`\n` +
+        `• \`/groupallow clear\``,
+      { parse_mode: "Markdown" },
+    );
+    return;
+  }
+
+  if (action === "clear") {
+    CONFIG.allowedGroupIds.clear();
+    saveGroupPolicy();
+    await ctx.reply(`Cleared group allowlist.\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
+    return;
+  }
+
+  const isGroup = ctx.chat?.type === "group" || ctx.chat?.type === "supergroup";
+  const rawIds = parts.slice(1).join(",").split(",").map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n !== 0);
+  if (rawIds.length === 0 && isGroup && ctx.chat?.id) {
+    rawIds.push(ctx.chat.id);
+  }
+  if (rawIds.length === 0) {
+    await ctx.reply("Provide a numeric group ID (e.g. `/groupallow add -1001234567890`) or run inside the group.", {
+      parse_mode: "Markdown",
+    });
+    return;
+  }
+
+  if (action === "add") {
+    for (const id of rawIds) CONFIG.allowedGroupIds.add(id);
+    saveGroupPolicy();
+    await ctx.reply(`Added group(s).\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
+    return;
+  }
+
+  if (action === "remove" || action === "rm") {
+    for (const id of rawIds) CONFIG.allowedGroupIds.delete(id);
+    saveGroupPolicy();
+    await ctx.reply(`Removed group(s).\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
+    return;
+  }
+
+  await ctx.reply("Unknown action. Use `add`, `remove`, `clear`, or `list`.", { parse_mode: "Markdown" });
+});
+
+bot.command("groupcmds", async (ctx) => {
+  if (!(await requireAdmin(ctx))) return;
+  const parts = (ctx.match || "").trim().split(/\s+/).filter(Boolean);
+  const action = (parts[0] || "").toLowerCase();
+
+  if (!action || action === "list") {
+    await ctx.reply(
+      `${formatGroupPolicyStatus()}\n\nUsage:\n` +
+        `• \`/groupcmds set dl,yt,mp3,short,qr,myid\`\n` +
+        `• \`/groupcmds add paste\`\n` +
+        `• \`/groupcmds remove qr\`\n` +
+        `• \`/groupcmds clear\``,
+      { parse_mode: "Markdown" },
+    );
+    return;
+  }
+
+  if (action === "clear") {
+    CONFIG.groupAllowedCommands.clear();
+    saveGroupPolicy();
+    await ctx.reply(`Cleared group command restriction.\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
+    return;
+  }
+
+  const cmds = parts
+    .slice(1)
+    .join(",")
+    .split(",")
+    .map((s) => s.trim().replace(/^\//, "").toLowerCase())
+    .filter(Boolean);
+
+  if (cmds.length === 0) {
+    await ctx.reply("Provide comma-separated commands, e.g. `/groupcmds set dl,yt,mp3,short,qr,myid`.", {
+      parse_mode: "Markdown",
+    });
+    return;
+  }
+
+  if (action === "set") {
+    CONFIG.groupAllowedCommands.clear();
+    for (const c of cmds) CONFIG.groupAllowedCommands.add(c);
+    saveGroupPolicy();
+    await ctx.reply(`Updated allowed group commands.\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
+    return;
+  }
+
+  if (action === "add") {
+    for (const c of cmds) CONFIG.groupAllowedCommands.add(c);
+    saveGroupPolicy();
+    await ctx.reply(`Added command(s).\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
+    return;
+  }
+
+  if (action === "remove" || action === "rm") {
+    for (const c of cmds) CONFIG.groupAllowedCommands.delete(c);
+    saveGroupPolicy();
+    await ctx.reply(`Removed command(s).\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
+    return;
+  }
+
+  await ctx.reply("Unknown action. Use `set`, `add`, `remove`, `clear`, or `list`.", { parse_mode: "Markdown" });
+});
+
+bot.command("groupautodetect", async (ctx) => {
+  if (!(await requireAdmin(ctx))) return;
+  const arg = (ctx.match || "").trim().toLowerCase();
+  if (arg === "on" || arg === "true") {
+    CONFIG.groupAutoDetect = true;
+    saveGroupPolicy();
+  } else if (arg === "off" || arg === "false") {
+    CONFIG.groupAutoDetect = false;
+    saveGroupPolicy();
+  } else {
+    await ctx.reply(`Current \`groupAutoDetect\`: \`${CONFIG.groupAutoDetect}\`\nUse \`/groupautodetect on\` or \`/groupautodetect off\`.`, {
+      parse_mode: "Markdown",
+    });
+    return;
+  }
+  await ctx.reply(`Updated.\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
 });
 
 bot.command(["status", "health"], async (ctx) => {
