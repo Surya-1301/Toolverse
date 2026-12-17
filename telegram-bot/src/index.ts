@@ -362,12 +362,30 @@ async function handleMediaDownload(
   }
 }
 
-bot.command(["dl", "yt"], async (ctx) => {
+const SUPPORTED_DL_SITES =
+  "YouTube, Instagram, Facebook, TikTok, X (Twitter), LinkedIn, Pinterest, Threads, Twitch, Vimeo, Dailymotion, Snapchat, ShareChat, Moj";
+const SUPPORTED_YT_SITES = "YouTube, YouTube Shorts, YouTube Music";
+const SUPPORTED_MP3_SITES =
+  "YouTube, YouTube Music, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, Bandcamp, Mixcloud, Audiomack";
+
+bot.command("dl", async (ctx) => {
   const arg = getCommandArg(ctx);
   if (!arg || !GENERIC_URL_RE.test(arg)) {
-    return ctx.reply("Usage: `/dl <video or post URL>`", {
-      parse_mode: "Markdown",
-    });
+    return ctx.reply(
+      `Usage: \`/dl <video or post URL>\`\n\n*Supported sites:* ${SUPPORTED_DL_SITES}`,
+      { parse_mode: "Markdown" },
+    );
+  }
+  await handleMediaDownload(ctx, arg, false);
+});
+
+bot.command("yt", async (ctx) => {
+  const arg = getCommandArg(ctx);
+  if (!arg || !GENERIC_URL_RE.test(arg)) {
+    return ctx.reply(
+      `Usage: \`/yt <YouTube URL>\`\n\n*Supported sites:* ${SUPPORTED_YT_SITES}`,
+      { parse_mode: "Markdown" },
+    );
   }
   await handleMediaDownload(ctx, arg, false);
 });
@@ -375,9 +393,10 @@ bot.command(["dl", "yt"], async (ctx) => {
 bot.command("mp3", async (ctx) => {
   const arg = getCommandArg(ctx);
   if (!arg || !GENERIC_URL_RE.test(arg)) {
-    return ctx.reply("Usage: `/mp3 <video or music URL>`", {
-      parse_mode: "Markdown",
-    });
+    return ctx.reply(
+      `Usage: \`/mp3 <video or music URL>\`\n\n*Supported sites:* ${SUPPORTED_MP3_SITES}`,
+      { parse_mode: "Markdown" },
+    );
   }
   await handleMediaDownload(ctx, arg, true);
 });
