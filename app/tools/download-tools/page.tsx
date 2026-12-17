@@ -79,14 +79,14 @@ const tools = [
   {
     title: "Audio Downloader",
     description:
-      "Download MP3, FLAC, M4A, OGG, WAV, and OPUS audio with metadata, cover art, synced .lrc lyrics, and playlist support.",
+      "Download MP3, FLAC, M4A, OGG, WAV, and OPUS audio with playlist support.",
     href: "/music-downloader/",
     icon: <Music className="h-6 w-6" />,
   },
   {
     title: "Audio Converter",
     description:
-      "Convert audio or extract MP3 from video files right in your browser.",
+      "Convert audio or extract MP3 from video files.",
     href: "/audio-converter/",
     icon: <FileAudio className="h-6 w-6" />,
   },

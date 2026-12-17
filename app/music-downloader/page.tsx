@@ -355,7 +355,7 @@ export default function MusicDownloaderPage() {
           Audio Downloader
         </h1>
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
-          Paste a track, album, or playlist link — download as MP3, FLAC, OGG, WAV, OPUS, or M4A with metadata &amp; cover art.
+          Paste a track, album, or playlist link — download as MP3, FLAC, OGG, WAV, OPUS, or M4A.
         </p>
       </div>
 
@@ -406,8 +406,8 @@ export default function MusicDownloaderPage() {
               className={`${selectClass} w-full`}
             >
               <option value="mp3">MP3 — universal</option>
-              <option value="flac">FLAC — lossless + metadata</option>
-              <option value="m4a">M4A — AAC + cover art</option>
+              <option value="flac">FLAC — lossless</option>
+              <option value="m4a">M4A — AAC</option>
               <option value="ogg">OGG — open</option>
               <option value="opus">OPUS — efficient</option>
               <option value="wav">WAV — uncompressed</option>
