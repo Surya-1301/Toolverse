@@ -211,7 +211,16 @@ export default function MusicDownloaderPage() {
         await downloadFile(href, filename);
       } else {
         const res = await fetch(href);
-        if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
+        if (!res.ok) {
+          let msg = `Download failed (HTTP ${res.status})`;
+          try {
+            const errJson = await res.json();
+            if (errJson?.detail || errJson?.error) {
+              msg = `${errJson.error || "Download failed"}: ${errJson.detail || ""}`.trim();
+            }
+          } catch {}
+          throw new Error(msg);
+        }
         const blob = await res.blob();
         const blobUrl = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -275,7 +284,16 @@ export default function MusicDownloaderPage() {
         await downloadFile(href, filename);
       } else {
         const res = await fetch(href);
-        if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
+        if (!res.ok) {
+          let msg = `Download failed (HTTP ${res.status})`;
+          try {
+            const errJson = await res.json();
+            if (errJson?.detail || errJson?.error) {
+              msg = `${errJson.error || "Download failed"}: ${errJson.detail || ""}`.trim();
+            }
+          } catch {}
+          throw new Error(msg);
+        }
         const blob = await res.blob();
         const blobUrl = URL.createObjectURL(blob);
         const a = document.createElement("a");

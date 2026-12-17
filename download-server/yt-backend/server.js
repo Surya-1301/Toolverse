@@ -3253,7 +3253,7 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
       ? String(audio_format)
       : "mp3";
     args = ["-f", "ba/ba*/b/best", "-x", "--audio-format", af, "--audio-quality", "0", "--embed-metadata"];
-    if (["mp3", "m4a", "flac"].includes(af)) {
+    if (af === "mp3") {
       args.push("--embed-thumbnail", "--convert-thumbnails", "jpg");
     }
   } else if (format_id && /^[A-Za-z0-9_-]+$/.test(String(format_id))) {
