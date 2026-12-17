@@ -50,7 +50,10 @@ import {
 } from "./tools/localTools.js";
 
 const token = assertBotToken();
-const bot = new Bot(token);
+const bot = new Bot(
+  token,
+  CONFIG.apiRoot ? { client: { apiRoot: CONFIG.apiRoot } } : undefined,
+);
 
 // Group restriction middleware: allow only configured groups and configured commands in groups.
 bot.use(async (ctx, next) => {
@@ -350,14 +353,15 @@ async function handleMediaDownload(
     });
 
     const sizeMb = downloaded.buffer.byteLength / (1024 * 1024);
-    if (sizeMb > 48) {
+    if (sizeMb > CONFIG.maxUploadMb) {
       const directParams = new URLSearchParams({ url });
       if (chosen?.id) directParams.set("format_id", chosen.id);
       if (audioOnly) directParams.set("audio", "1");
+      const limitLabel = CONFIG.maxUploadMb >= 1000 ? `${(CONFIG.maxUploadMb / 1000).toFixed(0)} GB` : `${CONFIG.maxUploadMb} MB`;
       await ctx.api.editMessageText(
         ctx.chat!.id,
         statusMsg.message_id,
-        `${infoTitle} is ${sizeMb.toFixed(1)} MB (Telegram bot limit is 50 MB).\n\nDownload directly:\n${CONFIG.ytBackend}/api/download?${directParams.toString()}`,
+        `${infoTitle} is ${sizeMb.toFixed(1)} MB (current bot upload limit is ${limitLabel}).\n\nDownload directly:\n${CONFIG.ytBackend}/api/download?${directParams.toString()}`,
       );
       return;
     }
