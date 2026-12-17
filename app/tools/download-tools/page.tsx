@@ -79,7 +79,7 @@ const tools = [
   {
     title: "Audio Downloader",
     description:
-      "Download high-quality MP3, WAV, OGG, and OPUS audio from music and streaming platforms.",
+      "Download MP3, FLAC, M4A, OGG, WAV, and OPUS audio with metadata, cover art, synced .lrc lyrics, and playlist support.",
     href: "/music-downloader/",
     icon: <Music className="h-6 w-6" />,
   },

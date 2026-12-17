@@ -1068,9 +1068,9 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "music-downloader": {
     slug: "music-downloader",
-    title: "Audio & Music Downloader - Download MP3, WAV, OGG & OPUS Online",
+    title: "Audio & Music Downloader - Download MP3, FLAC, M4A, WAV & OPUS Online",
     description:
-      "Download high-quality MP3, OGG, WAV, OPUS, and M4A audio from YouTube, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, and SoundCloud for free.",
+      "Download high-quality MP3, FLAC, M4A, OGG, WAV, and OPUS audio with metadata, cover art, synced .lrc lyrics, and playlist support from YouTube, Spotify, Apple Music, and more.",
     faq: [
       {
         q: "How do I download music as MP3?",
