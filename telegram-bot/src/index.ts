@@ -52,6 +52,41 @@ import {
 const token = assertBotToken();
 const bot = new Bot(token);
 
+// Group restriction middleware: allow only configured groups and configured commands in groups.
+bot.use(async (ctx, next) => {
+  const chatType = ctx.chat?.type;
+  if (chatType === "group" || chatType === "supergroup") {
+    const text = ctx.message?.text || ctx.message?.caption || "";
+    const cmdMatch = text.match(/^\/([a-zA-Z0-9_]+)(?:@[a-zA-Z0-9_]+)?(?:\s|$)/);
+    const cmd = cmdMatch ? cmdMatch[1].toLowerCase() : null;
+
+    // Always allow /myid so admins can discover the group's chat ID
+    if (cmd === "myid") {
+      return next();
+    }
+
+    if (CONFIG.allowedGroupIds.size > 0 && !CONFIG.allowedGroupIds.has(ctx.chat!.id)) {
+      return;
+    }
+
+    if (ctx.callbackQuery) {
+      return next();
+    }
+
+    if (cmd) {
+      if (CONFIG.groupAllowedCommands.size > 0 && !CONFIG.groupAllowedCommands.has(cmd)) {
+        return;
+      }
+      return next();
+    }
+
+    if (!CONFIG.groupAutoDetect) {
+      return;
+    }
+  }
+  return next();
+});
+
 interface PendingFile {
   fileId: string;
   filename: string;
@@ -872,7 +907,11 @@ async function pingEndpoint(url: string): Promise<string> {
 }
 
 bot.command("myid", async (ctx) => {
-  await ctx.reply(`Your Telegram User ID: \`${ctx.from?.id ?? "unknown"}\``, {
+  const isGroup = ctx.chat?.type === "group" || ctx.chat?.type === "supergroup";
+  const msg = isGroup
+    ? `Your Telegram User ID: \`${ctx.from?.id ?? "unknown"}\`\nGroup Chat ID: \`${ctx.chat?.id ?? "unknown"}\``
+    : `Your Telegram User ID: \`${ctx.from?.id ?? "unknown"}\``;
+  await ctx.reply(msg, {
     parse_mode: "Markdown",
   });
 });

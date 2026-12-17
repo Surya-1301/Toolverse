@@ -32,6 +32,19 @@ export const CONFIG = {
       .map((s) => Number(s.trim()))
       .filter((n) => Number.isInteger(n) && n > 0),
   ),
+  allowedGroupIds: new Set(
+    (process.env.ALLOWED_GROUP_IDS || "")
+      .split(",")
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n !== 0),
+  ),
+  groupAllowedCommands: new Set(
+    (process.env.GROUP_ALLOWED_COMMANDS || "")
+      .split(",")
+      .map((s) => s.trim().replace(/^\//, "").toLowerCase())
+      .filter(Boolean),
+  ),
+  groupAutoDetect: (process.env.GROUP_AUTO_DETECT || "false").trim().toLowerCase() === "true",
   sshHost: (process.env.AZURE_VM_HOST || "toolverse-backend.centralindia.cloudapp.azure.com").trim(),
   sshUser: (process.env.AZURE_VM_USER || "azureuser").trim(),
   sshPort: Number(process.env.AZURE_VM_PORT || 22),
