@@ -2,7 +2,7 @@ import os from "node:os";
 import http from "node:http";
 import crypto from "node:crypto";
 import { Bot, Context, InlineKeyboard, InputFile, webhookCallback } from "grammy";
-import { assertBotToken, CONFIG, saveGroupPolicy } from "./config.js";
+import { assertBotToken, CONFIG, groupStats, saveGroupPolicy, saveGroupStats } from "./config.js";
 import {
   buildCategoryKeyboard,
   buildMainMenuKeyboard,
@@ -65,7 +65,7 @@ bot.use(async (ctx, next) => {
       return next();
     }
     if (
-      (cmd === "groupallow" || cmd === "groupcmds" || cmd === "groupautodetect") &&
+      (cmd === "groupallow" || cmd === "groupcmds" || cmd === "groupautodetect" || cmd === "groupcooldown") &&
       ctx.from?.id &&
       CONFIG.adminIds.has(ctx.from.id)
     ) {
@@ -81,9 +81,27 @@ bot.use(async (ctx, next) => {
     }
 
     if (cmd) {
-      if (CONFIG.groupAllowedCommands.size > 0 && !CONFIG.groupAllowedCommands.has(cmd)) {
+      const allowedSet = CONFIG.perGroupCommands.get(ctx.chat!.id) ?? CONFIG.groupAllowedCommands;
+      if (allowedSet.size > 0 && !allowedSet.has(cmd)) {
         return;
       }
+      if (
+        CONFIG.groupCooldownSec > 0 &&
+        (cmd === "dl" || cmd === "yt" || cmd === "mp3") &&
+        ctx.from?.id &&
+        !CONFIG.adminIds.has(ctx.from.id)
+      ) {
+        const cdKey = `${ctx.chat!.id}:${ctx.from.id}`;
+        const lastAt = groupMediaCooldowns.get(cdKey) || 0;
+        const elapsedSec = (Date.now() - lastAt) / 1000;
+        if (elapsedSec < CONFIG.groupCooldownSec) {
+          const waitSec = Math.ceil(CONFIG.groupCooldownSec - elapsedSec);
+          await ctx.reply(`Please wait ${waitSec}s before using /${cmd} again in this group.`);
+          return;
+        }
+        groupMediaCooldowns.set(cdKey, Date.now());
+      }
+      recordGroupCommand(ctx.chat!.id, "title" in ctx.chat! ? ctx.chat.title : undefined, cmd);
       return next();
     }
 
@@ -119,6 +137,42 @@ interface PendingMediaOption {
 const pendingFiles = new Map<string, PendingFile>();
 const pendingUrls = new Map<string, PendingUrl>();
 const pendingMediaOptions = new Map<string, PendingMediaOption>();
+const groupMediaCooldowns = new Map<string, number>();
+
+function recordGroupCommand(chatId: number, title: string | undefined, cmd: string) {
+  const existing = groupStats.get(chatId) || {
+    title,
+    totalCommands: 0,
+    downloads: 0,
+    commands: {},
+    lastActiveAt: new Date().toISOString(),
+  };
+  if (title) existing.title = title;
+  existing.totalCommands += 1;
+  existing.commands[cmd] = (existing.commands[cmd] || 0) + 1;
+  existing.lastActiveAt = new Date().toISOString();
+  groupStats.set(chatId, existing);
+  saveGroupStats();
+}
+
+function recordGroupDownload(ctx: Context) {
+  const chatType = ctx.chat?.type;
+  if (chatType !== "group" && chatType !== "supergroup") return;
+  const chatId = ctx.chat!.id;
+  const title = "title" in ctx.chat! ? ctx.chat.title : undefined;
+  const existing = groupStats.get(chatId) || {
+    title,
+    totalCommands: 0,
+    downloads: 0,
+    commands: {},
+    lastActiveAt: new Date().toISOString(),
+  };
+  if (title) existing.title = title;
+  existing.downloads += 1;
+  existing.lastActiveAt = new Date().toISOString();
+  groupStats.set(chatId, existing);
+  saveGroupStats();
+}
 
 function storePendingFile(entry: Omit<PendingFile, "createdAt">): string {
   const key = crypto.randomBytes(6).toString("hex");
@@ -319,17 +373,17 @@ async function handleMediaDownload(
   ctx: Context,
   url: string,
   audioOnly: boolean,
-  selectedResource?: { id?: string; directUrl?: string },
+  selectedResource?: { id?: string; directUrl?: string; audioFormat?: string },
 ) {
   const statusMsg = await ctx.reply(
-    audioOnly ? "Fetching audio..." : "Downloading media...",
+    audioOnly ? `Fetching ${(selectedResource?.audioFormat || "mp3").toUpperCase()} audio...` : "Downloading media...",
   );
   try {
     let infoTitle = "Toolverse Media";
     let chosen = selectedResource;
     let fallbackDirectUrl: string | undefined = selectedResource?.directUrl;
 
-    if (!chosen) {
+    if (!chosen || (audioOnly && !chosen.id && !chosen.directUrl)) {
       const info = await getMediaInfo(url);
       infoTitle = info.title || infoTitle;
       const resources = info.resources || [];
@@ -346,6 +400,7 @@ async function handleMediaDownload(
     const downloaded = await downloadMediaBuffer(url, {
       formatId: chosen?.id,
       audioOnly,
+      audioFormat: selectedResource?.audioFormat,
       directUrl: fallbackDirectUrl,
     });
 
@@ -353,6 +408,7 @@ async function handleMediaDownload(
     const directParams = new URLSearchParams({ url });
     if (chosen?.id) directParams.set("format_id", chosen.id);
     if (audioOnly) directParams.set("audio", "1");
+    if (selectedResource?.audioFormat) directParams.set("audio_format", selectedResource.audioFormat);
     const directLink = `${CONFIG.ytBackend}/api/download?${directParams.toString()}`;
 
     if (sizeMb > 100) {
@@ -394,6 +450,7 @@ async function handleMediaDownload(
       throw uploadErr;
     }
     await ctx.api.deleteMessage(ctx.chat!.id, statusMsg.message_id).catch(() => {});
+    recordGroupDownload(ctx);
   } catch (err) {
     await ctx.api
       .editMessageText(
@@ -496,6 +553,43 @@ bot.command("yt", async (ctx) => {
   await showMediaOptions(ctx, arg);
 });
 
+async function showAudioOptions(ctx: Context, url: string) {
+  const statusMsg = await ctx.reply("Fetching audio track info...");
+  try {
+    const info = await getMediaInfo(url);
+    const key = storePendingMediaOption({
+      url,
+      title: info.title || "Audio",
+      directUrl: info.directUrl,
+      resources: [],
+    });
+
+    const kb = new InlineKeyboard()
+      .text("🎵 MP3", `mp3opt:${key}:mp3`)
+      .text("💿 FLAC", `mp3opt:${key}:flac`)
+      .row()
+      .text("🎧 M4A", `mp3opt:${key}:m4a`)
+      .text("🔊 WAV", `mp3opt:${key}:wav`)
+      .row()
+      .text("📝 Lyrics (.lrc)", `mp3opt:${key}:lrc`);
+
+    await ctx.api.editMessageText(
+      ctx.chat!.id,
+      statusMsg.message_id,
+      `*${(info.title || "Audio").replace(/[*_`[\]]/g, "")}*\nChoose an audio format or download synced lyrics:`,
+      { parse_mode: "Markdown", reply_markup: kb },
+    );
+  } catch (err) {
+    await ctx.api
+      .editMessageText(
+        ctx.chat!.id,
+        statusMsg.message_id,
+        `Failed to fetch audio info: ${(err as Error).message}`,
+      )
+      .catch(() => {});
+  }
+}
+
 bot.command("mp3", async (ctx) => {
   const arg = getCommandArg(ctx);
   if (!arg || !GENERIC_URL_RE.test(arg)) {
@@ -504,7 +598,7 @@ bot.command("mp3", async (ctx) => {
       { parse_mode: "Markdown" },
     );
   }
-  await handleMediaDownload(ctx, arg, true);
+  await showAudioOptions(ctx, arg);
 });
 
 bot.command("ip", async (ctx) => {
@@ -837,6 +931,42 @@ bot.on("callback_query:data", async (ctx) => {
     return;
   }
 
+  if (data.startsWith("mp3opt:")) {
+    const [, key, choice] = data.split(":");
+    const item = pendingMediaOptions.get(key);
+    if (!item) {
+      return ctx.answerCallbackQuery({
+        text: "Options expired. Please send /mp3 again.",
+        show_alert: true,
+      });
+    }
+    await ctx.answerCallbackQuery();
+    if (choice === "lrc") {
+      try {
+        const q = item.title || item.url;
+        const lrcRes = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`);
+        if (!lrcRes.ok) throw new Error(`LRCLIB returned ${lrcRes.status}`);
+        const matches = (await lrcRes.json()) as Array<{ syncedLyrics?: string; plainLyrics?: string }>;
+        const best = matches.find((m) => m.syncedLyrics) || matches.find((m) => m.plainLyrics);
+        const text = best?.syncedLyrics || best?.plainLyrics;
+        if (!text) {
+          await ctx.reply("No synced lyrics found for this track.");
+          return;
+        }
+        const ext = best?.syncedLyrics ? "lrc" : "txt";
+        const safeName = (item.title || "lyrics").replace(/[/\\?%*:|"<>#]/g, "-").slice(0, 60);
+        await ctx.replyWithDocument(new InputFile(Buffer.from(text, "utf8"), `${safeName}.${ext}`), {
+          caption: `${item.title || "Lyrics"} (.${ext})`,
+        });
+      } catch (err) {
+        await ctx.reply(`Lyrics lookup failed: ${(err as Error).message}`);
+      }
+      return;
+    }
+    await handleMediaDownload(ctx, item.url, true, { audioFormat: choice });
+    return;
+  }
+
   if (data.startsWith("dlopt:")) {
     const [, key, choice] = data.split(":");
     const item = pendingMediaOptions.get(key);
@@ -1075,10 +1205,15 @@ function formatGroupPolicyStatus(): string {
   const cmds = CONFIG.groupAllowedCommands.size
     ? [...CONFIG.groupAllowedCommands].map((c) => `/${c}`).join(", ")
     : "_all commands allowed_";
+  const perGroup = [...CONFIG.perGroupCommands.entries()]
+    .map(([gid, set]) => `  • \`${gid}\`: ${set.size ? [...set].map((c) => `/${c}`).join(", ") : "_all_"}`)
+    .join("\n");
   return (
     `*Group Policy*\n` +
     `• Allowed groups: ${groups}\n` +
-    `• Allowed commands: ${cmds}\n` +
+    `• Default group commands: ${cmds}\n` +
+    (perGroup ? `• Per-group overrides:\n${perGroup}\n` : "") +
+    `• Group cooldown: \`${CONFIG.groupCooldownSec}s\`\n` +
     `• Group auto-detect: \`${CONFIG.groupAutoDetect}\``
   );
 }
@@ -1147,12 +1282,35 @@ bot.command("groupcmds", async (ctx) => {
   if (!action || action === "list") {
     await ctx.reply(
       `${formatGroupPolicyStatus()}\n\nUsage:\n` +
-        `• \`/groupcmds set dl,yt,mp3,short,qr,myid\`\n` +
-        `• \`/groupcmds add paste\`\n` +
-        `• \`/groupcmds remove qr\`\n` +
+        `• \`/groupcmds set dl,yt,mp3,short,qr,myid\` (default)\n` +
+        `• \`/groupcmds group -1001234567890 dl,yt,mp3\` (per-group)\n` +
+        `• \`/groupcmds group -1001234567890 clear\`\n` +
+        `• \`/groupcmds add paste\` / \`/groupcmds remove qr\`\n` +
         `• \`/groupcmds clear\``,
       { parse_mode: "Markdown" },
     );
+    return;
+  }
+
+  if (action === "group") {
+    const gid = Number(parts[1]);
+    if (!Number.isInteger(gid) || gid === 0) {
+      await ctx.reply("Usage: `/groupcmds group <groupId> <cmd1,cmd2|clear>`", { parse_mode: "Markdown" });
+      return;
+    }
+    const rest = parts.slice(2).join(",").trim().toLowerCase();
+    if (!rest || rest === "clear") {
+      CONFIG.perGroupCommands.delete(gid);
+      saveGroupPolicy();
+      await syncGroupCommandMenus();
+      await ctx.reply(`Cleared per-group override for \`${gid}\`.\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
+      return;
+    }
+    const gCmds = rest.split(",").map((s) => s.trim().replace(/^\//, "")).filter(Boolean);
+    CONFIG.perGroupCommands.set(gid, new Set(gCmds));
+    saveGroupPolicy();
+    await syncGroupCommandMenus();
+    await ctx.reply(`Updated commands for \`${gid}\`.\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
     return;
   }
 
@@ -1204,6 +1362,58 @@ bot.command("groupcmds", async (ctx) => {
   }
 
   await ctx.reply("Unknown action. Use `set`, `add`, `remove`, `clear`, or `list`.", { parse_mode: "Markdown" });
+});
+
+bot.command("stats", async (ctx) => {
+  if (!(await requireAdmin(ctx))) return;
+  const arg = (ctx.match || "").trim().toLowerCase();
+  if (arg === "reset") {
+    groupStats.clear();
+    saveGroupStats();
+    await ctx.reply("Group usage stats cleared.");
+    return;
+  }
+
+  if (groupStats.size === 0) {
+    await ctx.reply("No group usage stats recorded yet.");
+    return;
+  }
+
+  let totalCmds = 0;
+  let totalDls = 0;
+  const lines: string[] = [];
+  for (const [gid, entry] of groupStats.entries()) {
+    totalCmds += entry.totalCommands;
+    totalDls += entry.downloads;
+    const top = Object.entries(entry.commands)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([c, n]) => `/${c}: ${n}`)
+      .join(", ");
+    const name = (entry.title || `Group ${gid}`).replace(/[*_`[\]]/g, "");
+    lines.push(
+      `• *${name}* (\`${gid}\`)\n  Commands: ${entry.totalCommands} | Downloads: ${entry.downloads}${top ? `\n  Top: ${top}` : ""}`,
+    );
+  }
+
+  await ctx.reply(
+    `*Group Usage Stats*\nTotal Groups: ${groupStats.size} | Commands: ${totalCmds} | Downloads: ${totalDls}\n\n${lines.join("\n\n")}\n\n_Use \`/stats reset\` to clear._`,
+    { parse_mode: "Markdown" },
+  );
+});
+
+bot.command("groupcooldown", async (ctx) => {
+  if (!(await requireAdmin(ctx))) return;
+  const sec = Number((ctx.match || "").trim());
+  if (!Number.isFinite(sec) || sec < 0) {
+    await ctx.reply(`Current group cooldown: \`${CONFIG.groupCooldownSec}s\`\nUsage: \`/groupcooldown 15\` (0 to disable)`, {
+      parse_mode: "Markdown",
+    });
+    return;
+  }
+  CONFIG.groupCooldownSec = Math.round(sec);
+  saveGroupPolicy();
+  await ctx.reply(`Updated.\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
 });
 
 bot.command("groupautodetect", async (ctx) => {
@@ -1423,23 +1633,23 @@ const ALL_BOT_COMMANDS = [
   { command: "case", description: "Convert text case" },
   { command: "color", description: "Convert HEX / RGB / HSL color" },
   { command: "myid", description: "Show your User ID and Group Chat ID" },
+  { command: "stats", description: "Group usage & download stats (admin)" },
   { command: "status", description: "Azure server & container status" },
   { command: "sh", description: "Run shell command on Azure VM" },
 ];
 
-function getGroupMenuCommands() {
-  if (CONFIG.groupAllowedCommands.size === 0) {
+function getGroupMenuCommands(groupId?: number) {
+  const cmdSet = (groupId !== undefined ? CONFIG.perGroupCommands.get(groupId) : undefined) ?? CONFIG.groupAllowedCommands;
+  if (cmdSet.size === 0) {
     return ALL_BOT_COMMANDS;
   }
   const byName = new Map(ALL_BOT_COMMANDS.map((c) => [c.command, c]));
-  return [...CONFIG.groupAllowedCommands].map(
+  return [...cmdSet].map(
     (cmd) => byName.get(cmd) || { command: cmd, description: `Run /${cmd}` },
   );
 }
 
 async function syncGroupCommandMenus(removedGroupIds: number[] = []) {
-  const groupCmds = getGroupMenuCommands();
-
   // Clear per-chat menus for any removed groups
   for (const gid of removedGroupIds) {
     await bot.api.deleteMyCommands({ scope: { type: "chat", chat_id: gid } }).catch(() => {});
@@ -1448,12 +1658,12 @@ async function syncGroupCommandMenus(removedGroupIds: number[] = []) {
   if (CONFIG.allowedGroupIds.size > 0) {
     // Hide commands in non-allowlisted groups
     await bot.api.setMyCommands([], { scope: { type: "all_group_chats" } }).catch(() => {});
-    // Show only allowed commands in each allowlisted group
+    // Show each allowlisted group's specific commands
     for (const gid of CONFIG.allowedGroupIds) {
-      await bot.api.setMyCommands(groupCmds, { scope: { type: "chat", chat_id: gid } }).catch(() => {});
+      await bot.api.setMyCommands(getGroupMenuCommands(gid), { scope: { type: "chat", chat_id: gid } }).catch(() => {});
     }
   } else {
-    await bot.api.setMyCommands(groupCmds, { scope: { type: "all_group_chats" } }).catch(() => {});
+    await bot.api.setMyCommands(getGroupMenuCommands(), { scope: { type: "all_group_chats" } }).catch(() => {});
   }
 }
 

@@ -17,6 +17,7 @@ import {
   Loader2,
   Music,
 } from "lucide-react";
+import JSZip from "jszip";
 import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
 import {
@@ -84,6 +85,7 @@ export default function MusicDownloaderPage() {
   const [details, setDetails] = useState<MediaDetails | null>(null);
   const [playlist, setPlaylist] = useState<PlaylistDetails | null>(null);
   const [downloadingTrackIdx, setDownloadingTrackIdx] = useState<number | null>(null);
+  const [zipProgress, setZipProgress] = useState<string | null>(null);
   const [lyricsLoading, setLyricsLoading] = useState(false);
   const [lyricsNotice, setLyricsNotice] = useState<string | null>(null);
   const [clipboardFeedback, setClipboardFeedback] = useState<string | null>(null);
@@ -311,6 +313,61 @@ export default function MusicDownloaderPage() {
     }
   }
 
+  async function downloadPlaylistZip() {
+    if (!playlist || playlist.tracks.length === 0) return;
+    const zip = new JSZip();
+    let successCount = 0;
+    setError(null);
+    setZipProgress(`0 / ${playlist.tracks.length}`);
+
+    try {
+      for (let i = 0; i < playlist.tracks.length; i++) {
+        const track = playlist.tracks[i];
+        setZipProgress(`${i + 1} / ${playlist.tracks.length}`);
+        const params = new URLSearchParams({
+          url: track.url,
+          audio: "1",
+          audio_format: format,
+          title: track.artist ? `${track.artist} - ${track.title}` : track.title,
+        });
+        if (ytKey) params.set("api_key", ytKey);
+        const href = `${activeServer.trim().replace(/\/+$/, "")}/api/download?${params.toString()}`;
+        try {
+          const res = await fetch(href);
+          if (!res.ok) continue;
+          const blob = await res.blob();
+          const safeTitle = (track.artist ? `${track.artist} - ${track.title}` : track.title)
+            .replace(/[/\\?%*:|"<>#]/g, "-")
+            .slice(0, 80);
+          zip.file(`${String(i + 1).padStart(2, "0")} - ${safeTitle}.${format}`, blob);
+          successCount++;
+        } catch {
+          /* skip failed track and continue batch */
+        }
+      }
+
+      if (successCount === 0) {
+        throw new Error("Could not download any tracks from this playlist.");
+      }
+
+      setZipProgress("Packing ZIP…");
+      const zipBlob = await zip.generateAsync({ type: "blob" });
+      const safePl = (playlist.title || "playlist").replace(/[/\\?%*:|"<>#]/g, "-").slice(0, 60);
+      const blobUrl = URL.createObjectURL(zipBlob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = `${safePl}.zip`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+    } catch (err: unknown) {
+      setError((err as Error).message || "Batch ZIP download failed.");
+    } finally {
+      setZipProgress(null);
+    }
+  }
+
   async function fetchAndDownloadLyrics() {
     if (!details) return;
     setLyricsLoading(true);
@@ -534,6 +591,24 @@ export default function MusicDownloaderPage() {
                 <p className="truncate text-sm font-semibold text-white light:text-slate-900">{playlist.title}</p>
                 <p className="text-xs text-slate-400">{playlist.tracks.length} tracks found</p>
               </div>
+              <button
+                type="button"
+                onClick={downloadPlaylistZip}
+                disabled={zipProgress !== null}
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-sky-500 px-3 text-xs font-semibold text-white transition hover:bg-sky-400 disabled:opacity-60"
+              >
+                {zipProgress !== null ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>{zipProgress}</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="h-3.5 w-3.5" />
+                    <span>Download All (.zip)</span>
+                  </>
+                )}
+              </button>
             </div>
             <div className="mt-3 max-h-80 space-y-2 overflow-y-auto pr-1">
               {playlist.tracks.map((track, idx) => (

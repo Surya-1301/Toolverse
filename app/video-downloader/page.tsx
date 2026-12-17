@@ -81,6 +81,8 @@ export default function VideoDownloaderPage() {
 
   const [loading, setLoading] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [clipStart, setClipStart] = useState("");
+  const [clipEnd, setClipEnd] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [details, setDetails] = useState<MediaDetails | null>(null);
   const [serverResources, setServerResources] = useState<ServerResource[] | null>(null);
@@ -201,6 +203,8 @@ export default function VideoDownloaderPage() {
     if (resItem.isImage) params.set("is_image", "1");
     if (resItem.ext) params.set("ext", resItem.ext);
     if (details?.title) params.set("title", sanitizeForFilename(details.title));
+    if (clipStart.trim()) params.set("start", clipStart.trim());
+    if (clipEnd.trim()) params.set("end", clipEnd.trim());
     if (ytKey) params.set("key", ytKey);
     return `${base}/api/download?${params.toString()}`;
   };
@@ -349,6 +353,35 @@ export default function VideoDownloaderPage() {
                 </p>
               </div>
             </div>
+
+            {videos.length > 0 && (
+              <div className="mt-4 grid grid-cols-2 gap-2.5 rounded-xl border border-white/10 bg-white/[0.02] p-3 light:border-slate-900/10">
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-slate-400">
+                    Clip start (optional, e.g. 00:15)
+                  </span>
+                  <input
+                    type="text"
+                    value={clipStart}
+                    onChange={(e) => setClipStart(e.target.value)}
+                    placeholder="00:00"
+                    className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.03] px-3 text-xs text-white outline-none focus:border-sky-500 light:border-slate-900/10 light:bg-white light:text-slate-900"
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-[11px] font-medium text-slate-400">
+                    Clip end (optional, e.g. 00:45)
+                  </span>
+                  <input
+                    type="text"
+                    value={clipEnd}
+                    onChange={(e) => setClipEnd(e.target.value)}
+                    placeholder="00:45"
+                    className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.03] px-3 text-xs text-white outline-none focus:border-sky-500 light:border-slate-900/10 light:bg-white light:text-slate-900"
+                  />
+                </label>
+              </div>
+            )}
 
             {videos.length > 0 && (
               <div className="mt-5">

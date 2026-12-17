@@ -178,11 +178,12 @@ export async function getMediaInfo(url: string): Promise<MediaInfoResponse> {
 
 export async function downloadMediaBuffer(
   url: string,
-  options: { formatId?: string; audioOnly?: boolean; directUrl?: string } = {},
+  options: { formatId?: string; audioOnly?: boolean; audioFormat?: string; directUrl?: string } = {},
 ): Promise<{ buffer: Buffer; filename: string; contentType: string }> {
   const params = new URLSearchParams({ url });
   if (options.formatId) params.set("format_id", options.formatId);
   if (options.audioOnly) params.set("audio", "1");
+  if (options.audioFormat) params.set("audio_format", options.audioFormat);
   if (options.directUrl) params.set("direct_url", options.directUrl);
 
   const res = await fetch(`${CONFIG.ytBackend}/api/download?${params.toString()}`);
@@ -194,8 +195,9 @@ export async function downloadMediaBuffer(
   const contentType = res.headers.get("content-type") || "application/octet-stream";
   const disposition = res.headers.get("content-disposition") || "";
   const match = disposition.match(/filename="?([^"]+)"?/i);
+  const ext = options.audioFormat || "mp3";
   const filename =
-    match?.[1] || (options.audioOnly ? "toolverse-audio.mp3" : "toolverse-video.mp4");
+    match?.[1] || (options.audioOnly ? `toolverse-audio.${ext}` : "toolverse-video.mp4");
   const ab = await res.arrayBuffer();
   return { buffer: Buffer.from(ab), filename, contentType };
 }

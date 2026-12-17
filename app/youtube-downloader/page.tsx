@@ -98,6 +98,8 @@ export default function YoutubeDownloaderPage() {
   // with their requests only, never stored on backend.
   const [cookiesText, setCookiesText] = useState("");
   const [showCookies, setShowCookies] = useState(false);
+  const [clipStart, setClipStart] = useState("");
+  const [clipEnd, setClipEnd] = useState("");
   const [clipboardFeedback, setClipboardFeedback] = useState<string | null>(null);
 
   useEffect(() => {
@@ -266,6 +268,8 @@ export default function YoutubeDownloaderPage() {
       audio: r.audioOnly ? "1" : "0",
     });
     if (details?.title) params.set("title", details.title);
+    if (clipStart.trim()) params.set("start", clipStart.trim());
+    if (clipEnd.trim()) params.set("end", clipEnd.trim());
     if (ytKey) params.set("api_key", ytKey);
     const cookies = cookiesText.trim();
     if (cookies) {
@@ -633,6 +637,34 @@ export default function YoutubeDownloaderPage() {
             </div>
 
             {/* Details Card */}
+
+            {/* Clip / Timestamp Range */}
+            <div className="mt-4 grid grid-cols-2 gap-2.5 rounded-xl border border-white/10 bg-white/[0.02] p-3 light:border-slate-900/10">
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-medium text-slate-400">
+                  Clip start (optional, e.g. 00:30)
+                </span>
+                <input
+                  type="text"
+                  value={clipStart}
+                  onChange={(e) => setClipStart(e.target.value)}
+                  placeholder="00:00"
+                  className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.03] px-3 text-xs text-white outline-none focus:border-sky-500 light:border-slate-900/10 light:bg-white light:text-slate-900"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-medium text-slate-400">
+                  Clip end (optional, e.g. 01:15)
+                </span>
+                <input
+                  type="text"
+                  value={clipEnd}
+                  onChange={(e) => setClipEnd(e.target.value)}
+                  placeholder="01:00"
+                  className="h-9 w-full rounded-lg border border-white/10 bg-white/[0.03] px-3 text-xs text-white outline-none focus:border-sky-500 light:border-slate-900/10 light:bg-white light:text-slate-900"
+                />
+              </label>
+            </div>
 
             {/* Video Qualities List */}
             {videoResources.length ? (

@@ -46,6 +46,8 @@ export const CONFIG = {
       .map((s) => s.trim().replace(/^\//, "").toLowerCase())
       .filter(Boolean),
   ),
+  perGroupCommands: new Map<number, Set<string>>(),
+  groupCooldownSec: Math.max(0, Number(process.env.GROUP_COOLDOWN_SEC ?? 15) || 0),
   groupAutoDetect: (process.env.GROUP_AUTO_DETECT || "false").trim().toLowerCase() === "true",
   sshHost: (process.env.AZURE_VM_HOST || "toolverse-backend.centralindia.cloudapp.azure.com").trim(),
   sshUser: (process.env.AZURE_VM_USER || "azureuser").trim(),
@@ -62,6 +64,8 @@ export function loadGroupPolicy(): void {
     const raw = JSON.parse(fs.readFileSync(POLICY_PATH, "utf8")) as {
       allowedGroupIds?: number[];
       groupAllowedCommands?: string[];
+      perGroupCommands?: Record<string, string[]>;
+      groupCooldownSec?: number;
       groupAutoDetect?: boolean;
     };
     if (Array.isArray(raw.allowedGroupIds)) {
@@ -77,6 +81,20 @@ export function loadGroupPolicy(): void {
         if (clean) CONFIG.groupAllowedCommands.add(clean);
       }
     }
+    if (raw.perGroupCommands && typeof raw.perGroupCommands === "object") {
+      CONFIG.perGroupCommands.clear();
+      for (const [gidStr, cmds] of Object.entries(raw.perGroupCommands)) {
+        const gid = Number(gidStr);
+        if (!Number.isInteger(gid) || gid === 0 || !Array.isArray(cmds)) continue;
+        const set = new Set(
+          cmds.map((c) => String(c).trim().replace(/^\//, "").toLowerCase()).filter(Boolean),
+        );
+        CONFIG.perGroupCommands.set(gid, set);
+      }
+    }
+    if (typeof raw.groupCooldownSec === "number" && raw.groupCooldownSec >= 0) {
+      CONFIG.groupCooldownSec = raw.groupCooldownSec;
+    }
     if (typeof raw.groupAutoDetect === "boolean") {
       CONFIG.groupAutoDetect = raw.groupAutoDetect;
     }
@@ -87,12 +105,18 @@ export function loadGroupPolicy(): void {
 
 export function saveGroupPolicy(): void {
   try {
+    const perGroupObj: Record<string, string[]> = {};
+    for (const [gid, set] of CONFIG.perGroupCommands.entries()) {
+      perGroupObj[String(gid)] = [...set];
+    }
     fs.writeFileSync(
       POLICY_PATH,
       JSON.stringify(
         {
           allowedGroupIds: [...CONFIG.allowedGroupIds],
           groupAllowedCommands: [...CONFIG.groupAllowedCommands],
+          perGroupCommands: perGroupObj,
+          groupCooldownSec: CONFIG.groupCooldownSec,
           groupAutoDetect: CONFIG.groupAutoDetect,
         },
         null,
@@ -106,6 +130,47 @@ export function saveGroupPolicy(): void {
 }
 
 loadGroupPolicy();
+
+export interface GroupStatEntry {
+  title?: string;
+  totalCommands: number;
+  downloads: number;
+  commands: Record<string, number>;
+  lastActiveAt: string;
+}
+
+const STATS_PATH = path.resolve(process.cwd(), "group-stats.json");
+export const groupStats = new Map<number, GroupStatEntry>();
+
+function loadGroupStats(): void {
+  try {
+    if (!fs.existsSync(STATS_PATH)) return;
+    const raw = JSON.parse(fs.readFileSync(STATS_PATH, "utf8")) as Record<string, GroupStatEntry>;
+    if (!raw || typeof raw !== "object") return;
+    for (const [gidStr, entry] of Object.entries(raw)) {
+      const gid = Number(gidStr);
+      if (Number.isInteger(gid) && gid !== 0 && entry) {
+        groupStats.set(gid, entry);
+      }
+    }
+  } catch {
+    /* ignore corrupt stats file */
+  }
+}
+
+export function saveGroupStats(): void {
+  try {
+    const obj: Record<string, GroupStatEntry> = {};
+    for (const [gid, entry] of groupStats.entries()) {
+      obj[String(gid)] = entry;
+    }
+    fs.writeFileSync(STATS_PATH, JSON.stringify(obj, null, 2), "utf8");
+  } catch {
+    /* ignore write error */
+  }
+}
+
+loadGroupStats();
 
 export function assertBotToken(): string {
   if (!CONFIG.botToken) {

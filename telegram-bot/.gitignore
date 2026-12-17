@@ -2,3 +2,4 @@ node_modules/
 dist/
 .env
 group-policy.json
+group-stats.json

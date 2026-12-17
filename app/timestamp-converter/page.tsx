@@ -364,38 +364,42 @@ export default function TimestampConverterPage() {
           ) : null}
 
           {/* Buttons */}
-          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <button
-              onClick={unixToDate}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-500/20 transition hover:bg-sky-400"
-            >
-              <Wand2 className="h-4 w-4" />
-              Timestamp to date
-            </button>
+          <div className="mt-5 flex flex-col gap-2.5">
+            <div className="flex flex-wrap gap-2 sm:gap-2.5">
+              <button
+                onClick={unixToDate}
+                className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-xl bg-sky-500 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm shadow-sky-500/20 transition hover:bg-sky-400"
+              >
+                <Wand2 className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                Timestamp to date
+              </button>
 
-            <button
-              onClick={dateToUnix}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 text-white font-semibold shadow-sm hover:bg-sky-500 px-4 py-2.5 text-sm transition"
-            >
-              <RefreshCw className="h-4 w-4" />
-              Date to timestamp
-            </button>
+              <button
+                onClick={dateToUnix}
+                className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-xl bg-sky-600 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm transition hover:bg-sky-500"
+              >
+                <RefreshCw className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                Date to timestamp
+              </button>
+            </div>
 
-            <button
-              onClick={useCurrentTime}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 text-white font-semibold shadow-sm hover:bg-indigo-500 px-4 py-2.5 text-sm transition"
-            >
-              <Clock className="h-4 w-4" />
-              Use now
-            </button>
+            <div className="flex flex-wrap gap-2 sm:gap-2.5">
+              <button
+                onClick={useCurrentTime}
+                className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-xl bg-indigo-600 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-500"
+              >
+                <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                Use now
+              </button>
 
-            <button
-              onClick={clearAll}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 text-white font-semibold shadow-sm hover:bg-red-500 px-4 py-2.5 text-sm transition"
-            >
-              <Eraser className="h-4 w-4" />
-              Clear
-            </button>
+              <button
+                onClick={clearAll}
+                className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap rounded-xl bg-red-600 px-3 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm transition hover:bg-red-500"
+              >
+                <Eraser className="h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+                Clear
+              </button>
+            </div>
           </div>
         </div>
 

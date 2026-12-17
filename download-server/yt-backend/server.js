@@ -3105,7 +3105,7 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
 
 // Download a specific resource (or auto-pick by quality / audio flag).
 app.get("/api/download", rateLimit(20), async (req, res) => {
-  const { url, format_id, quality, audio, audio_format, cookies } = req.query;
+  const { url, format_id, quality, audio, audio_format, cookies, start, end } = req.query;
   if (!isValidUrl(url)) {
     return res.status(400).json({ error: "A valid video URL is required." });
   }
@@ -3276,6 +3276,13 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
       "--merge-output-format",
       "mp4",
     ];
+  }
+
+  const timeRe = /^(?:\d{1,2}:)?\d{1,2}(?::\d{1,2})?(?:\.\d+)?$/;
+  const cleanStart = typeof start === "string" && timeRe.test(start.trim()) ? start.trim() : "";
+  const cleanEnd = typeof end === "string" && timeRe.test(end.trim()) ? end.trim() : "";
+  if (cleanStart || cleanEnd) {
+    args.push("--download-sections", `*${cleanStart || "0"}-${cleanEnd || "inf"}`, "--force-keyframes-at-cuts");
   }
 
   const cleanupFiles = async () => {
