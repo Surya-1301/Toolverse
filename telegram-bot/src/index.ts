@@ -401,10 +401,14 @@ async function showMediaOptions(ctx: Context, url: string) {
     const videoOpts: Array<{ id?: string; quality?: string; ext?: string; audioOnly?: boolean; directUrl?: string }> = [];
     for (const r of resources) {
       if (r.audioOnly) continue;
-      const label = (r.quality || r.ext || r.id || "Video").trim();
+      const rawLabel = r.quality ?? r.ext ?? r.id ?? "Video";
+      const label =
+        typeof r.quality === "number"
+          ? `${r.quality}p`
+          : String(rawLabel).trim() || "Video";
       if (!seen.has(label)) {
         seen.add(label);
-        videoOpts.push(r);
+        videoOpts.push({ ...r, quality: label });
       }
       if (videoOpts.length >= 6) break;
     }
