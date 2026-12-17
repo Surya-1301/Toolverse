@@ -955,8 +955,10 @@ bot.command("groupallow", async (ctx) => {
   }
 
   if (action === "clear") {
+    const prevIds = [...CONFIG.allowedGroupIds];
     CONFIG.allowedGroupIds.clear();
     saveGroupPolicy();
+    await syncGroupCommandMenus(prevIds);
     await ctx.reply(`Cleared group allowlist.\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
     return;
   }
@@ -976,6 +978,7 @@ bot.command("groupallow", async (ctx) => {
   if (action === "add") {
     for (const id of rawIds) CONFIG.allowedGroupIds.add(id);
     saveGroupPolicy();
+    await syncGroupCommandMenus();
     await ctx.reply(`Added group(s).\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
     return;
   }
@@ -983,6 +986,7 @@ bot.command("groupallow", async (ctx) => {
   if (action === "remove" || action === "rm") {
     for (const id of rawIds) CONFIG.allowedGroupIds.delete(id);
     saveGroupPolicy();
+    await syncGroupCommandMenus(rawIds);
     await ctx.reply(`Removed group(s).\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
     return;
   }
@@ -1010,6 +1014,7 @@ bot.command("groupcmds", async (ctx) => {
   if (action === "clear") {
     CONFIG.groupAllowedCommands.clear();
     saveGroupPolicy();
+    await syncGroupCommandMenus();
     await ctx.reply(`Cleared group command restriction.\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
     return;
   }
@@ -1032,6 +1037,7 @@ bot.command("groupcmds", async (ctx) => {
     CONFIG.groupAllowedCommands.clear();
     for (const c of cmds) CONFIG.groupAllowedCommands.add(c);
     saveGroupPolicy();
+    await syncGroupCommandMenus();
     await ctx.reply(`Updated allowed group commands.\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
     return;
   }
@@ -1039,6 +1045,7 @@ bot.command("groupcmds", async (ctx) => {
   if (action === "add") {
     for (const c of cmds) CONFIG.groupAllowedCommands.add(c);
     saveGroupPolicy();
+    await syncGroupCommandMenus();
     await ctx.reply(`Added command(s).\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
     return;
   }
@@ -1046,6 +1053,7 @@ bot.command("groupcmds", async (ctx) => {
   if (action === "remove" || action === "rm") {
     for (const c of cmds) CONFIG.groupAllowedCommands.delete(c);
     saveGroupPolicy();
+    await syncGroupCommandMenus();
     await ctx.reply(`Removed command(s).\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
     return;
   }
@@ -1248,30 +1256,66 @@ bot.catch((err) => {
   console.error("Toolverse Bot Error:", err.error);
 });
 
+const ALL_BOT_COMMANDS = [
+  { command: "start", description: "Open Toolverse tools menu" },
+  { command: "short", description: "Shorten a URL" },
+  { command: "paste", description: "Create a shareable paste" },
+  { command: "qr", description: "Generate a QR code" },
+  { command: "dl", description: "Download video from YouTube/IG/TikTok/X" },
+  { command: "yt", description: "Download YouTube video" },
+  { command: "mp3", description: "Download audio / MP3" },
+  { command: "tts", description: "Convert text to speech MP3" },
+  { command: "ip", description: "Look up IP geolocation & ASN" },
+  { command: "ssl", description: "Check SSL certificates for a domain" },
+  { command: "http", description: "Test an HTTP GET request" },
+  { command: "json", description: "Format & validate JSON" },
+  { command: "jwt", description: "Decode a JWT token" },
+  { command: "hash", description: "Generate MD5/SHA1/SHA256/SHA512" },
+  { command: "uuid", description: "Generate UUIDs" },
+  { command: "pass", description: "Generate a secure password" },
+  { command: "ts", description: "Convert Unix timestamp / ISO date" },
+  { command: "count", description: "Count words, characters, and lines" },
+  { command: "case", description: "Convert text case" },
+  { command: "color", description: "Convert HEX / RGB / HSL color" },
+  { command: "myid", description: "Show your User ID and Group Chat ID" },
+  { command: "status", description: "Azure server & container status" },
+  { command: "sh", description: "Run shell command on Azure VM" },
+];
+
+function getGroupMenuCommands() {
+  if (CONFIG.groupAllowedCommands.size === 0) {
+    return ALL_BOT_COMMANDS;
+  }
+  const byName = new Map(ALL_BOT_COMMANDS.map((c) => [c.command, c]));
+  return [...CONFIG.groupAllowedCommands].map(
+    (cmd) => byName.get(cmd) || { command: cmd, description: `Run /${cmd}` },
+  );
+}
+
+async function syncGroupCommandMenus(removedGroupIds: number[] = []) {
+  const groupCmds = getGroupMenuCommands();
+
+  // Clear per-chat menus for any removed groups
+  for (const gid of removedGroupIds) {
+    await bot.api.deleteMyCommands({ scope: { type: "chat", chat_id: gid } }).catch(() => {});
+  }
+
+  if (CONFIG.allowedGroupIds.size > 0) {
+    // Hide commands in non-allowlisted groups
+    await bot.api.setMyCommands([], { scope: { type: "all_group_chats" } }).catch(() => {});
+    // Show only allowed commands in each allowlisted group
+    for (const gid of CONFIG.allowedGroupIds) {
+      await bot.api.setMyCommands(groupCmds, { scope: { type: "chat", chat_id: gid } }).catch(() => {});
+    }
+  } else {
+    await bot.api.setMyCommands(groupCmds, { scope: { type: "all_group_chats" } }).catch(() => {});
+  }
+}
+
 async function registerBotCommands() {
-  await bot.api.setMyCommands([
-    { command: "start", description: "Open Toolverse tools menu" },
-    { command: "short", description: "Shorten a URL" },
-    { command: "paste", description: "Create a shareable paste" },
-    { command: "qr", description: "Generate a QR code" },
-    { command: "dl", description: "Download video from YouTube/IG/TikTok/X" },
-    { command: "mp3", description: "Download audio / MP3" },
-    { command: "tts", description: "Convert text to speech MP3" },
-    { command: "ip", description: "Look up IP geolocation & ASN" },
-    { command: "ssl", description: "Check SSL certificates for a domain" },
-    { command: "http", description: "Test an HTTP GET request" },
-    { command: "json", description: "Format & validate JSON" },
-    { command: "jwt", description: "Decode a JWT token" },
-    { command: "hash", description: "Generate MD5/SHA1/SHA256/SHA512" },
-    { command: "uuid", description: "Generate UUIDs" },
-    { command: "pass", description: "Generate a secure password" },
-    { command: "ts", description: "Convert Unix timestamp / ISO date" },
-    { command: "count", description: "Count words, characters, and lines" },
-    { command: "case", description: "Convert text case" },
-    { command: "color", description: "Convert HEX / RGB / HSL color" },
-    { command: "status", description: "Azure server & container status" },
-    { command: "sh", description: "Run shell command on Azure VM" },
-  ]);
+  await bot.api.deleteMyCommands({ scope: { type: "default" } }).catch(() => {});
+  await bot.api.setMyCommands(ALL_BOT_COMMANDS, { scope: { type: "all_private_chats" } });
+  await syncGroupCommandMenus();
 }
 
 async function main() {
