@@ -183,14 +183,18 @@ public class MainActivity extends BridgeActivity {
                 redirects++;
                 String newUrl = conn.getHeaderField("Location");
                 if (newUrl == null || newUrl.isEmpty()) break;
+                URL resolvedUrl = new URL(url, newUrl);
                 conn.disconnect();
-                url = new URL(newUrl);
+                url = resolvedUrl;
                 conn = (HttpURLConnection) url.openConnection();
                 conn.setInstanceFollowRedirects(true);
                 conn.setConnectTimeout(45000);
                 conn.setReadTimeout(180000);
                 conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 10; Toolverse) AppleWebKit/537.36");
-                if (cookies != null) conn.setRequestProperty("Cookie", cookies);
+                String redirectCookies = CookieManager.getInstance().getCookie(url.toString());
+                if (redirectCookies != null && !redirectCookies.isEmpty()) {
+                    conn.setRequestProperty("Cookie", redirectCookies);
+                }
                 status = conn.getResponseCode();
             }
 
@@ -297,6 +301,15 @@ public class MainActivity extends BridgeActivity {
             try {
                 notificationManager.cancel(notificationId);
             } catch (SecurityException ignored) {}
+            if (fileUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    context.getContentResolver().delete(fileUri, null, null);
+                } catch (Exception ignored) {}
+            } else if (absoluteFilePath != null) {
+                try {
+                    new File(absoluteFilePath).delete();
+                } catch (Exception ignored) {}
+            }
             throw e;
         } finally {
             if (is != null) try { is.close(); } catch (Exception ignored) {}
@@ -492,11 +505,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        setTheme(R.style.AppTheme_NoActionBar);
-        super.onCreate(savedInstanceState);
-
-        // Register custom native plugins
+        // Register custom native plugins BEFORE super.onCreate() so Capacitor's bridge loads them.
         registerPlugin(DownloadManagerPlugin.class);
+        super.onCreate(savedInstanceState);
 
         hideStatusBar(this);
 
@@ -549,7 +560,7 @@ public class MainActivity extends BridgeActivity {
                         String finalMimeType = mimetype != null && !mimetype.isEmpty() ? mimetype : "application/octet-stream";
 
                         String js = "(function(){" +
-                            "fetch('" + url + "')" +
+                            "fetch(" + org.json.JSONObject.quote(url) + ")" +
                             ".then(function(r){ return r.arrayBuffer(); })" +
                             ".then(function(buf){" +
                             "  var bytes = new Uint8Array(buf);" +
@@ -562,7 +573,7 @@ public class MainActivity extends BridgeActivity {
                             "  var b64 = btoa(binary);" +
                             "  var d = window.ToolverseBlobDownloader || window.PDFVerseBlobDownloader;" +
                             "  if (d) {" +
-                            "    d.processBlobData(b64, '" + finalSafeFilename.replace("'", "\\'") + "', '" + finalMimeType + "');" +
+                            "    d.processBlobData(b64, " + org.json.JSONObject.quote(finalSafeFilename) + ", " + org.json.JSONObject.quote(finalMimeType) + ");" +
                             "  }" +
                             "}).catch(function(err){" +
                             "  console.error('Blob download failed', err);" +
@@ -573,18 +584,38 @@ public class MainActivity extends BridgeActivity {
                         return;
                     }
 
-                    // Handle data: URIs by decoding base64
+                    // Handle data: URIs on a background thread (supports both base64 and URL-encoded payloads)
                     if (url.startsWith("data:")) {
                         int comma = url.indexOf(',');
                         if (comma != -1) {
-                            String base64Data = url.substring(comma + 1);
-                            byte[] bytes = Base64.decode(base64Data, Base64.DEFAULT);
-                            String filename = URLUtil.guessFileName(url, contentDisposition, mimetype);
-                            if (filename == null || filename.isEmpty() || filename.endsWith(".bin")) {
-                                filename = "toolverse_file";
+                            String meta = url.substring(5, comma);
+                            String payload = url.substring(comma + 1);
+                            boolean isBase64 = meta.toLowerCase(java.util.Locale.US).contains(";base64");
+                            String parsedMime = mimetype;
+                            if (parsedMime == null || parsedMime.isEmpty()) {
+                                String[] parts = meta.split(";");
+                                if (parts.length > 0 && !parts[0].isEmpty()) {
+                                    parsedMime = parts[0];
+                                } else {
+                                    parsedMime = "application/octet-stream";
+                                }
                             }
-                            saveBytesToDownloads(getApplicationContext(), bytes, filename, mimetype);
-                            Toast.makeText(getApplicationContext(), "Downloaded " + filename + " to Downloads", Toast.LENGTH_SHORT).show();
+                            String guessed = URLUtil.guessFileName(url, contentDisposition, parsedMime);
+                            final String finalFilename = (guessed == null || guessed.isEmpty() || guessed.endsWith(".bin"))
+                                ? "toolverse_file"
+                                : guessed;
+                            final String finalMime = parsedMime;
+                            new Thread(() -> {
+                                try {
+                                    byte[] bytes = isBase64
+                                        ? Base64.decode(payload, Base64.DEFAULT)
+                                        : java.net.URLDecoder.decode(payload, "UTF-8").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                                    saveBytesToDownloads(getApplicationContext(), bytes, finalFilename, finalMime);
+                                    runOnUiThread(() -> Toast.makeText(getApplicationContext(), "Downloaded " + finalFilename + " to Downloads", Toast.LENGTH_SHORT).show());
+                                } catch (Exception e) {
+                                    runOnUiThread(() -> Toast.makeText(getApplicationContext(), "Download failed: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                                }
+                            }).start();
                         }
                         return;
                     }

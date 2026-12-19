@@ -252,7 +252,13 @@ export async function readTextNative(): Promise<string | null> {
  * to avoid CORS restrictions, local-origin blocking, and WebView preflight errors.
  */
 export async function apiFetch(url: string, options?: RequestInit): Promise<Response> {
-  if (isNative()) {
+  const isBinaryOrMultipart =
+    options?.body instanceof FormData ||
+    options?.body instanceof Blob ||
+    options?.body instanceof ArrayBuffer ||
+    ArrayBuffer.isView(options?.body);
+
+  if (isNative() && !isBinaryOrMultipart) {
     try {
       const { CapacitorHttp } = await import("@capacitor/core");
       const method = (options?.method || "GET").toUpperCase();
@@ -291,12 +297,15 @@ export async function apiFetch(url: string, options?: RequestInit): Promise<Resp
         data,
       });
 
-      const responseBody =
-        typeof res.data === "string"
-          ? res.data
-          : typeof res.data === "object" && res.data !== null
-          ? JSON.stringify(res.data)
-          : String(res.data ?? "");
+      const status = res.status || 200;
+      const isNullBodyStatus = status === 204 || status === 205 || status === 304;
+      const responseBody = isNullBodyStatus
+        ? null
+        : typeof res.data === "string"
+        ? res.data
+        : typeof res.data === "object" && res.data !== null
+        ? JSON.stringify(res.data)
+        : String(res.data ?? "");
 
       const responseHeaders = new Headers();
       if (res.headers) {
@@ -306,7 +315,7 @@ export async function apiFetch(url: string, options?: RequestInit): Promise<Resp
       }
 
       return new Response(responseBody, {
-        status: res.status || 200,
+        status,
         headers: responseHeaders,
       });
     } catch (e) {
@@ -489,8 +498,8 @@ export async function downloadFile(
     }
   }
 
-  // 3. Fallback: stream via native HTTP and save blob
-  const response = await apiFetch(fullUrl);
+  // 3. Fallback: stream directly as binary blob (avoid CapacitorHttp text/JSON coercion)
+  const response = await fetch(fullUrl);
   if (!response.ok) throw new Error(`Download failed: HTTP ${response.status}`);
   const blob = await response.blob();
   onProgress?.(80);

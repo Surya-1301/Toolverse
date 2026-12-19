@@ -1,10 +1,25 @@
 "use client";
 
 import { useEffect } from "react";
+import { isNative } from "@/lib/capacitor";
 
 export function PwaRegister() {
   useEffect(() => {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
+      return;
+    }
+
+    // Never register a service worker inside native Capacitor WebViews;
+    // unregister any previously registered ones to prevent stale bundled assets.
+    if (isNative()) {
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((registrations) => {
+          for (const reg of registrations) {
+            void reg.unregister();
+          }
+        })
+        .catch(() => {});
       return;
     }
 
