@@ -33,6 +33,7 @@ const TOOL_CATEGORY: Record<string, { parent: string; parentUrl: string }> = {
   "image-blur": { parent: "Image Tools", parentUrl: "/tools/image-tools" },
   "image-upscaler": { parent: "Image Tools", parentUrl: "/tools/image-tools" },
   "image-placeholder": { parent: "Image Tools", parentUrl: "/tools/image-tools" },
+  "ocr": { parent: "Image Tools", parentUrl: "/tools/image-tools" },
 
   // -- Developer tools (default fallback also maps here for safety)
   "ip-lookup": { parent: "Developer Tools", parentUrl: "/tools/developer-tools" },

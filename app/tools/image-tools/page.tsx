@@ -7,6 +7,7 @@ import {
   ImageDown,
   ImagePlus,
   RectangleHorizontal,
+  ScanText,
   Shapes,
   Sparkles,
   SquareDashedBottom,
@@ -76,6 +77,13 @@ const tools = [
       "Generate crisp placeholder images of any size with text and colors.",
     href: "/image-placeholder/",
     icon: <Shapes className="h-6 w-6" />,
+  },
+  {
+    title: "Image to Text (OCR)",
+    description:
+      "Extract editable text from photos, screenshots, and camera scans locally in 15 languages.",
+    href: "/ocr/",
+    icon: <ScanText className="h-6 w-6" />,
   },
 ];
 

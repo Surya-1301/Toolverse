@@ -26,6 +26,7 @@ import {
   Palette,
   QrCode,
   RefreshCw,
+  ScanText,
   Scissors,
   Search,
   Send,
@@ -34,6 +35,8 @@ import {
   Type,
   Upload,
 } from "lucide-react";
+
+import { setPendingImage } from "@/lib/pendingImage";
 
 export type SmartAction = {
   label: string;
@@ -626,7 +629,35 @@ function detectContent(value: string): SmartDetection {
     };
   }
 
-  // 13. Base64
+  // 13. Base64 image data URL
+  if (/^data:image\/[a-zA-Z0-9+.-]+;base64,/i.test(trimmed)) {
+    return {
+      type: "image-data-url",
+      label: "Image Data URL detected",
+      badge: "Image",
+      badgeColor: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30",
+      description:
+        "Extract text (OCR) from this image or decode and inspect its Base64 data.",
+      icon: FileImage,
+      iconColor: "text-cyan-400",
+      iconBg: "bg-cyan-500/15 border-cyan-500/30",
+      actions: [
+        {
+          label: "Extract Text (OCR)",
+          href: "/ocr/",
+          icon: ScanText,
+          primary: true,
+        },
+        {
+          label: "Decode Base64 Image",
+          href: "/image-to-base64/",
+          icon: FileImage,
+        },
+      ],
+    };
+  }
+
+  // 13b. Base64
   if (looksLikeBase64(trimmed) && !/[\s{}<>]/.test(trimmed)) {
     return {
       type: "base64",
@@ -736,6 +767,7 @@ export default function SmartInput() {
   const [isFocused, setIsFocused] = useState(false);
   const [detection, setDetection] = useState<SmartDetection | null>(null);
   const [fileName, setFileName] = useState("");
+  const [pendingFile, setPendingFile] = useState<File | null>(null);
   const router = useRouter();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -743,6 +775,8 @@ export default function SmartInput() {
   function analyzeText(nextValue: string) {
     setValue(nextValue);
     setFileName("");
+    setPendingFile(null);
+    setPendingImage(null);
 
     if (nextValue.trim()) {
       setDetection(detectContent(nextValue));
@@ -757,12 +791,15 @@ export default function SmartInput() {
     if (!file.type.startsWith("image/")) {
       setValue("");
       setFileName("");
+      setPendingFile(null);
+      setPendingImage(null);
       setDetection(null);
       return;
     }
 
     setValue("");
     setFileName(file.name);
+    setPendingFile(file);
 
     setDetection({
       type: "image",
@@ -770,7 +807,7 @@ export default function SmartInput() {
       badge: `${(file.size / 1024).toFixed(1)} KB`,
       badgeColor: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30",
       description:
-        "Compress file size, remove backgrounds, convert formats, or crop & resize.",
+        "Extract text (OCR), compress file size, remove backgrounds, convert formats, or crop & resize.",
       icon: FileImage,
       iconColor: "text-cyan-400",
       iconBg: "bg-cyan-500/15 border-cyan-500/30",
@@ -780,6 +817,11 @@ export default function SmartInput() {
           href: "/image-compressor/",
           icon: ImageDown,
           primary: true,
+        },
+        {
+          label: "Extract Text (OCR)",
+          href: "/ocr/",
+          icon: ScanText,
         },
         {
           label: "Remove Background",
@@ -810,6 +852,13 @@ export default function SmartInput() {
   }
 
   function handleActionClick(action: SmartAction) {
+    // Hand off dropped/pasted image file cleanly in memory for /ocr/
+    if (pendingFile) {
+      setPendingImage(pendingFile);
+    } else {
+      setPendingImage(null);
+    }
+
     // Save input to sessionStorage so target tool can auto-fill
     try {
       if (value.trim()) {
@@ -1000,6 +1049,8 @@ export default function SmartInput() {
                     ? "grid grid-cols-1 sm:grid-cols-2 gap-2"
                     : detection.actions.length === 3
                     ? "grid grid-cols-1 sm:grid-cols-3 gap-2"
+                    : detection.actions.length === 5
+                    ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2"
                     : "grid grid-cols-2 lg:grid-cols-4 gap-2"
                 }
               >

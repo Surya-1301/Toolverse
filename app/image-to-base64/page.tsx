@@ -2,6 +2,7 @@
 
 import { BackButton } from "@/components/BackButton";
 
+import Link from "next/link";
 import { useState } from "react";
 import {
   Check,
@@ -262,8 +263,14 @@ export default function ImageToBase64Page() {
         </h1>
 
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
-          Convert images to Base64, decode Base64 back into images, and extract
-          text from images (OCR).
+          Convert images to Base64, decode Base64 back into images, or try our{" "}
+          <Link
+            href="/ocr/"
+            className="font-semibold text-sky-400 underline-offset-4 hover:text-sky-300 hover:underline light:text-sky-600 light:hover:text-sky-700"
+          >
+            dedicated Image to Text (OCR) tool
+          </Link>{" "}
+          with camera capture, 15 languages, and contrast enhancement.
         </p>
       </div>
 

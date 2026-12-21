@@ -1571,7 +1571,55 @@ async function ensureP2pTables(db: D1Database) {
       expires_at INTEGER NOT NULL
     )
   `).run();
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS p2p_peers (
+      peer_id TEXT PRIMARY KEY,
+      network_key TEXT NOT NULL,
+      alias TEXT NOT NULL,
+      device_type TEXT NOT NULL,
+      last_seen INTEGER NOT NULL
+    )
+  `).run();
+  await db.prepare(`
+    CREATE INDEX IF NOT EXISTS idx_p2p_peers_network ON p2p_peers(network_key, last_seen)
+  `).run();
+  await db.prepare(`
+    CREATE TABLE IF NOT EXISTS p2p_invites (
+      room_id TEXT PRIMARY KEY,
+      network_key TEXT NOT NULL,
+      from_peer_id TEXT NOT NULL,
+      from_alias TEXT NOT NULL,
+      from_device_type TEXT NOT NULL,
+      to_peer_id TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      file_size INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL
+    )
+  `).run();
+  await db.prepare(`
+    CREATE INDEX IF NOT EXISTS idx_p2p_invites_to ON p2p_invites(to_peer_id, status, expires_at)
+  `).run();
   p2pTablesReady = true;
+}
+
+const NEARBY_DEVICE_TYPES = new Set(["phone", "tablet", "laptop", "desktop"]);
+const NEARBY_PEER_TTL_MS = 25_000;
+const NEARBY_INVITE_TTL_MS = 2 * 60 * 1000;
+
+async function getNearbyNetworkKey(request: Request): Promise<string> {
+  const rawIp =
+    request.headers.get("CF-Connecting-IP")?.trim() ||
+    request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() ||
+    "local-dev";
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(`toolverse-nearby-v1:${rawIp}`),
+  );
+  return Array.from(new Uint8Array(digest).slice(0, 16), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
 }
 
 async function handleP2pRoutes(
@@ -1635,6 +1683,235 @@ async function handleP2pRoutes(
 
   await ensureP2pTables(env.DB);
   const now = Date.now();
+
+  // ---- LocalSend-style same-network Nearby discovery ----
+  if (pathname === "/api/p2p/nearby/heartbeat" && request.method === "POST") {
+    const body = (await request.json().catch(() => null)) as {
+      peerId?: string;
+      alias?: string;
+      deviceType?: string;
+    } | null;
+
+    const peerId = body?.peerId?.trim() || "";
+    const alias = (body?.alias?.trim() || "Device").slice(0, 32);
+    const deviceType = NEARBY_DEVICE_TYPES.has(body?.deviceType || "")
+      ? (body?.deviceType as string)
+      : "desktop";
+
+    if (!/^[a-zA-Z0-9_-]{6,48}$/.test(peerId)) {
+      return error("Invalid peerId.", 400);
+    }
+
+    const networkKey = await getNearbyNetworkKey(request);
+    const staleCutoff = now - NEARBY_PEER_TTL_MS;
+
+    await env.DB.prepare("DELETE FROM p2p_peers WHERE last_seen < ?")
+      .bind(staleCutoff)
+      .run();
+    await env.DB.prepare("DELETE FROM p2p_invites WHERE expires_at < ?")
+      .bind(now)
+      .run();
+
+    await env.DB.prepare(
+      `
+      INSERT INTO p2p_peers (peer_id, network_key, alias, device_type, last_seen)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(peer_id) DO UPDATE SET
+        network_key = excluded.network_key,
+        alias = excluded.alias,
+        device_type = excluded.device_type,
+        last_seen = excluded.last_seen
+      `,
+    )
+      .bind(peerId, networkKey, alias, deviceType, now)
+      .run();
+
+    const peersRes = await env.DB.prepare(
+      `
+      SELECT peer_id, alias, device_type
+      FROM p2p_peers
+      WHERE network_key = ? AND peer_id != ? AND last_seen >= ?
+      ORDER BY last_seen DESC
+      LIMIT 24
+      `,
+    )
+      .bind(networkKey, peerId, staleCutoff)
+      .all<{ peer_id: string; alias: string; device_type: string }>();
+
+    const invitesRes = await env.DB.prepare(
+      `
+      SELECT room_id, from_alias, from_device_type, file_name, file_size, created_at
+      FROM p2p_invites
+      WHERE network_key = ? AND to_peer_id = ? AND status = 'pending' AND expires_at >= ?
+      ORDER BY created_at DESC
+      LIMIT 5
+      `,
+    )
+      .bind(networkKey, peerId, now)
+      .all<{
+        room_id: string;
+        from_alias: string;
+        from_device_type: string;
+        file_name: string;
+        file_size: number;
+        created_at: number;
+      }>();
+
+    return json({
+      peers: (peersRes.results ?? []).map((p) => ({
+        peerId: p.peer_id,
+        alias: p.alias,
+        deviceType: p.device_type,
+      })),
+      invites: (invitesRes.results ?? []).map((inv) => ({
+        roomId: inv.room_id,
+        fromAlias: inv.from_alias,
+        fromDeviceType: inv.from_device_type,
+        fileName: inv.file_name,
+        fileSize: inv.file_size,
+        createdAt: inv.created_at,
+      })),
+    });
+  }
+
+  const nearbyPeerDeleteMatch = pathname.match(/^\/api\/p2p\/nearby\/peer\/([^/]+)$/);
+  if (nearbyPeerDeleteMatch && request.method === "DELETE") {
+    const peerId = nearbyPeerDeleteMatch[1].trim();
+    if (!/^[a-zA-Z0-9_-]{6,48}$/.test(peerId)) {
+      return error("Invalid peerId.", 400);
+    }
+    const networkKey = await getNearbyNetworkKey(request);
+    await env.DB.prepare(
+      "DELETE FROM p2p_peers WHERE peer_id = ? AND network_key = ?",
+    )
+      .bind(peerId, networkKey)
+      .run();
+    await env.DB.prepare(
+      "DELETE FROM p2p_invites WHERE network_key = ? AND (from_peer_id = ? OR to_peer_id = ?)",
+    )
+      .bind(networkKey, peerId, peerId)
+      .run();
+    return json({ ok: true });
+  }
+
+  if (pathname === "/api/p2p/nearby/invite" && request.method === "POST") {
+    const body = (await request.json().catch(() => null)) as {
+      roomId?: string;
+      fromPeerId?: string;
+      fromAlias?: string;
+      fromDeviceType?: string;
+      toPeerId?: string;
+      fileName?: string;
+      fileSize?: number;
+    } | null;
+
+    const roomId = body?.roomId?.trim().toLowerCase() || "";
+    const fromPeerId = body?.fromPeerId?.trim() || "";
+    const toPeerId = body?.toPeerId?.trim() || "";
+    const fromAlias = (body?.fromAlias?.trim() || "Device").slice(0, 32);
+    const fromDeviceType = NEARBY_DEVICE_TYPES.has(body?.fromDeviceType || "")
+      ? (body?.fromDeviceType as string)
+      : "desktop";
+    const fileName = (body?.fileName?.trim() || "file").slice(0, 180);
+    const fileSize =
+      typeof body?.fileSize === "number" && Number.isFinite(body.fileSize) && body.fileSize >= 0
+        ? Math.floor(body.fileSize)
+        : 0;
+
+    if (
+      !/^[a-z0-9-]{4,32}$/.test(roomId) ||
+      !/^[a-zA-Z0-9_-]{6,48}$/.test(fromPeerId) ||
+      !/^[a-zA-Z0-9_-]{6,48}$/.test(toPeerId)
+    ) {
+      return error("Invalid invite payload.", 400);
+    }
+
+    const networkKey = await getNearbyNetworkKey(request);
+
+    await env.DB.prepare(
+      `
+      INSERT INTO p2p_invites (
+        room_id, network_key, from_peer_id, from_alias, from_device_type,
+        to_peer_id, file_name, file_size, status, created_at, expires_at
+      )
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+      ON CONFLICT(room_id) DO UPDATE SET
+        to_peer_id = excluded.to_peer_id,
+        file_name = excluded.file_name,
+        file_size = excluded.file_size,
+        status = 'pending',
+        created_at = excluded.created_at,
+        expires_at = excluded.expires_at
+      `,
+    )
+      .bind(
+        roomId,
+        networkKey,
+        fromPeerId,
+        fromAlias,
+        fromDeviceType,
+        toPeerId,
+        fileName,
+        fileSize,
+        now,
+        now + NEARBY_INVITE_TTL_MS,
+      )
+      .run();
+
+    return json({ ok: true, roomId });
+  }
+
+  const inviteRespondMatch = pathname.match(
+    /^\/api\/p2p\/nearby\/invite\/([^/]+)\/respond$/,
+  );
+  if (inviteRespondMatch && request.method === "POST") {
+    const roomId = inviteRespondMatch[1].trim().toLowerCase();
+    const body = (await request.json().catch(() => null)) as {
+      peerId?: string;
+      action?: "accept" | "decline";
+    } | null;
+
+    const peerId = body?.peerId?.trim() || "";
+    const action = body?.action;
+    if (
+      !/^[a-z0-9-]{4,32}$/.test(roomId) ||
+      !/^[a-zA-Z0-9_-]{6,48}$/.test(peerId) ||
+      (action !== "accept" && action !== "decline")
+    ) {
+      return error("Invalid response payload.", 400);
+    }
+
+    const nextStatus = action === "accept" ? "accepted" : "declined";
+    const networkKey = await getNearbyNetworkKey(request);
+
+    await env.DB.prepare(
+      `
+      UPDATE p2p_invites
+      SET status = ?
+      WHERE room_id = ? AND to_peer_id = ? AND network_key = ?
+      `,
+    )
+      .bind(nextStatus, roomId, peerId, networkKey)
+      .run();
+
+    return json({ ok: true, status: nextStatus });
+  }
+
+  const inviteStatusMatch = pathname.match(/^\/api\/p2p\/nearby\/invite\/([^/]+)$/);
+  if (inviteStatusMatch && request.method === "GET") {
+    const roomId = inviteStatusMatch[1].trim().toLowerCase();
+    const networkKey = await getNearbyNetworkKey(request);
+    const row = await env.DB.prepare(
+      "SELECT status, expires_at FROM p2p_invites WHERE room_id = ? AND network_key = ?",
+    )
+      .bind(roomId, networkKey)
+      .first<{ status: string; expires_at: number }>();
+
+    if (!row || row.expires_at < now) {
+      return json({ status: "expired" });
+    }
+    return json({ status: row.status });
+  }
 
   // Create or update signaling room
   if (pathname === "/api/p2p/room" && request.method === "POST") {
@@ -1851,8 +2128,14 @@ async function purgeExpiredRecords(env: Env) {
     await env.DB.prepare("DELETE FROM p2p_rooms WHERE expires_at <= ?")
       .bind(nowMs)
       .run();
+    await env.DB.prepare("DELETE FROM p2p_peers WHERE last_seen <= ?")
+      .bind(nowMs - NEARBY_PEER_TTL_MS)
+      .run();
+    await env.DB.prepare("DELETE FROM p2p_invites WHERE expires_at <= ?")
+      .bind(nowMs)
+      .run();
   } catch {
-    // p2p_rooms table is created lazily on first P2P session
+    // p2p tables are created lazily on first P2P session
   }
 }
 

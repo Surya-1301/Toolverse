@@ -90,13 +90,7 @@ export default function Home() {
             HERO DESCRIPTION
         ================================================================== */}
 
-        <p
-          className="mx-auto mt-6 max-w-3xl text-base leading-7 text-slate-300 sm:text-lg sm:leading-8 light:text-slate-700"
-        >
-          Toolverse gives developers, creators, and everyday users clean tools
-          for formatting, generating, compressing, hosting, sharing, and
-          shortening.
-        </p>
+        
 
         {/* ==================================================================
             SMART INPUT

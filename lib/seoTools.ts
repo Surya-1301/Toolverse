@@ -38,27 +38,31 @@ export const toolSeo: Record<string, ToolSeo> = {
     slug: "background-remover",
     title: "Remove Background from Image Online Free - Toolverse",
     description:
-      "Remove image backgrounds automatically with AI. Free online background remover — no signup, works in your browser.",
+      "Remove image backgrounds automatically with AI. Use the fast Cloud API with automatic private on-device WebGPU/WASM fallback — free, no signup.",
     faq: [
       {
         q: "How do I remove a background from an image?",
-        a: "Upload your image and the AI background remover processes it automatically in seconds, leaving a transparent background.",
+        a: "Upload your image and choose Auto (Cloud API with automatic on-device fallback), On-Device (100% private WebGPU/WASM AI), or Cloud API only, then download the transparent PNG.",
+      },
+      {
+        q: "Does my image ever leave my device?",
+        a: "Not in On-Device mode. It runs the open-source ORMBG model (Apache-2.0) directly in your browser using WebGPU or WebAssembly so your photos stay local. In Auto mode, the Cloud API is used first and falls back to on-device AI if unavailable or over quota.",
+      },
+      {
+        q: "What happens if the remove.bg API hits its quota or is offline?",
+        a: "In Auto mode, Toolverse detects the failure and seamlessly switches to the local WebGPU/WASM background removal model so processing still completes.",
       },
       {
         q: "Is background removal free?",
-        a: "Yes, removing backgrounds is completely free and unlimited on Toolverse.",
+        a: "Yes, removing backgrounds is free with no signup required.",
       },
       {
         q: "What image formats are supported?",
         a: "You can upload JPG, PNG, and WEBP images and download the result as a transparent PNG.",
       },
       {
-        q: "Do I need to sign up to remove backgrounds?",
-        a: "No signup or account is needed — open the tool, upload an image, and download the result.",
-      },
-      {
         q: "Does the background remover work on mobile?",
-        a: "Yes, it works in any modern mobile or desktop browser with no app install required.",
+        a: "Yes, both the Cloud API and WASM on-device fallback work in modern mobile and desktop browsers.",
       },
     ],
   },
@@ -1175,6 +1179,38 @@ export const toolSeo: Record<string, ToolSeo> = {
       {
         q: "Are my documents uploaded anywhere?",
         a: "No, PDF generation happens locally in your browser so your content stays private.",
+      },
+    ],
+  },
+  "ocr": {
+    slug: "ocr",
+    title: "Image to Text (OCR) Online Free - Extract Text from Images | Toolverse",
+    description:
+      "Extract editable text from photos, screenshots, receipts, and scanned documents in 15 languages with mobile camera capture. 100% private — runs locally in your browser.",
+    faq: [
+      {
+        q: "How does the Image to Text (OCR) tool work?",
+        a: "Upload an image, paste a screenshot (Ctrl/Cmd+V), or snap a photo with your camera. Tesseract WebAssembly reads the text directly in your browser and outputs editable text with a confidence score.",
+      },
+      {
+        q: "Are my images uploaded to a server?",
+        a: "No. All OCR processing runs locally on your device in your browser, so your photos, receipts, and screenshots never leave your device. Only the selected language model downloads once from a CDN and is cached locally.",
+      },
+      {
+        q: "Does it work with my phone camera?",
+        a: "Yes. Tap the Camera button on Android or iOS to launch your rear camera directly, or on desktop to capture a frame from your webcam.",
+      },
+      {
+        q: "Which languages and image formats are supported?",
+        a: "It supports 15 languages including English, Hindi, Spanish, French, German, Portuguese, Italian, Dutch, Russian, Arabic, Japanese, Korean, Chinese (Simplified & Traditional), and Turkish. Formats include PNG, JPG, WebP, GIF, BMP, and HEIC/HEIF.",
+      },
+      {
+        q: "How can I improve OCR accuracy on dim or sideways photos?",
+        a: "Use the Rotate 90° buttons to straighten sideways images and toggle Enhance to apply high-contrast grayscale preprocessing before re-running extraction.",
+      },
+      {
+        q: "Can I copy or save the extracted text?",
+        a: "Yes. Edit the output directly if needed, then copy it to your clipboard in one tap or download it as a UTF-8 .txt file on both web and the Toolverse mobile apps.",
       },
     ],
   },

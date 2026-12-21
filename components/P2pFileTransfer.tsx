@@ -10,24 +10,82 @@ import {
   FileArchive,
   FileText,
   FileUp,
+  Laptop,
   Loader2,
-  RefreshCw,
+  Monitor,
+  Pencil,
   Send,
   Share2,
   ShieldCheck,
+  Smartphone,
+  Tablet,
+  Wifi,
   X,
 } from "lucide-react";
 import { formatFileSize } from "@/lib/formatFileSize";
 import { copyTextNative, isNative, saveBlobNative } from "@/lib/capacitor";
 import { fetchApi } from "@/lib/apiBase";
+import {
+  loadOrCreateIdentity,
+  saveDeviceAlias,
+  type NearbyDeviceType,
+  type NearbyIdentity,
+} from "@/lib/nearbyIdentity";
+
+type NearbyPeer = {
+  peerId: string;
+  alias: string;
+  deviceType: NearbyDeviceType;
+};
+
+type NearbyInvite = {
+  roomId: string;
+  fromAlias: string;
+  fromDeviceType: NearbyDeviceType;
+  fileName: string;
+  fileSize: number;
+  createdAt: number;
+};
+
+function DeviceIcon({
+  type,
+  className = "h-4 w-4",
+}: {
+  type: NearbyDeviceType;
+  className?: string;
+}) {
+  if (type === "phone") return <Smartphone className={className} />;
+  if (type === "tablet") return <Tablet className={className} />;
+  if (type === "laptop") return <Laptop className={className} />;
+  return <Monitor className={className} />;
+}
 
 const DEFAULT_CHUNK_SIZE = 64 * 1024;
-const READ_BLOCK_SIZE = 2 * 1024 * 1024;
-const MAX_BUFFERED_AMOUNT = 1024 * 1024; // 1 MB safe across all browsers/mobile
-const LOW_BUFFER_THRESHOLD = 256 * 1024; // 256 KB resume threshold
-const UI_UPDATE_INTERVAL_MS = 80;
+const MAX_CHUNK_SIZE = 256 * 1024;
+const UI_UPDATE_INTERVAL_MS = 100;
 const ICE_CHECK_TIMEOUT_MS = 20_000;
 const ROOM_PREFIX = "tv-";
+
+function getTransferTuning() {
+  const mobile =
+    isNative() ||
+    (typeof navigator !== "undefined" &&
+      /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
+  if (mobile) {
+    return {
+      readBlockSize: 4 * 1024 * 1024, // 4 MB double-buffered disk read
+      maxBufferedAmount: 4 * 1024 * 1024, // 4 MB in-flight SCTP window
+      lowBufferThreshold: 1 * 1024 * 1024, // 1 MB resume mark
+      writeCoalesceBytes: 2 * 1024 * 1024, // 2 MB coalesced disk writes
+    };
+  }
+  return {
+    readBlockSize: 8 * 1024 * 1024, // 8 MB double-buffered disk read
+    maxBufferedAmount: 8 * 1024 * 1024, // 8 MB in-flight SCTP window (keeps high-RTT pipes full)
+    lowBufferThreshold: 2 * 1024 * 1024, // 2 MB resume mark (pipe never drains empty)
+    writeCoalesceBytes: 4 * 1024 * 1024, // 4 MB coalesced disk/Blob writes (64x fewer IPC writes)
+  };
+}
 
 const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
   { urls: "stun:stun.cloudflare.com:3478" },
@@ -229,6 +287,141 @@ export function P2pFileTransfer() {
   const [speedBps, setSpeedBps] = useState(0);
   const [etaSeconds, setEtaSeconds] = useState(0);
 
+  // LocalSend-style same-network Nearby discovery state
+  const [identity, setIdentity] = useState<NearbyIdentity | null>(null);
+  const [editingAlias, setEditingAlias] = useState(false);
+  const [aliasDraft, setAliasDraft] = useState("");
+  const [nearbyPeers, setNearbyPeers] = useState<NearbyPeer[]>([]);
+  const [nearbyAvailable, setNearbyAvailable] = useState<boolean | null>(null);
+  const [incomingInvites, setIncomingInvites] = useState<NearbyInvite[]>([]);
+  const [invitedPeer, setInvitedPeer] = useState<NearbyPeer | null>(null);
+
+  const identityRef = useRef<NearbyIdentity | null>(null);
+  const invitedPeerRef = useRef<NearbyPeer | null>(null);
+  const pendingTargetPeerRef = useRef<NearbyPeer | null>(null);
+  const dismissedInvitesRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    identityRef.current = identity;
+  }, [identity]);
+
+  useEffect(() => {
+    invitedPeerRef.current = invitedPeer;
+  }, [invitedPeer]);
+
+  // Initialize LocalSend-style device identity after hydration
+  useEffect(() => {
+    queueMicrotask(() => {
+      const id = loadOrCreateIdentity();
+      setIdentity(id);
+      setAliasDraft(id.alias);
+    });
+  }, []);
+
+  // Periodic same-network heartbeat & invite polling (pauses when tab hidden)
+  useEffect(() => {
+    if (!identity) return;
+    let active = true;
+    let timer: ReturnType<typeof setInterval> | null = null;
+
+    const beat = async () => {
+      const current = identityRef.current;
+      if (!active || !current) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      try {
+        const res = await fetchApi("/api/p2p/nearby/heartbeat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(current),
+          cache: "no-store",
+        });
+        if (!active) return;
+        if (!res.ok) {
+          if (res.status === 404 || res.status === 405) {
+            setNearbyAvailable(false);
+          }
+          return;
+        }
+        const data = (await res.json()) as {
+          peers?: NearbyPeer[];
+          invites?: NearbyInvite[];
+        };
+        setNearbyAvailable(true);
+        setNearbyPeers(Array.isArray(data.peers) ? data.peers : []);
+        const filtered = (Array.isArray(data.invites) ? data.invites : []).filter(
+          (inv) => !dismissedInvitesRef.current.has(inv.roomId),
+        );
+        setIncomingInvites(filtered);
+      } catch {
+        // Silent retry on next beat so Share Code / QR flow is never disrupted
+      }
+    };
+
+    void beat();
+    timer = setInterval(() => {
+      void beat();
+    }, 3500);
+
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void beat();
+    };
+    const onPageHide = () => {
+      const current = identityRef.current;
+      if (!current) return;
+      void fetchApi(
+        `/api/p2p/nearby/peer/${encodeURIComponent(current.peerId)}`,
+        { method: "DELETE", keepalive: true },
+      ).catch(() => {});
+    };
+
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+
+    return () => {
+      active = false;
+      if (timer) clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [identity]);
+
+  const sendNearbyInvite = useCallback(
+    async (peer: NearbyPeer, targetRoomId: string, targetFile: File) => {
+      const current = identityRef.current;
+      if (!current) return;
+      setInvitedPeer(peer);
+      invitedPeerRef.current = peer;
+      setStatusMessage(`Waiting for ${peer.alias} to accept...`);
+      try {
+        const res = await fetchApi("/api/p2p/nearby/invite", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            roomId: targetRoomId,
+            fromPeerId: current.peerId,
+            fromAlias: current.alias,
+            fromDeviceType: current.deviceType,
+            toPeerId: peer.peerId,
+            fileName: targetFile.name,
+            fileSize: targetFile.size,
+          }),
+        });
+        if (!res.ok) {
+          setInvitedPeer(null);
+          invitedPeerRef.current = null;
+          setError(`Could not reach ${peer.alias}. Share the code or QR instead.`);
+        }
+      } catch {
+        setInvitedPeer(null);
+        invitedPeerRef.current = null;
+        setError(`Could not reach ${peer.alias}. Share the code or QR instead.`);
+      }
+    },
+    [],
+  );
+
   const inputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const scanStreamRef = useRef<MediaStream | null>(null);
@@ -239,7 +432,9 @@ export function P2pFileTransfer() {
   const iceCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeRoomRef = useRef<string>("");
 
-  const receivedChunksRef = useRef<ArrayBuffer[]>([]);
+  const receivedChunksRef = useRef<Blob[]>([]);
+  const rxBufferPartsRef = useRef<ArrayBuffer[]>([]);
+  const rxBufferBytesRef = useRef(0);
   const receivedBytesRef = useRef(0);
   const writableRef = useRef<FileSystemWritableFileStream | null>(null);
   const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -248,6 +443,11 @@ export function P2pFileTransfer() {
   );
   const transferStartRef = useRef<number>(0);
   const lastRxUiUpdateRef = useRef<number>(0);
+  const lastSpeedSampleRef = useRef<{ time: number; bytes: number; bps: number }>({
+    time: 0,
+    bytes: 0,
+    bps: 0,
+  });
   const autoJoinedRef = useRef(false);
 
   useEffect(() => {
@@ -299,6 +499,9 @@ export function P2pFileTransfer() {
       writableRef.current = null;
       void w.abort().catch(() => {});
     }
+    rxBufferPartsRef.current = [];
+    rxBufferBytesRef.current = 0;
+    receivedChunksRef.current = [];
     dcRef.current = null;
     pcRef.current = null;
 
@@ -343,12 +546,17 @@ export function P2pFileTransfer() {
 
   const streamFileOverDataChannel = useCallback(
     async (dc: RTCDataChannel, pc: RTCPeerConnection, selectedFile: File) => {
+      const tuning = getTransferTuning();
+
       setStatus("transferring");
       setStatusMessage("Sending file...");
       setProgress(0);
       setTransferredBytes(0);
       setSpeedBps(0);
-      transferStartRef.current = performance.now();
+      setEtaSeconds(0);
+      const startTime = performance.now();
+      transferStartRef.current = startTime;
+      lastSpeedSampleRef.current = { time: startTime, bytes: 0, bps: 0 };
 
       const meta: MetaMessage = {
         type: "meta",
@@ -359,11 +567,16 @@ export function P2pFileTransfer() {
       dc.send(JSON.stringify(meta));
 
       const total = selectedFile.size;
-      dc.bufferedAmountLowThreshold = LOW_BUFFER_THRESHOLD;
+      dc.bufferedAmountLowThreshold = tuning.lowBufferThreshold;
 
+      // Use negotiated SCTP max message size (capped at 256 KB for wide compatibility)
       const sctpMax = pc.sctp?.maxMessageSize ?? 0;
-      const chunkSize =
-        sctpMax >= 256 * 1024 ? 256 * 1024 : DEFAULT_CHUNK_SIZE;
+      let chunkSize =
+        sctpMax >= MAX_CHUNK_SIZE
+          ? MAX_CHUNK_SIZE
+          : sctpMax >= 128 * 1024
+            ? 128 * 1024
+            : DEFAULT_CHUNK_SIZE;
 
       const waitForBufferDrain = () =>
         new Promise<void>((resolve, reject) => {
@@ -371,7 +584,7 @@ export function P2pFileTransfer() {
             reject(new Error("Connection closed during transfer."));
             return;
           }
-          if (dc.bufferedAmount <= MAX_BUFFERED_AMOUNT) {
+          if (dc.bufferedAmount <= tuning.lowBufferThreshold) {
             resolve();
             return;
           }
@@ -386,7 +599,7 @@ export function P2pFileTransfer() {
           const timer = setTimeout(() => {
             cleanup();
             resolve();
-          }, 50);
+          }, 25);
           const cleanup = () => {
             clearTimeout(timer);
             dc.removeEventListener("bufferedamountlow", onLow);
@@ -396,51 +609,98 @@ export function P2pFileTransfer() {
           dc.addEventListener("close", onClose, { once: true });
         });
 
-      let offset = 0;
-      let lastUiUpdate = 0;
+      const sendSlice = async (bytes: Uint8Array<ArrayBuffer>) => {
+        if (dc.readyState !== "open") {
+          throw new Error("Connection closed during transfer.");
+        }
+        while (dc.bufferedAmount > tuning.maxBufferedAmount) {
+          await waitForBufferDrain();
+        }
+        try {
+          dc.send(bytes);
+        } catch {
+          // If the queue was momentarily full or peer rejected a >64 KB frame, back off & retry cleanly
+          if (bytes.byteLength > DEFAULT_CHUNK_SIZE) {
+            chunkSize = DEFAULT_CHUNK_SIZE;
+            for (let sub = 0; sub < bytes.byteLength; sub += DEFAULT_CHUNK_SIZE) {
+              const part = bytes.subarray(
+                sub,
+                Math.min(bytes.byteLength, sub + DEFAULT_CHUNK_SIZE),
+              );
+              while (dc.bufferedAmount > tuning.maxBufferedAmount) {
+                await waitForBufferDrain();
+              }
+              try {
+                dc.send(part);
+              } catch {
+                await new Promise((r) => setTimeout(r, 15));
+                if (dc.readyState !== "open") {
+                  throw new Error("Connection closed during transfer.");
+                }
+                dc.send(part);
+              }
+            }
+            return;
+          }
+          await new Promise((r) => setTimeout(r, 15));
+          if (dc.readyState !== "open") {
+            throw new Error("Connection closed during transfer.");
+          }
+          dc.send(bytes);
+        }
+      };
 
-      while (offset < total) {
+      // Double-buffer disk reads: prefetch next block while current block streams into SCTP
+      const readBlock = (start: number) =>
+        selectedFile
+          .slice(start, Math.min(total, start + tuning.readBlockSize))
+          .arrayBuffer();
+
+      let readOffset = 0;
+      let sentOffset = 0;
+      let lastUiUpdate = 0;
+      let nextBlockPromise: Promise<ArrayBuffer> | null =
+        total > 0 ? readBlock(0) : null;
+
+      while (nextBlockPromise) {
         if (dc.readyState !== "open") {
           throw new Error("Connection closed during transfer.");
         }
 
-        const blockEnd = Math.min(total, offset + READ_BLOCK_SIZE);
-        const blockBuffer = await selectedFile.slice(offset, blockEnd).arrayBuffer();
+        const blockBuffer = await nextBlockPromise;
+        readOffset += blockBuffer.byteLength;
+        nextBlockPromise =
+          readOffset < total ? readBlock(readOffset) : null;
+
         const blockBytes = new Uint8Array(blockBuffer);
+        for (let pos = 0; pos < blockBytes.byteLength; ) {
+          const step = chunkSize;
+          const end = Math.min(blockBytes.byteLength, pos + step);
+          await sendSlice(blockBytes.subarray(pos, end));
 
-        for (let pos = 0; pos < blockBytes.byteLength; pos += chunkSize) {
-          if (dc.readyState !== "open") {
-            throw new Error("Connection closed during transfer.");
-          }
+          sentOffset += end - pos;
+          pos = end;
 
-          while (dc.bufferedAmount > MAX_BUFFERED_AMOUNT) {
-            await waitForBufferDrain();
-          }
-
-          const end = Math.min(blockBytes.byteLength, pos + chunkSize);
-          const chunk = blockBytes.subarray(pos, end);
-          try {
-            dc.send(chunk);
-          } catch {
-            // Safety net if send queue momentarily hits browser cap
-            await new Promise((r) => setTimeout(r, 50));
-            if (dc.readyState !== "open") {
-              throw new Error("Connection closed during transfer.");
-            }
-            dc.send(chunk);
-          }
-
-          offset += end - pos;
           const now = performance.now();
-          if (now - lastUiUpdate >= UI_UPDATE_INTERVAL_MS || offset >= total) {
+          if (now - lastUiUpdate >= UI_UPDATE_INTERVAL_MS || sentOffset >= total) {
             lastUiUpdate = now;
-            const elapsedSec = Math.max(0.05, (now - transferStartRef.current) / 1000);
-            const bps = offset / elapsedSec;
-            setTransferredBytes(offset);
-            setSpeedBps(bps);
-            setEtaSeconds(bps > 0 ? Math.max(0, total - offset) / bps : 0);
+            const sample = lastSpeedSampleRef.current;
+            const dt = (now - sample.time) / 1000;
+            let bps = sample.bps;
+            if (dt >= 0.35 || sentOffset >= total) {
+              const instant = dt > 0 ? (sentOffset - sample.bytes) / dt : 0;
+              bps = sample.bps > 0 ? sample.bps * 0.6 + instant * 0.4 : instant;
+              lastSpeedSampleRef.current = { time: now, bytes: sentOffset, bps };
+            }
+            const fallbackElapsed = Math.max(0.05, (now - transferStartRef.current) / 1000);
+            const effectiveBps = bps > 0 ? bps : sentOffset / fallbackElapsed;
+            setTransferredBytes(sentOffset);
+            setSpeedBps(effectiveBps);
+            setEtaSeconds(
+              effectiveBps > 0 ? Math.max(0, total - sentOffset) / effectiveBps : 0,
+            );
             setProgress(
-              total > 0 ? Math.min(100, Math.round((offset / total) * 100)) : 100,
+              total > 0 ? Math.min(100, Math.round((sentOffset / total) * 100)) : 100,
             );
           }
         }
@@ -456,11 +716,16 @@ export function P2pFileTransfer() {
   );
 
   const prepareAndSendFiles = useCallback(
-    async (files: FileList | File[]) => {
+    async (files: FileList | File[], targetPeer?: NearbyPeer | null) => {
       const list = Array.from(files);
       if (list.length === 0) return;
 
+      const resolvedTargetPeer = targetPeer ?? pendingTargetPeerRef.current;
+      pendingTargetPeerRef.current = null;
+
       cleanupRtc(true);
+      setInvitedPeer(null);
+      invitedPeerRef.current = null;
       setError("");
       setProgress(0);
       setTransferredBytes(0);
@@ -479,7 +744,10 @@ export function P2pFileTransfer() {
         for (const f of list) {
           zip.file(f.name, f);
         }
-        const blob = await zip.generateAsync({ type: "blob" });
+        const blob = await zip.generateAsync({
+          type: "blob",
+          compression: "STORE",
+        });
         targetFile = new File([blob], "toolverse-files.zip", {
           type: "application/zip",
         });
@@ -610,14 +878,36 @@ export function P2pFileTransfer() {
         iceTrickler.markReady();
 
         setStatus("waiting");
-        setStatusMessage("Waiting for receiver...");
+        if (resolvedTargetPeer) {
+          void sendNearbyInvite(resolvedTargetPeer, code, targetFile);
+        } else {
+          setStatusMessage("Waiting for receiver...");
+        }
 
-        // Poll for receiver answer + ICE
+        // Poll for receiver answer + ICE (and check Nearby invite decline status)
         let answerApplied = false;
         let appliedReceiverIceCount = 0;
 
         pollTimerRef.current = setInterval(async () => {
           try {
+            if (!answerApplied && invitedPeerRef.current) {
+              const invRes = await fetchApi(
+                `/api/p2p/nearby/invite/${encodeURIComponent(code)}`,
+                { cache: "no-store" },
+              );
+              if (invRes.ok) {
+                const invData = (await invRes.json()) as { status?: string };
+                if (invData.status === "declined") {
+                  const declinedName = invitedPeerRef.current.alias;
+                  setInvitedPeer(null);
+                  invitedPeerRef.current = null;
+                  setStatusMessage(
+                    `${declinedName} declined. Pick another device or share the code.`,
+                  );
+                }
+              }
+            }
+
             const pollRes = await fetchApi(
               `/api/p2p/room/${encodeURIComponent(code)}`,
               { cache: "no-store" },
@@ -630,6 +920,8 @@ export function P2pFileTransfer() {
 
             if (roomData.answer && !answerApplied) {
               answerApplied = true;
+              setInvitedPeer(null);
+              invitedPeerRef.current = null;
               setStatus("connecting");
               setStatusMessage("Receiver accepted. Connecting...");
               await pc.setRemoteDescription(new RTCSessionDescription(roomData.answer));
@@ -655,7 +947,13 @@ export function P2pFileTransfer() {
         setError(err instanceof Error ? err.message : "Failed to create server.");
       }
     },
-    [cleanupRtc, clearIceCheckTimer, startIceCheckTimer, streamFileOverDataChannel],
+    [
+      cleanupRtc,
+      clearIceCheckTimer,
+      sendNearbyInvite,
+      startIceCheckTimer,
+      streamFileOverDataChannel,
+    ],
   );
 
   const sendFiles = useCallback(
@@ -665,7 +963,7 @@ export function P2pFileTransfer() {
 
       const dc = dcRef.current;
       const pc = pcRef.current;
-      if (dc && pc && dc.readyState === "open") {
+      if (dc && pc && dc.readyState === "open" && !pendingTargetPeerRef.current) {
         setError("");
         setProgress(0);
         setTransferredBytes(0);
@@ -684,7 +982,10 @@ export function P2pFileTransfer() {
           for (const f of list) {
             zip.file(f.name, f);
           }
-          const blob = await zip.generateAsync({ type: "blob" });
+          const blob = await zip.generateAsync({
+          type: "blob",
+          compression: "STORE",
+        });
           targetFile = new File([blob], "toolverse-files.zip", {
             type: "application/zip",
           });
@@ -746,6 +1047,8 @@ export function P2pFileTransfer() {
       writeQueueRef.current = Promise.resolve();
       activeRoomRef.current = roomId;
       receivedChunksRef.current = [];
+      rxBufferPartsRef.current = [];
+      rxBufferBytesRef.current = 0;
       receivedBytesRef.current = 0;
       incomingMetaRef.current = null;
       setError("");
@@ -823,6 +1126,25 @@ export function P2pFileTransfer() {
           setStatusMessage("Connected. Receiving metadata...");
         };
 
+        const tuning = getTransferTuning();
+
+        // Coalesce many small SCTP frames into multi-MB batches before writing to disk or Blob list
+        const flushRxBuffer = () => {
+          const parts = rxBufferPartsRef.current;
+          if (parts.length === 0) return;
+          rxBufferPartsRef.current = [];
+          rxBufferBytesRef.current = 0;
+          const batchBlob = new Blob(parts);
+          if (writableRef.current) {
+            const w = writableRef.current;
+            writeQueueRef.current = writeQueueRef.current.then(() =>
+              w.write(batchBlob),
+            );
+          } else {
+            receivedChunksRef.current.push(batchBlob);
+          }
+        };
+
         dc.onmessage = async (msgEvent) => {
           const raw = msgEvent.data;
           if (typeof raw === "string") {
@@ -836,6 +1158,8 @@ export function P2pFileTransfer() {
                 };
                 setIncomingMeta(incomingMetaRef.current);
                 receivedChunksRef.current = [];
+                rxBufferPartsRef.current = [];
+                rxBufferBytesRef.current = 0;
                 receivedBytesRef.current = 0;
                 setProgress(0);
                 setTransferredBytes(0);
@@ -845,30 +1169,43 @@ export function P2pFileTransfer() {
                   if (prev) URL.revokeObjectURL(prev);
                   return "";
                 });
-                transferStartRef.current = performance.now();
+                const startTime = performance.now();
+                transferStartRef.current = startTime;
                 lastRxUiUpdateRef.current = 0;
+                lastSpeedSampleRef.current = { time: startTime, bytes: 0, bps: 0 };
                 statusRef.current = "transferring";
                 setStatus("transferring");
                 setStatusMessage(parsed.name);
                 return;
               }
               if (parsed.type === "done") {
+                flushRxBuffer();
                 const meta = incomingMetaRef.current;
                 if (writableRef.current) {
                   const w = writableRef.current;
                   writableRef.current = null;
-                  await writeQueueRef.current;
-                  await w.close();
-                  setProgress(100);
-                  setStatus("completed");
-                  setStatusMessage("Saved directly to your device");
-                  setPendingOfferRoom(null);
+                  try {
+                    await writeQueueRef.current;
+                    await w.close();
+                    setProgress(100);
+                    setStatus("completed");
+                    setStatusMessage("Saved directly to your device");
+                    setPendingOfferRoom(null);
+                  } catch (writeErr) {
+                    setStatus("error");
+                    setError(
+                      writeErr instanceof Error
+                        ? `Could not finish writing file: ${writeErr.message}`
+                        : "Could not finish writing file to disk.",
+                    );
+                  }
                   return;
                 }
 
                 const blob = new Blob(receivedChunksRef.current, {
                   type: meta?.mime || "application/octet-stream",
                 });
+                receivedChunksRef.current = [];
                 const blobUrl = URL.createObjectURL(blob);
                 setReceivedUrl(blobUrl);
                 setProgress(100);
@@ -913,12 +1250,10 @@ export function P2pFileTransfer() {
           }
 
           if (chunkBuffer) {
-            if (writableRef.current) {
-              const w = writableRef.current;
-              const buf = chunkBuffer;
-              writeQueueRef.current = writeQueueRef.current.then(() => w.write(buf));
-            } else {
-              receivedChunksRef.current.push(chunkBuffer);
+            rxBufferPartsRef.current.push(chunkBuffer);
+            rxBufferBytesRef.current += chunkBuffer.byteLength;
+            if (rxBufferBytesRef.current >= tuning.writeCoalesceBytes) {
+              flushRxBuffer();
             }
             receivedBytesRef.current += chunkBuffer.byteLength;
             const total = incomingMetaRef.current?.size || 0;
@@ -928,13 +1263,27 @@ export function P2pFileTransfer() {
               (total > 0 && receivedBytesRef.current >= total)
             ) {
               lastRxUiUpdateRef.current = now;
+              const sample = lastSpeedSampleRef.current;
+              const dt = (now - sample.time) / 1000;
+              let bps = sample.bps;
+              if (dt >= 0.35 || (total > 0 && receivedBytesRef.current >= total)) {
+                const instant = dt > 0 ? (receivedBytesRef.current - sample.bytes) / dt : 0;
+                bps = sample.bps > 0 ? sample.bps * 0.6 + instant * 0.4 : instant;
+                lastSpeedSampleRef.current = {
+                  time: now,
+                  bytes: receivedBytesRef.current,
+                  bps,
+                };
+              }
               const elapsedSec = Math.max(0.05, (now - transferStartRef.current) / 1000);
-              const bps = receivedBytesRef.current / elapsedSec;
+              const effectiveBps = bps > 0 ? bps : receivedBytesRef.current / elapsedSec;
               setTransferredBytes(receivedBytesRef.current);
-              setSpeedBps(bps);
+              setSpeedBps(effectiveBps);
               if (total > 0) {
                 setEtaSeconds(
-                  bps > 0 ? Math.max(0, total - receivedBytesRef.current) / bps : 0,
+                  effectiveBps > 0
+                    ? Math.max(0, total - receivedBytesRef.current) / effectiveBps
+                    : 0,
                 );
                 setProgress(
                   Math.min(100, Math.round((receivedBytesRef.current / total) * 100)),
@@ -1178,9 +1527,68 @@ export function P2pFileTransfer() {
     setProgress(0);
     setTransferredBytes(0);
     setSpeedBps(0);
+    setInvitedPeer(null);
+    invitedPeerRef.current = null;
+    pendingTargetPeerRef.current = null;
     setStatus("idle");
     setStatusMessage("");
     setError("");
+  }
+
+  function handleSaveAlias() {
+    if (!identity) return;
+    const saved = saveDeviceAlias(aliasDraft);
+    setIdentity({ ...identity, alias: saved });
+    setAliasDraft(saved);
+    setEditingAlias(false);
+  }
+
+  function handleNearbyPeerClick(peer: NearbyPeer) {
+    if (file && roomCode && status === "waiting") {
+      setError("");
+      void sendNearbyInvite(peer, roomCode, file);
+      return;
+    }
+    pendingTargetPeerRef.current = peer;
+    inputRef.current?.click();
+  }
+
+  function handleAcceptInvite(invite: NearbyInvite) {
+    dismissedInvitesRef.current.add(invite.roomId);
+    setIncomingInvites((prev) => prev.filter((i) => i.roomId !== invite.roomId));
+
+    const current = identityRef.current;
+    if (current) {
+      void fetchApi(
+        `/api/p2p/nearby/invite/${encodeURIComponent(invite.roomId)}/respond`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ peerId: current.peerId, action: "accept" }),
+        },
+      ).catch(() => {});
+    }
+
+    setRole("receive");
+    setJoinCode(invite.roomId);
+    void previewIncomingRoom(invite.roomId);
+  }
+
+  function handleDeclineInvite(invite: NearbyInvite) {
+    dismissedInvitesRef.current.add(invite.roomId);
+    setIncomingInvites((prev) => prev.filter((i) => i.roomId !== invite.roomId));
+
+    const current = identityRef.current;
+    if (current) {
+      void fetchApi(
+        `/api/p2p/nearby/invite/${encodeURIComponent(invite.roomId)}/respond`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ peerId: current.peerId, action: "decline" }),
+        },
+      ).catch(() => {});
+    }
   }
 
   async function handleCopy(text: string) {
@@ -1205,8 +1613,8 @@ export function P2pFileTransfer() {
   return (
     <div className="mx-auto mt-8 max-w-3xl">
       <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/60 light:border-slate-200 light:bg-white">
-        {/* Minimal Header */}
-        <div className="flex items-center border-b border-white/10 px-5 py-3.5 light:border-slate-200">
+        {/* LocalSend-style Header with Device Identity */}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5 light:border-slate-200">
           <div className="grid w-full grid-cols-2 rounded-lg border border-white/10 bg-slate-950/60 p-0.5 sm:inline-flex sm:w-auto light:border-slate-200 light:bg-slate-100">
             <button
               type="button"
@@ -1243,7 +1651,110 @@ export function P2pFileTransfer() {
               Receive
             </button>
           </div>
+
+          {identity && (
+            <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
+              {editingAlias ? (
+                <form
+                  className="flex items-center gap-1.5"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleSaveAlias();
+                  }}
+                >
+                  <input
+                    type="text"
+                    value={aliasDraft}
+                    onChange={(e) => setAliasDraft(e.target.value)}
+                    maxLength={32}
+                    autoFocus
+                    aria-label="Device name"
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        setAliasDraft(identity.alias);
+                        setEditingAlias(false);
+                      }
+                    }}
+                    className="w-36 rounded-lg border border-sky-400/50 bg-slate-950 px-2.5 py-1 text-xs text-white outline-none light:bg-white light:text-slate-900"
+                  />
+                  <button
+                    type="submit"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md bg-sky-600 text-white hover:bg-sky-500"
+                    aria-label="Save device name"
+                  >
+                    <Check className="h-3 w-3" />
+                  </button>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAliasDraft(identity.alias);
+                    setEditingAlias(true);
+                  }}
+                  title="Rename this device"
+                  className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs text-slate-200 transition hover:border-sky-400/40 hover:bg-white/[0.08] light:border-slate-200 light:bg-slate-100 light:text-slate-700"
+                >
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                  <DeviceIcon
+                    type={identity.deviceType}
+                    className="h-3.5 w-3.5 text-sky-400 light:text-sky-600"
+                  />
+                  <span className="font-medium">{identity.alias}</span>
+                  <Pencil className="h-3 w-3 text-slate-400" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
+
+        {/* Incoming Nearby Transfer Prompt (LocalSend Accept / Decline) */}
+        {incomingInvites.length > 0 &&
+          status !== "connecting" &&
+          status !== "transferring" && (
+            <div className="border-b border-sky-400/30 bg-sky-500/10 px-5 py-4 light:border-sky-300 light:bg-sky-50">
+              {incomingInvites.slice(0, 1).map((invite) => (
+                <div
+                  key={invite.roomId}
+                  className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-sky-400/30 bg-sky-500/20 text-sky-300 light:text-sky-700">
+                      <DeviceIcon type={invite.fromDeviceType} className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold text-sky-300 light:text-sky-700">
+                        {invite.fromAlias} wants to send you a file
+                      </p>
+                      <p className="truncate text-sm font-medium text-white light:text-slate-900">
+                        {invite.fileName}{" "}
+                        <span className="text-xs font-normal text-slate-300 light:text-slate-600">
+                          · {formatFileSize(invite.fileSize)}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDeclineInvite(invite)}
+                      className="inline-flex flex-1 items-center justify-center rounded-lg border border-white/15 bg-white/[0.04] px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-red-500/20 hover:text-red-200 sm:flex-none light:border-slate-300 light:bg-white light:text-slate-700"
+                    >
+                      Decline
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleAcceptInvite(invite)}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-500 sm:flex-none"
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                      Accept
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
         {/* Body */}
         <div className="p-5 sm:p-6">
@@ -1322,25 +1833,15 @@ export function P2pFileTransfer() {
                           </p>
                         </div>
                       </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={resetAll}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 px-3 py-1.5 text-xs text-slate-300 transition hover:bg-white/5 light:border-slate-300 light:text-slate-700"
-                        >
-                          <RefreshCw className="h-3 w-3" />
-                          Reset
-                        </button>
-                        <button
-                          type="button"
-                          onClick={resetAll}
-                          aria-label="Remove file"
-                          title="Remove file"
-                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-white/10 text-slate-400 transition hover:bg-white/10 hover:text-white light:border-slate-300 light:text-slate-600 light:hover:bg-slate-200 light:hover:text-slate-900"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={resetAll}
+                        aria-label="Remove file"
+                        title="Remove file"
+                        className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/15 text-red-400 transition hover:border-red-500/50 hover:bg-red-500/25 hover:text-red-300 light:border-red-500/30 light:bg-red-50 light:text-red-600 light:hover:bg-red-100 light:hover:text-red-700"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
                     </div>
 
                     {status !== "idle" && (
@@ -1493,6 +1994,82 @@ export function P2pFileTransfer() {
                   {error}
                 </div>
               )}
+
+              {/* Nearby Devices Radar (LocalSend-style zero-code same-Wi-Fi discovery) */}
+              <div className="rounded-xl border border-white/10 bg-slate-950/40 p-4 light:border-slate-200 light:bg-slate-50">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Wifi className="h-4 w-4 text-emerald-400 light:text-emerald-600" />
+                    <span className="text-xs font-semibold text-white light:text-slate-900">
+                      Nearby Devices
+                    </span>
+                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300 light:text-emerald-700">
+                      Same Wi-Fi
+                    </span>
+                  </div>
+                  {nearbyAvailable !== false && (
+                    <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                  )}
+                </div>
+
+                {nearbyAvailable === false ? (
+                  <p className="text-xs text-slate-400 light:text-slate-600">
+                    Same-network discovery is unavailable on this backend yet — use the Share Code or QR code above.
+                  </p>
+                ) : nearbyPeers.length === 0 ? (
+                  <p className="text-xs leading-5 text-slate-400 light:text-slate-600">
+                    Scanning your Wi-Fi… Open{" "}
+                    <span className="font-mono text-slate-300 light:text-slate-800">
+                      toolversee.site/file-share
+                    </span>{" "}
+                    on your phone or laptop on the same network for one-tap sending.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    {nearbyPeers.map((peer) => {
+                      const isInvited =
+                        invitedPeer?.peerId === peer.peerId && status === "waiting";
+                      return (
+                        <button
+                          key={peer.peerId}
+                          type="button"
+                          onClick={() => handleNearbyPeerClick(peer)}
+                          disabled={status === "preparing" || status === "initializing"}
+                          className={`group flex flex-col items-center justify-center gap-1.5 rounded-xl border p-3 text-center transition disabled:opacity-50 ${
+                            isInvited
+                              ? "border-sky-400/60 bg-sky-500/15 text-sky-200 light:border-sky-500 light:bg-sky-50 light:text-sky-800"
+                              : "border-white/10 bg-white/[0.03] text-slate-200 hover:border-emerald-400/50 hover:bg-emerald-500/10 light:border-slate-200 light:bg-white light:text-slate-800 light:hover:border-emerald-400"
+                          }`}
+                        >
+                          <div
+                            className={`flex h-10 w-10 items-center justify-center rounded-full border transition ${
+                              isInvited
+                                ? "border-sky-400/40 bg-sky-500/20 text-sky-300"
+                                : "border-white/10 bg-white/5 text-emerald-300 group-hover:scale-105 light:border-slate-200 light:bg-emerald-50 light:text-emerald-600"
+                            }`}
+                          >
+                            {isInvited ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <DeviceIcon type={peer.deviceType} className="h-5 w-5" />
+                            )}
+                          </div>
+                          <span className="max-w-full truncate text-xs font-semibold">
+                            {peer.alias}
+                          </span>
+                          <span className="text-[10px] capitalize text-slate-400 light:text-slate-500">
+                            {isInvited
+                              ? "Waiting…"
+                              : file && roomCode && status === "waiting"
+                                ? "Tap to send"
+                                : peer.deviceType}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
