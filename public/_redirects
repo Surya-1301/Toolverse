@@ -11,6 +11,8 @@ http://www.toolversee.site/* https://toolversee.site/:splat 301
 /download/ /tools/download-tools/ 301
 /instagram-reels-downloader /fb-ig-downloader/ 301
 /instagram-reels-downloader/ /fb-ig-downloader/ 301
+/share-file /file/ 301
+/share-file/ /file/ 301
 
 # Merged tools
 /image-cropper /image-resizer-cropper/ 301
