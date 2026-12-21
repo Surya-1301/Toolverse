@@ -203,7 +203,7 @@ Deployed in Docker on an Azure Linux VM with Caddy reverse proxy:
 - **Node.js 20 + Express** — API orchestration & format stream muxing
 - **yt-dlp** — Multi-client video extraction (Android, iOS, Web client fallback)
 - **ffmpeg** — Audio/video stream muxing & 320kbps MP3 conversion
-- **Caddy 2** — Automatic Let's Encrypt TLS/SSL termination (`toolverse-backend.centralindia.cloudapp.azure.com`)
+- **Caddy 2** — Automatic Let's Encrypt TLS/SSL termination
 - **Docker Compose** — Container orchestration with volume hot-reloading
 
 ### Browser Extension (`extension/`)
@@ -218,8 +218,6 @@ Deployed in Docker on an Azure Linux VM with Caddy reverse proxy:
 - **Cloudflare Workers + Wrangler**
 - **Cloudflare D1** — metadata
 - **Cloudflare R2** — uploaded files & images
-
-Bindings in `backend/wrangler.jsonc`: `DB` (D1), `FILES_BUCKET` (R2).
 
 ### Image Backend (`image-backend/`)
 
@@ -294,7 +292,7 @@ NEXT_PUBLIC_IMAGE_API_BASE_URL=....
 NEXT_PUBLIC_YT_BACKEND=....
 ```
 
-> For local backend development, point these at your local servers (Worker `http://localhost:8787`, image `http://localhost:8000`).
+> For local backend development, point these at your local backend server URLs.
 
 ### 4. Run the dev server
 
@@ -314,7 +312,7 @@ Open http://localhost:3000
 |---|---|---|
 | `NEXT_PUBLIC_API_BASE_URL` | Yes | Base URL of the Cloudflare Worker API (sharing tools) |
 | `NEXT_PUBLIC_IMAGE_API_BASE_URL` | Yes | Base URL of the image backend (background remover, PDF compression) |
-| `NEXT_PUBLIC_YT_BACKEND` | Yes | Base URL of the media download backend (e.g. `https://toolverse-backend.centralindia.cloudapp.azure.com`) |
+| `NEXT_PUBLIC_YT_BACKEND` | Yes | Base URL of the media download backend |
 
 </div>
 
@@ -361,11 +359,11 @@ Runs on an Azure Linux VM with Caddy reverse proxy for automated Let's Encrypt H
 
 ```bash
 cd download-server
-bash deploy-azure.sh toolverse-backend.centralindia.cloudapp.azure.com
+bash deploy-azure.sh <your-backend-domain>
 ```
 
-- **Health check:** `https://toolverse-backend.centralindia.cloudapp.azure.com/health`
-- **Compose stack:** `docker-compose.azure.yml` mounts live `server.js` and local `cookies.txt`.
+- **Health check:** `https://<your-backend-domain>/health`
+- **Compose stack:** `docker-compose.azure.yml`
 
 ### Cloudflare API — Workers
 
@@ -389,7 +387,7 @@ npm run db:migrate
 - **Environment:** Docker
 - **Root directory:** `image-backend`
 - **Dockerfile path:** `./Dockerfile`
-- **Environment variable:** `REMOVEBG_API_KEY`
+- **Environment variables:** Configure required API secrets in your hosting dashboard
 
 ### Chrome Extension (`extension/`)
 
@@ -458,7 +456,7 @@ Base URL: `NEXT_PUBLIC_IMAGE_API_BASE_URL`
 |---|---|---|
 | `GET` | `/health` | Health check |
 | `POST` | `/api/image/remove-background` | Remove image background |
-| `POST` | `/api/pdf/compress` | Compress a PDF (Ghostscript, quality tiers `0.01`–`0.85`) |
+| `POST` | `/api/pdf/compress` | Compress a PDF (Ghostscript, configurable quality tiers) |
 
 </div>
 
