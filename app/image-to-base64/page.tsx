@@ -2,19 +2,15 @@
 
 import { BackButton } from "@/components/BackButton";
 
-import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Check,
   Copy,
   Download,
   Eraser,
   FileImage,
-  FileText,
   FileUp,
-  Loader2,
   RefreshCw,
-  ScanText,
   Upload,
 } from "lucide-react";
 import { Container } from "@/components/Container";
@@ -22,16 +18,8 @@ import { HowToUse } from "@/components/HowToUse";
 import { saveBlobNative } from "@/lib/capacitor";
 import { copyTextNative } from "@/lib/capacitor";
 
-const OCR_LANGUAGES = [
-  { code: "eng", label: "English" },
-  { code: "hin", label: "Hindi" },
-  { code: "spa", label: "Spanish" },
-  { code: "fra", label: "French" },
-  { code: "deu", label: "German" },
-  { code: "ara", label: "Arabic" },
-  { code: "jpn", label: "Japanese" },
-  { code: "chi_sim", label: "Chinese (Simplified)" },
-];
+const MAX_BASE64_LENGTH = 4 * 1024 * 1024;
+const TEXTAREA_PREVIEW_LENGTH = 2000;
 
 const howToUseSteps = [
   {
@@ -73,12 +61,115 @@ export default function ImageToBase64Page() {
   const [fileName, setFileName] = useState("image");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
-  const [activeTab, setActiveTab] = useState<"base64" | "ocr">("base64");
-  const [ocrText, setOcrText] = useState("");
-  const [ocrLang, setOcrLang] = useState("eng");
-  const [ocrLoading, setOcrLoading] = useState(false);
-  const [ocrProgress, setOcrProgress] = useState(0);
-  const [ocrCopied, setOcrCopied] = useState(false);
+  const [decoding, setDecoding] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [pastedReady, setPastedReady] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  function setPastedInput(value: string) {
+    if (value.length > MAX_BASE64_LENGTH) {
+      setError("Base64 text is too large. Use an image smaller than 8 MB.");
+      return;
+    }
+    setError("");
+    setPastedReady(false);
+    setInput(value);
+  }
+
+  function isValidBase64(value: string) {
+    if (!value || value.length % 4 === 1) return false;
+    return /^[A-Za-z0-9+/]*={0,2}$/.test(value);
+  }
+
+  async function base64ToImage() {
+    if (decoding) return;
+    setError("");
+
+    const source = input.trim();
+    if (!source) {
+      setOutput("");
+      setImagePreview("");
+      setPreviewUrl("");
+      setError("Please enter a Base64 string first.");
+      return;
+    }
+
+    if (source.length > MAX_BASE64_LENGTH) {
+      setError("Base64 text is too large. Use an image smaller than 8 MB.");
+      return;
+    }
+
+    if (source.startsWith("data:image/")) {
+      const commaIndex = source.indexOf(",");
+      const base64Data = commaIndex >= 0 ? source.slice(commaIndex + 1).replace(/\s/g, "") : "";
+      if (!base64Data || !isValidBase64(base64Data)) {
+        setError("Invalid Base64 image data.");
+        return;
+      }
+      const mimeMatch = source.match(/^data:([^;]+);base64,/);
+      const normalized = base64Data;
+      const mimeType = mimeMatch?.[1] || "image/png";
+      setDecoding(true);
+      try {
+        await new Promise<void>((resolve) => setTimeout(resolve, 20));
+        const bytes = atob(normalized);
+        const byteArray = new Uint8Array(bytes.length);
+        for (let offset = 0; offset < bytes.length; offset += 32768) {
+          const end = Math.min(offset + 32768, bytes.length);
+          for (let i = offset; i < end; i++) byteArray[i] = bytes.charCodeAt(i);
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        }
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        const url = URL.createObjectURL(new Blob([byteArray], { type: mimeType }));
+        setPreviewUrl(url);
+        setImagePreview("");
+        setOutput(source);
+      } catch {
+        setError("Invalid Base64 image data.");
+      } finally {
+        setDecoding(false);
+      }
+      return;
+    }
+
+    const normalized = source.replace(/\s/g, "");
+    if (!isValidBase64(normalized)) {
+      setError("Invalid Base64 text.");
+      return;
+    }
+
+    setDecoding(true);
+    try {
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+      const bytes = atob(normalized);
+      const byteArray = new Uint8Array(bytes.length);
+
+      for (let offset = 0; offset < bytes.length; offset += 32768) {
+        const end = Math.min(offset + 32768, bytes.length);
+        for (let i = offset; i < end; i++) {
+          byteArray[i] = bytes.charCodeAt(i);
+        }
+        if (offset % 262144 === 0) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        }
+      }
+
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      const url = URL.createObjectURL(new Blob([byteArray], { type: "image/png" }));
+      setPreviewUrl(url);
+      setImagePreview("");
+      setOutput(normalized);
+    } catch {
+      setError("Invalid Base64 text.");
+    } finally {
+      setDecoding(false);
+    }
+  }
 
   function fileToBase64(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -96,12 +187,16 @@ export default function ImageToBase64Page() {
     setError("");
     setCopied(false);
     setFileName(file.name.split(".")[0] || "image");
+    setPastedReady(false);
 
     const reader = new FileReader();
 
     reader.onload = () => {
       const dataUrl = String(reader.result || "");
-      setImagePreview(dataUrl);
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      const url = URL.createObjectURL(file);
+      setPreviewUrl(url);
+      setImagePreview("");
       setOutput(dataUrl);
     };
 
@@ -116,36 +211,7 @@ export default function ImageToBase64Page() {
     event.target.value = "";
   }
 
-  function base64ToImage() {
-    try {
-      setError("");
-
-      if (!input.trim()) {
-        setOutput("");
-        setImagePreview("");
-        setError("Please enter a Base64 string first.");
-        return;
-      }
-
-      const source = input.trim();
-
-      // If it's already a data URL, just use it directly
-      if (source.startsWith("data:image/")) {
-        setOutput(source);
-        setImagePreview(source);
-        return;
-      }
-
-      // Otherwise wrap as a generic data URL
-      const wrapped = `data:image/png;base64,${source}`;
-      setOutput(source);
-      setImagePreview(wrapped);
-    } catch {
-      setError("Invalid Base64 string.");
-    }
-  }
-
-  function downloadImage() {
+  async function downloadImage() {
     try {
       setError("");
 
@@ -156,15 +222,29 @@ export default function ImageToBase64Page() {
         return;
       }
 
+      if (source.length > MAX_BASE64_LENGTH) {
+        setError("Base64 text is too large. Use an image smaller than 8 MB.");
+        return;
+      }
+
       const mimeMatch = source.match(/^data:([^;]+);base64,/);
       const mimeType = mimeMatch?.[1] || "image/png";
-      const base64Data = source.includes(",") ? source.split(",")[1] : source;
+      const base64Data = source.includes(",")
+        ? source.split(",")[1].replace(/\s/g, "")
+        : source.replace(/\s/g, "");
 
-      const byteCharacters = atob(base64Data.trim());
-      const byteNumbers = Array.from(byteCharacters).map((char) =>
-        char.charCodeAt(0),
-      );
-      const byteArray = new Uint8Array(byteNumbers);
+      if (!isValidBase64(base64Data)) throw new Error("Invalid Base64");
+
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+      const bytes = atob(base64Data);
+      const byteArray = new Uint8Array(bytes.length);
+      for (let offset = 0; offset < bytes.length; offset += 32768) {
+        const end = Math.min(offset + 32768, bytes.length);
+        for (let i = offset; i < end; i++) byteArray[i] = bytes.charCodeAt(i);
+        if (offset % 262144 === 0) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        }
+      }
       const blob = new Blob([byteArray], { type: mimeType });
 
       const extension = mimeType.split("/")[1]?.split("+")[0] || "png";
@@ -189,66 +269,12 @@ export default function ImageToBase64Page() {
     setInput("");
     setOutput("");
     setImagePreview("");
+    setPastedReady(false);
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl("");
     setError("");
     setCopied(false);
-    setOcrText("");
-    setOcrLoading(false);
-    setOcrProgress(0);
-    setOcrCopied(false);
-  }
-
-  async function extractTextOcr() {
-    const source =
-      imagePreview ||
-      (output.startsWith("data:image/") ? output : "") ||
-      (input.trim().startsWith("data:image/")
-        ? input.trim()
-        : input.trim()
-        ? `data:image/png;base64,${input.trim()}`
-        : "");
-
-    if (!source) {
-      setError("Upload an image or paste Base64 image data first to extract text.");
-      return;
-    }
-
-    setError("");
-    setOcrLoading(true);
-    setOcrProgress(0);
-    setActiveTab("ocr");
-
-    try {
-      const { createWorker } = await import("tesseract.js");
-      const worker = await createWorker(ocrLang, 1, {
-        logger: (m: { status?: string; progress?: number }) => {
-          if (m.status === "recognizing text" && typeof m.progress === "number") {
-            setOcrProgress(Math.round(m.progress * 100));
-          }
-        },
-      });
-      const {
-        data: { text },
-      } = await worker.recognize(source);
-      await worker.terminate();
-      setOcrText(text.trim() || "No readable text detected in this image.");
-    } catch {
-      setError("Failed to extract text from this image. Try another image or language.");
-    } finally {
-      setOcrLoading(false);
-    }
-  }
-
-  async function copyOcrText() {
-    if (!ocrText) return;
-    if (!(await copyTextNative(ocrText))) return;
-    setOcrCopied(true);
-    setTimeout(() => setOcrCopied(false), 1500);
-  }
-
-  function downloadOcrText() {
-    if (!ocrText) return;
-    const blob = new Blob([ocrText], { type: "text/plain;charset=utf-8" });
-    void saveBlobNative(blob, `${fileName || "extracted-text"}.txt`);
+    setPastedReady(false);
   }
 
   return (
@@ -259,18 +285,11 @@ export default function ImageToBase64Page() {
 
       <div className="mx-auto max-w-3xl text-center">
         <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">
-          Image to Base64/OCR Converter
+          Image to Base64 Converter
         </h1>
 
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
-          Convert images to Base64, decode Base64 back into images, or try our{" "}
-          <Link
-            href="/ocr/"
-            className="font-semibold text-sky-400 underline-offset-4 hover:text-sky-300 hover:underline light:text-sky-600 light:hover:text-sky-700"
-          >
-            dedicated Image to Text (OCR) tool
-          </Link>{" "}
-          with camera capture, 15 languages, and contrast enhancement.
+          Convert images to Base64 and decode Base64 strings back into images.
         </p>
       </div>
 
@@ -301,12 +320,12 @@ export default function ImageToBase64Page() {
             />
           </label>
 
-          {imagePreview ? (
+          {imagePreview || previewUrl ? (
             <div className="mt-4">
               <div className="overflow-hidden rounded-2xl border border-white/10 light:border-slate-900/10">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={imagePreview}
+                  src={previewUrl || imagePreview}
                   alt="Uploaded image preview"
                   className="mx-auto max-h-56 object-contain"
                 />
@@ -323,9 +342,20 @@ export default function ImageToBase64Page() {
             </label>
 
             <textarea
-              value={input}
-              onChange={(event) => setInput(event.target.value)}
-              placeholder="Paste Base64 image data here..."
+              value={pastedReady ? "" : input}
+              onChange={(event) => setPastedInput(event.target.value)}
+              onPaste={(event) => {
+                const pasted = event.clipboardData.getData("text");
+                if (pasted.length > MAX_BASE64_LENGTH) {
+                  event.preventDefault();
+                  setError("Base64 text is too large. Use an image smaller than 8 MB.");
+                  return;
+                }
+                event.preventDefault();
+                setPastedInput(pasted);
+                setPastedReady(true);
+              }}
+              placeholder={pastedReady ? "Base64 pasted — click Decode Base64" : "Paste Base64 image data here..."}
               rows={4}
               className="w-full rounded-2xl border border-white/10 bg-slate-950 p-4 font-mono text-xs leading-6 text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-sky-500 light:border-slate-900/10 light:bg-white light:text-slate-900 light:placeholder:text-slate-400"
             />
@@ -333,103 +363,33 @@ export default function ImageToBase64Page() {
         </div>
 
         <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-4 sm:p-6 light:border-slate-900/10 light:bg-white">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex rounded-xl border border-white/10 bg-slate-950/60 p-1 light:border-slate-900/10 light:bg-slate-100">
-              <button
-                type="button"
-                onClick={() => setActiveTab("base64")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  activeTab === "base64"
-                    ? "bg-sky-600 text-white shadow-sm"
-                    : "text-slate-400 hover:text-white light:text-slate-600 light:hover:text-slate-900"
-                }`}
-              >
-                Base64 Output
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTab("ocr")}
-                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                  activeTab === "ocr"
-                    ? "bg-sky-600 text-white shadow-sm"
-                    : "text-slate-400 hover:text-white light:text-slate-600 light:hover:text-slate-900"
-                }`}
-              >
-                <ScanText className="h-3.5 w-3.5" />
-                Text (OCR)
-              </button>
-            </div>
-
-            {activeTab === "base64" ? (
-              <button
-                type="button"
-                onClick={copyOutput}
-                className="inline-flex items-center gap-2 rounded-xl bg-sky-600 text-white font-semibold shadow-sm hover:bg-sky-500 px-3 py-2 text-xs transition"
-              >
-                {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                {copied ? "Copied" : "Copy"}
-              </button>
-            ) : (
-              <div className="flex items-center gap-2">
-                <select
-                  value={ocrLang}
-                  onChange={(e) => setOcrLang(e.target.value)}
-                  aria-label="OCR language"
-                  className="rounded-xl border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 outline-none light:border-slate-900/10 light:bg-white light:text-slate-800"
-                >
-                  {OCR_LANGUAGES.map((l) => (
-                    <option key={l.code} value={l.code}>
-                      {l.label}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={copyOcrText}
-                  disabled={!ocrText}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 text-white font-semibold shadow-sm hover:bg-sky-500 disabled:opacity-40 px-3 py-1.5 text-xs transition"
-                >
-                  {ocrCopied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {ocrCopied ? "Copied" : "Copy"}
-                </button>
-                <button
-                  type="button"
-                  onClick={downloadOcrText}
-                  disabled={!ocrText}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-white/10 disabled:opacity-40 light:border-slate-900/15 light:text-slate-700 transition"
-                >
-                  <FileText className="h-3.5 w-3.5" />
-                  .txt
-                </button>
-              </div>
-            )}
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold text-slate-300 light:text-slate-700">
+              Base64 Output
+            </span>
+            <button
+              type="button"
+              onClick={copyOutput}
+              className="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-500"
+            >
+              {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              {copied ? "Copied" : "Copy"}
+            </button>
           </div>
 
-          {activeTab === "base64" ? (
-            <textarea
-              readOnly
-              value={output}
-              placeholder="Base64 output will appear here..."
-              rows={12}
-              className="w-full rounded-2xl border border-white/10 bg-slate-950 p-4 font-mono text-xs leading-6 text-slate-100 outline-none light:border-slate-900/10 light:bg-white light:text-slate-900"
-            />
-          ) : (
-            <div className="relative">
-              <textarea
-                value={ocrText}
-                onChange={(e) => setOcrText(e.target.value)}
-                placeholder="Click 'Extract Text (OCR)' below to read text from your image..."
-                rows={12}
-                className="w-full rounded-2xl border border-white/10 bg-slate-950 p-4 text-sm leading-6 text-slate-100 outline-none light:border-slate-900/10 light:bg-white light:text-slate-900"
-              />
-              {ocrLoading ? (
-                <div className="mt-2 flex items-center gap-2 text-xs text-sky-400">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Extracting text… {ocrProgress}%</span>
-                </div>
-              ) : null}
-            </div>
-          )}
+          <textarea
+            readOnly
+            value={
+              output
+                ? output.length > TEXTAREA_PREVIEW_LENGTH
+                  ? `${output.slice(0, TEXTAREA_PREVIEW_LENGTH)}\n\n[Full Base64 retained — ${output.length.toLocaleString()} characters]`
+                  : output
+                : ""
+            }
+            placeholder="Base64 output will appear here..."
+            rows={12}
+            className="w-full rounded-2xl border border-white/10 bg-slate-950 p-4 font-mono text-xs leading-6 text-slate-100 outline-none light:border-slate-900/10 light:bg-white light:text-slate-900"
+          />
         </div>
       </div>
 
@@ -439,31 +399,19 @@ export default function ImageToBase64Page() {
         </p>
       ) : null}
 
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <button
-          onClick={extractTextOcr}
-          disabled={ocrLoading}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-500 disabled:opacity-50"
-        >
-          {ocrLoading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <ScanText className="h-4 w-4" />
-          )}
-          <span>{ocrLoading ? `OCR ${ocrProgress}%` : "Extract Text (OCR)"}</span>
-        </button>
-
+      <div className="mt-5 flex flex-wrap gap-3 sm:flex-nowrap">
         <button
           onClick={base64ToImage}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-500/20 transition hover:bg-sky-400"
+          disabled={decoding}
+          className="inline-flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-500/20 transition hover:bg-sky-400 disabled:cursor-wait disabled:opacity-60"
         >
-          <RefreshCw className="h-4 w-4" />
-          Decode Base64
+          <RefreshCw className={`h-4 w-4 ${decoding ? "animate-spin" : ""}`} />
+          {decoding ? "Decoding…" : "Decode Base64"}
         </button>
 
         <button
           onClick={downloadImage}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 text-white font-semibold shadow-sm hover:bg-emerald-500 px-4 py-2.5 text-sm transition"
+          className="inline-flex min-w-0 flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-600 text-white font-semibold shadow-sm hover:bg-emerald-500 px-4 py-2.5 text-sm transition"
         >
           <Download className="h-4 w-4" />
           <span className="sm:hidden">Image</span>
@@ -472,7 +420,7 @@ export default function ImageToBase64Page() {
 
         <button
           onClick={clearAll}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 text-white font-semibold shadow-sm hover:bg-red-500 px-4 py-2.5 text-sm transition"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-500 sm:w-auto sm:flex-1"
         >
           <Eraser className="h-4 w-4" />
           Clear

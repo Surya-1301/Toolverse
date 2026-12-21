@@ -938,6 +938,34 @@ export const toolSeo: Record<string, ToolSeo> = {
       },
     ],
   },
+  "screen-recorder": {
+    slug: "screen-recorder",
+    title: "Screen Recorder - Record Screen Online Free",
+    description:
+      "Record a screen, window, or browser tab with optional microphone audio and download the MKV locally.",
+    faq: [
+      {
+        q: "Does the screen recorder upload my recording?",
+        a: "No, recording and preview happen locally in your browser.",
+      },
+      {
+        q: "Can I record system and microphone audio?",
+        a: "Screen audio depends on browser and operating system support; microphone audio can be enabled from the recorder.",
+      },
+      {
+        q: "Which browsers support screen recording?",
+        a: "Modern Chromium browsers such as Chrome and Edge support getDisplayMedia on secure HTTPS pages.",
+      },
+      {
+        q: "Where is my recording saved?",
+        a: "Use Download MKV to save the recording to your device through your browser's normal download flow.",
+      },
+      {
+        q: "Can I record without an internet connection?",
+        a: "Yes. Once the page is loaded, recording and preview happen in your browser; the page must be served from a secure context such as HTTPS.",
+      },
+    ],
+  },
   "video-downloader": {
     slug: "video-downloader",
     title: "All-in-One Video & Image Downloader - Download Social Media Videos in HD",

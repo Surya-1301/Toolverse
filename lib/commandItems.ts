@@ -568,4 +568,18 @@ export const COMMAND_ITEMS: CommandItem[] = [
       "mkv to mp3",
     ],
   },
+  {
+    id: "screen-recorder",
+    title: "Screen Recorder",
+    description: "Record a screen, window, or browser tab with optional microphone audio.",
+    href: "/screen-recorder/",
+    category: "Download",
+    keywords: [
+      "screen recorder",
+      "record screen",
+      "browser tab recorder",
+      "window recorder",
+      "screen capture",
+    ],
+  },
 ];
