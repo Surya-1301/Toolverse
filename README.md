@@ -24,7 +24,7 @@ No sign-up. Most tools run entirely on your device, so your input never leaves y
 ## Mobile apps (Android & iOS)
 ![Toolverse Download](public/app.png)
 
-Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 59+ tools with offline-first client processing and native system integrations.
+Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 58 tools with offline-first client processing and native system integrations.
 
 📥 **Android APK Download:** https://downloadtoolverse.dpdns.org/
 
@@ -39,7 +39,7 @@ Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 5
 
 ## Features
 
-60+ tools across 6 categories. Every tool has its own dedicated page with live controls, step-by-step guidance, and FAQs.
+58 tools across 6 categories. Every tool has its own dedicated page with live controls, step-by-step guidance, and FAQs.
 
 ### Media & Download Tools
 
@@ -63,9 +63,8 @@ Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 5
 |---|---|
 | Paste | Share text & code with a link, viewer included |
 | URL Shortener | Short links with redirect tracking & expiry |
-| Image Hosting | Host images with a direct link |
-| File Sharing (Hosted & P2P) | Hosted file links or direct browser-to-browser WebRTC transfers with QR pairing, multi-file zipping & TURN fallback |
-| Owner Dashboard | Manage your hosted files & images |
+| File Sharing (P2P) | Direct browser-to-browser LocalSend-style WebRTC transfers with QR pairing, multi-file zipping & TURN fallback |
+| Owner Dashboard | Manage your uploaded files & images |
 | Encrypted Uploads | Client-side encryption for shared uploads |
 
 </div>
@@ -103,12 +102,12 @@ HTML Formatter · CSS Formatter · JavaScript Formatter · TypeScript Formatter 
 | Image Resizer & Cropper | Resize and crop with live preview |
 | Image Blur | Blur all or part of an image |
 | Image Watermark | Add text watermarks to images |
-| Background Remover | Remove image backgrounds (AI) |
+| Background Remover | Remove image backgrounds locally via AI (WebGPU/WASM) with optional server fallback |
+| Image to Text (OCR) | Extract text from images directly in your browser |
 | Favicon Generator | Generate favicons in every size |
 | OG Image Generator | Generate Open Graph social images |
 | Image Upscaler | Enlarge images |
 | Image Placeholder | Generate placeholder images |
-| Image Host | Host and share images |
 
 </div>
 
@@ -122,8 +121,8 @@ HTML Formatter · CSS Formatter · JavaScript Formatter · TypeScript Formatter 
 | Credit Card Generator & Validator | Generate test cards, validate with Luhn |
 | Fake Address & User Generator | Realistic fake data in 16 locales |
 | UUID Generator | Generate UUIDs in bulk |
-| Password Generator | Secure passwords with strength analysis |
-| Password Strength Checker | Score any password |
+| Password Generator | Secure passwords with built-in strength analysis |
+| Invoice & Receipt Generator | Create and download clean PDF invoices & receipts locally |
 | Hash Generator | MD5, SHA-1, SHA-256, and more |
 | Random String Generator | Random strings with custom alphabets |
 | Base64 Encoder / Decoder | Encode & decode Base64 |
@@ -176,7 +175,7 @@ Conversion Tools category.
 
 **Download backend.** Media downloaders (YouTube 4K/1080p, Facebook & Instagram Reels, Pinterest, TikTok/X/LinkedIn, MP3 audio) are handled by a dedicated Node.js + `yt-dlp` + `ffmpeg` microservice running in Docker on an Azure Linux VM, terminated with automated Let's Encrypt HTTPS via Caddy.
 
-**Image backend.** Background removal and PDF compression run on the Toolverse image API (FastAPI + remove.bg + Ghostscript).
+**Image processing & backend.** OCR and AI background removal run locally on-device (WebGPU/WASM). Optional server-side background removal and PDF compression run on the Toolverse image API (FastAPI + remove.bg + Ghostscript).
 
 **Chrome Extension.** A Manifest V3 companion extension injects download controls directly into video platforms, connects to Toolverse for rapid media conversion, and syncs with the `/downloads` manager (pause, resume, cancel, and speed/ETA tracking).
 
@@ -245,14 +244,16 @@ Toolverse/
 │  ├─ paste/, paste-view/        # Paste creation & viewing
 │  ├─ file/, file-share/         # Hosted & P2P WebRTC file sharing
 │  ├─ downloads/                 # Extension download manager UI
-│  ├─ image-*/                   # Image processing tools
+│  ├─ image-*/                   # Image processing tools (including OCR & local AI background remover)
+│  ├─ invoice-generator/         # Client-side PDF invoice & receipt generator
 │  └─ *-formatter/               # Code & data formatters
 ├─ components/                   # Shared React components & UI primitives
 ├─ lib/                          # Shared helpers, apiBase, seoTools
+├─ download-page/                # Standalone Netlify Android download page (index.html, qr.min.js, netlify.toml)
 ├─ download-server/              # Media download backend (Node.js + yt-dlp + Caddy)
 ├─ extension/                    # Manifest V3 Chrome Extension
+├─ telegram-bot/                 # Companion Telegram bot service
 ├─ backend/                      # Cloudflare Worker API + D1 migrations
-├─ backend-routes/               # Next.js proxy routes for backend APIs
 ├─ image-backend/                # Python image-processing service
 ├─ public/                       # Static assets, icons, sitemap, robots, redirects
 ├─ resources/android-icons/       # Android launcher icons (Capacitor)
