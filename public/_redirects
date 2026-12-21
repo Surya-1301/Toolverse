@@ -29,3 +29,13 @@ http://www.toolversee.site/* https://toolversee.site/:splat 301
 /pdf-editor/ /tools/ 301
 /pdf-to-markdown /tools/ 301
 /pdf-to-markdown/ /tools/ 301
+/image-host /tools/ 301
+/image-host/ /tools/ 301
+/password-strength-checker /password-generator/ 301
+/password-strength-checker/ /password-generator/ 301
+/pinterest-downloader /video-downloader/ 301
+/pinterest-downloader/ /video-downloader/ 301
+/tiktok-downloader /video-downloader/ 301
+/tiktok-downloader/ /video-downloader/ 301
+/twitter-downloader /video-downloader/ 301
+/twitter-downloader/ /video-downloader/ 301

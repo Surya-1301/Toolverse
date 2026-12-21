@@ -598,34 +598,6 @@ export const toolSeo: Record<string, ToolSeo> = {
       },
     ],
   },
-  "image-host": {
-    slug: "image-host",
-    title: "Free Image Hosting - Upload & Host Images Online",
-    description:
-      "Upload and host images online for free with direct links and CDN delivery. Free image hosting service by Toolverse.",
-    faq: [
-      {
-        q: "How do I host an image?",
-        a: "Upload your image and get a permanent direct link hosted on our CDN that you can embed anywhere.",
-      },
-      {
-        q: "Is image hosting free?",
-        a: "Yes, hosting is free and images stay online as long as they're accessed regularly.",
-      },
-      {
-        q: "Can I hotlink hosted images?",
-        a: "Yes, you can use the direct image URL in forums, websites, and embeds.",
-      },
-      {
-        q: "How long are hosted images kept?",
-        a: "You pick the expiry when uploading, from one hour to indefinitely.",
-      },
-      {
-        q: "Is there a file size limit for uploads?",
-        a: "Yes, a generous per-file size limit applies so images load fast everywhere they are embedded.",
-      },
-    ],
-  },
   "image-placeholder": {
     slug: "image-placeholder",
     title: "Placeholder Image Generator - Create Placeholders Online",
@@ -994,82 +966,6 @@ export const toolSeo: Record<string, ToolSeo> = {
       },
     ],
   },
-  "tiktok-downloader": {
-    slug: "tiktok-downloader",
-    title: "TikTok Downloader - Download TikTok Videos Without Watermark in HD",
-    description:
-      "Download TikTok videos without watermark, photo slideshows, and MP3 audio online for free. Fast, no login, HD MP4 with Toolverse.",
-    faq: [
-      {
-        q: "Can I download TikTok videos without a watermark?",
-        a: "Yes, paste any public TikTok video or vm.tiktok.com link to download clean HD MP4 video without the TikTok watermark.",
-      },
-      {
-        q: "Does it support TikTok photo slideshows and MP3 audio?",
-        a: "Yes, photo carousel posts are extracted as high-resolution images and you can also download the original MP3 audio track.",
-      },
-      {
-        q: "Is the TikTok downloader free?",
-        a: "Yes, it is completely free with no download limits and no account or signup required.",
-      },
-      {
-        q: "Does it work on iPhone, Android, and desktop?",
-        a: "Yes, it runs directly in any modern browser on iOS, Android, macOS, and Windows.",
-      },
-    ],
-  },
-  "twitter-downloader": {
-    slug: "twitter-downloader",
-    title: "X / Twitter Video & GIF Downloader - Download HD MP4 & Images",
-    description:
-      "Download X (Twitter) videos, GIFs, and high-resolution photos in MP4 and JPG online for free. Fast, no login, no watermark with Toolverse.",
-    faq: [
-      {
-        q: "Can I download videos and GIFs from X (Twitter)?",
-        a: "Yes, paste any public x.com or twitter.com post URL to download HD MP4 videos and animated GIFs.",
-      },
-      {
-        q: "Can I choose video quality?",
-        a: "Yes, all available MP4 resolutions from the tweet are listed so you can pick HD or smaller file sizes.",
-      },
-      {
-        q: "Does it support multi-image tweets?",
-        a: "Yes, all attached high-resolution photos from a post are extracted for one-click download.",
-      },
-      {
-        q: "Is the X / Twitter downloader free?",
-        a: "Yes, it is 100% free with no limits and no login required.",
-      },
-    ],
-  },
-  "pinterest-downloader": {
-    slug: "pinterest-downloader",
-    title: "Pinterest Downloader - Download Pinterest Videos, GIFs & Images in HD",
-    description:
-      "Download Pinterest videos, Idea Pins, GIFs, and original high-resolution images online for free. Fast, no watermark, no signup with Toolverse.",
-    faq: [
-      {
-        q: "Can I download Pinterest videos and images?",
-        a: "Yes, paste any Pinterest Pin URL or pin.it shortlink to download HD MP4 videos and original-resolution images.",
-      },
-      {
-        q: "Does it support Idea Pins and GIFs?",
-        a: "Yes, Idea Pins and animated GIFs are extracted as downloadable MP4 or image files.",
-      },
-      {
-        q: "Is the Pinterest downloader free?",
-        a: "Yes, downloading Pinterest videos and images is completely free with no limits and no signup required.",
-      },
-      {
-        q: "Are downloaded Pinterest videos and images watermark-free?",
-        a: "Yes, all downloaded MP4 videos and original images are saved cleanly without any added watermarks.",
-      },
-      {
-        q: "Does it work on mobile devices and pin.it shortlinks?",
-        a: "Yes, it works on iOS, Android, and desktop browsers, and supports both full pinterest.com URLs and pin.it shortlinks.",
-      },
-    ],
-  },
   "fb-ig-downloader": {
     slug: "fb-ig-downloader",
     title: "FB & IG Downloader - Download Facebook & Instagram Reels, Videos & Stories in HD",
@@ -1299,34 +1195,6 @@ export const toolSeo: Record<string, ToolSeo> = {
       {
         q: "Are generated passwords stored anywhere?",
         a: "No, passwords are created locally in your browser and never sent or stored.",
-      },
-    ],
-  },
-  "password-strength-checker": {
-    slug: "password-strength-checker",
-    title: "Password Strength Checker - Test Password Security",
-    description:
-      "Check password strength and get tips to improve security. Free online password strength tester by Toolverse.",
-    faq: [
-      {
-        q: "How is password strength calculated?",
-        a: "Length, character variety, and common-pattern detection combine into a strength score with suggestions.",
-      },
-      {
-        q: "Is my password sent anywhere?",
-        a: "No, the check runs entirely in your browser and your password never leaves your device.",
-      },
-      {
-        q: "Is the strength checker free?",
-        a: "Yes, completely free with unlimited checks.",
-      },
-      {
-        q: "What makes a password strong?",
-        a: "Length plus a mix of upper and lowercase letters, numbers, and symbols — ideally over 60 bits of entropy.",
-      },
-      {
-        q: "Can I test multiple passwords?",
-        a: "Yes, type or paste a new password any time to get an instant fresh analysis.",
       },
     ],
   },
