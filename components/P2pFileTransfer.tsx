@@ -2003,9 +2003,6 @@ export function P2pFileTransfer() {
                     <span className="text-xs font-semibold text-white light:text-slate-900">
                       Nearby Devices
                     </span>
-                    <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300 light:text-emerald-700">
-                      Same Wi-Fi
-                    </span>
                   </div>
                   {nearbyAvailable !== false && (
                     <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
@@ -2018,11 +2015,7 @@ export function P2pFileTransfer() {
                   </p>
                 ) : nearbyPeers.length === 0 ? (
                   <p className="text-xs leading-5 text-slate-400 light:text-slate-600">
-                    Scanning your Wi-Fi… Open{" "}
-                    <span className="font-mono text-slate-300 light:text-slate-800">
-                      toolversee.site/file-share
-                    </span>{" "}
-                    on your phone or laptop on the same network for one-tap sending.
+                    Scanning your Wi-Fi…
                   </p>
                 ) : (
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
