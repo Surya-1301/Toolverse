@@ -5,7 +5,7 @@
 [![Android app](https://img.shields.io/badge/Android-APK_download-3DDC84?logo=android&logoColor=white)](https://downloadtoolverse.dpdns.org/)
 [![License](https://img.shields.io/github/license/Surya-1301/Toolverse)](LICENSE)
 
-![Toolverse Home](public/og.png)
+![Toolverse Home](public/home.png)
 
 **Free online utilities — formatters, converters, generators, image tools, and sharing tools, right in your browser.**
 
