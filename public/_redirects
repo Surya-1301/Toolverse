@@ -18,6 +18,10 @@ http://www.toolversee.site/* https://toolversee.site/:splat 301
 /image-resizer /image-resizer-cropper/ 301
 /image-resizer/ /image-resizer-cropper/ 301
 
+# Truncated / typo URLs caught in Search Console
+/uuid-generat /uuid-generator/ 301
+/uuid-generat/ /uuid-generator/ 301
+
 # Deleted tools redirected to catalog
 /pdf-editor /tools/ 301
 /pdf-editor/ /tools/ 301

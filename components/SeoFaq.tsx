@@ -1,6 +1,7 @@
 /* Tool slug → breadcrumb parent trail. Centralized here so every tool page
    gets breadcrumbs without per-page edits (the tool layout already renders
    <SeoFaq>). */
+import Link from "next/link";
 import { toolSeo } from "@/lib/seoTools";
 
 const TOOL_CATEGORY: Record<string, { parent: string; parentUrl: string }> = {
@@ -58,6 +59,7 @@ const TOOL_CATEGORY: Record<string, { parent: string; parentUrl: string }> = {
   "http-request-tester": { parent: "Developer Tools", parentUrl: "/tools/developer-tools" },
   "text-compare": { parent: "Text Tools", parentUrl: "/tools/text-tools" },
   "email-phone-iban-validator": { parent: "Developer Tools", parentUrl: "/tools/developer-tools" },
+  "invoice-generator": { parent: "Developer Tools", parentUrl: "/tools/developer-tools" },
 };
 
 type SeoFaqProps = {
@@ -76,16 +78,50 @@ export default function SeoFaq({ faq, pageUrl, crumbs, pageName, heading, subhea
   const withSlash = (url: string) => (url.endsWith("/") ? url : `${url}/`);
   const normalizedPageUrl = pageUrl ? withSlash(pageUrl) : "";
 
+  const CORE_RELATED = [
+    "file-share",
+    "paste",
+    "url-shortener",
+    "image-host",
+    "qr-generator",
+    "image-compressor",
+    "json-formatter",
+    "ocr",
+  ];
+
+  const segments = pageUrl
+    .replace("https://toolversee.site/", "")
+    .replace("https://toolversee.site", "")
+    .split("/")
+    .filter(Boolean);
+  const currentSlug = segments[0] || "";
+  const isBlog = currentSlug === "blog";
+  const currentCategory = TOOL_CATEGORY[currentSlug];
+
+  // Build crawlable sibling <a href> links so Googlebot can discover related tools
+  const relatedSlugs = isBlog
+    ? []
+    : (
+        currentCategory
+          ? Object.entries(TOOL_CATEGORY)
+              .filter(([, meta]) => meta.parentUrl === currentCategory.parentUrl)
+              .map(([slug]) => slug)
+          : CORE_RELATED
+      )
+        .filter((slug) => slug !== currentSlug && Boolean(toolSeo[slug]))
+        .slice(0, 6);
+
+  const relatedTools = relatedSlugs.map((slug) => ({
+    slug,
+    name: toolSeo[slug].title.split(" - ")[0],
+    href: `/${slug}/`,
+  }));
+
   const trail =
     crumbs?.map((crumb) => ({ ...crumb, url: withSlash(crumb.url) })) ??
     (() => {
-      const segments = pageUrl
-        .replace("https://toolversee.site/", "")
-        .replace("https://toolversee.site", "")
-        .split("/")
-        .filter(Boolean);
-      const slug = segments[0] || "";
-      const category = TOOL_CATEGORY[slug];
+      const slug = currentSlug;
+      const category = currentCategory;
 
       const base: { name: string; url: string }[] = category
         ? [
@@ -196,6 +232,40 @@ export default function SeoFaq({ faq, pageUrl, crumbs, pageName, heading, subhea
             ))}
           </div>
         </section>
+      ) : null}
+
+      {relatedTools.length > 0 ? (
+        <nav
+          aria-label="Related tools"
+          className="mx-auto w-full max-w-6xl px-4 pb-12 sm:px-6 lg:px-8"
+        >
+          <div className="mx-auto max-w-3xl border-t border-white/[0.08] pt-8 light:border-slate-900/10">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-white light:text-slate-900">
+                {currentCategory
+                  ? `More ${currentCategory.parent}`
+                  : "Explore more tools"}
+              </h2>
+              <Link
+                href={currentCategory ? `${currentCategory.parentUrl}/` : "/tools/"}
+                className="text-xs font-semibold text-sky-400 hover:text-sky-300 light:text-sky-600 light:hover:text-sky-700"
+              >
+                View all →
+              </Link>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {relatedTools.map((tool) => (
+                <Link
+                  key={tool.slug}
+                  href={tool.href}
+                  className="rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-2 text-xs font-medium text-slate-300 transition hover:border-sky-400/40 hover:bg-white/[0.07] hover:text-white light:border-slate-900/10 light:bg-white light:text-slate-700 light:hover:border-sky-500/40 light:hover:text-slate-900"
+                >
+                  {tool.name}
+                </Link>
+              ))}
+            </div>
+          </div>
+        </nav>
       ) : null}
     </>
   );

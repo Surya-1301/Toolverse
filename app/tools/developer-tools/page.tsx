@@ -15,6 +15,7 @@ import {
   LockKeyhole,
   MapPin,
   Network,
+  Receipt,
   Send,
   ShieldCheck,
   Shuffle,
@@ -45,6 +46,13 @@ const tools = [
       "Generate realistic fake addresses with full user profiles (name, email, phone) for testing with multiple locale presets.",
     href: "/fake-address-generator/",
     icon: <MapPin className="h-6 w-6" />,
+  },
+  {
+    title: "Invoice & Receipt Generator",
+    description:
+      "Build clean printable/PDF invoices and receipts locally with logo, tax, and currency.",
+    href: "/invoice-generator/",
+    icon: <Receipt className="h-6 w-6" />,
   },
   {
     title: "UUID Generator",

@@ -766,6 +766,38 @@ export const toolSeo: Record<string, ToolSeo> = {
       },
     ],
   },
+  "invoice-generator": {
+    slug: "invoice-generator",
+    title: "Invoice & Receipt Generator - Free PDF Invoice Maker | Toolverse",
+    description:
+      "Create clean, printable PDF invoices and receipts locally in your browser with custom logo, tax (GST/VAT), discounts, and 12 currencies. Free, no signup, no watermark.",
+    faq: [
+      {
+        q: "Is the Invoice & Receipt Generator free with no watermark?",
+        a: "Yes. Every PDF you generate is completely free, watermark-free, and unlimited with no account or signup required.",
+      },
+      {
+        q: "Is my client or billing data uploaded to a server?",
+        a: "No. Everything runs 100% locally in your browser using pdf-lib, and your draft is auto-saved only in your browser's localStorage.",
+      },
+      {
+        q: "Can I add my own business logo and brand color?",
+        a: "Yes. Upload any PNG, JPG, WebP, or SVG logo and pick an accent color theme that styles both the live preview and exported PDF.",
+      },
+      {
+        q: "Which currencies and tax options are supported?",
+        a: "It supports 12 currencies (USD, INR, EUR, GBP, CAD, AUD, JPY, SGD, AED, CHF, BRL, MXN), customizable tax labels (Tax, GST, VAT, Sales Tax), percentage or flat discounts, shipping, and partial payment tracking.",
+      },
+      {
+        q: "Can I make both invoices and paid receipts?",
+        a: "Yes. Toggle between Invoice and Receipt modes at the top to switch labels, payment dates, and status badges automatically.",
+      },
+      {
+        q: "Does it work on mobile and in the Toolverse apps?",
+        a: "Yes. On smaller screens it provides a clean Edit / Live Preview switcher, and PDF downloads work natively across Web, Android, and iOS.",
+      },
+    ],
+  },
   "ip-lookup": {
     slug: "ip-lookup",
     title: "IP Lookup - Find IP Address Location Online",

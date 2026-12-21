@@ -213,6 +213,24 @@ export const COMMAND_ITEMS: CommandItem[] = [
     category: "Developer",
     keywords: ["random string", "token", "alphanumeric", "secret generator"],
   },
+  {
+    id: "invoice-generator",
+    title: "Invoice & Receipt Generator",
+    description: "Build clean printable/PDF invoices and receipts with logo, tax, and currency.",
+    href: "/invoice-generator/",
+    category: "Developer",
+    keywords: [
+      "invoice",
+      "receipt",
+      "pdf invoice",
+      "bill generator",
+      "gst invoice",
+      "vat invoice",
+      "billing",
+      "estimate",
+      "quote",
+    ],
+  },
 
   // --- Formatters & Minifiers ---
   {
