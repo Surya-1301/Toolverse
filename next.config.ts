@@ -13,6 +13,18 @@ const nextConfig: NextConfig = {
       sharp$: false,
       "onnxruntime-node$": false,
     };
+
+    // Prevent Webpack from emitting >25 MiB onnxruntime-web .wasm files into
+    // out/_next/static/media/ (Cloudflare Pages rejects assets over 25 MiB).
+    // @huggingface/transformers automatically loads them from jsDelivr CDN at runtime.
+    config.module.rules.push({
+      test: /ort-wasm.*\.wasm$/i,
+      type: "asset/resource",
+      generator: {
+        emit: false,
+      },
+    });
+
     return config;
   },
 };
