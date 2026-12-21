@@ -6,9 +6,8 @@ import {
   ArrowRight,
   Clapperboard,
   FileAudio,
-  Film,
-  Image as ImageIcon,
   Music,
+  MonitorUp,
 } from "lucide-react";
 import Link from "next/link";
 import { Container } from "@/components/Container";
@@ -89,6 +88,13 @@ const tools = [
       "Convert audio or extract MP3 from video files.",
     href: "/audio-converter/",
     icon: <FileAudio className="h-6 w-6" />,
+  },
+  {
+    title: "Screen Recorder",
+    description:
+      "Record your screen, window, or browser tab and download it as a WebM video.",
+    href: "/screen-recorder/",
+    icon: <MonitorUp className="h-6 w-6" />,
   },
 ];
 

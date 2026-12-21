@@ -8,12 +8,14 @@ type HowToUseProps = {
   title?: string;
   subtitle?: string;
   steps: HowToUseStep[];
+  mobileStepCount?: number;
 };
 
 export function HowToUse({
   title = "How to use",
   subtitle = "Follow these simple steps to use this tool.",
   steps,
+  mobileStepCount = 4,
 }: HowToUseProps) {
   const howToSchema = {
     "@context": "https://schema.org",
@@ -70,7 +72,7 @@ export function HowToUse({
 
       {/* Mobile: stacked horizontal cards with desktop-matching styles (only 4 most helpful steps on mobile & APK) */}
       <div className="mt-8 grid gap-4 sm:hidden">
-        {steps.slice(0, 4).map((step) => (
+        {steps.slice(0, mobileStepCount).map((step) => (
           <div
             key={step.title}
             className="apple-glass relative overflow-hidden flex items-center gap-4 rounded-2xl p-5 transition-all duration-200 hover:border-sky-400/40"
