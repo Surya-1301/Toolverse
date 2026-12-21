@@ -431,24 +431,22 @@
   @media(min-width:768px){
     .dl-layout{grid-template-columns:1fr auto;text-align:left;gap:2.5rem}
     .dl-layout .kicker{text-align:left}
-    .dl-layout .meta{margin-left:0;margin-right:0}
     .dl-layout .req-grid{margin-left:0;margin-right:0}
     .dl-layout .hash-box{margin-left:0;margin-right:0}
   }
-  .dl-card h2{font-size:1.95rem;font-weight:800;letter-spacing:-.025em;margin-bottom:.6rem}
-  .dl-card .meta{color:var(--text-2);max-width:32rem;margin:0 auto 1.65rem;font-size:.95rem}
+  .dl-card h2{font-size:1.95rem;font-weight:800;letter-spacing:-.025em;margin-bottom:1.4rem}
   .dl-card .fine{margin-top:1.25rem;font-size:.78rem;color:var(--text-3)}
   .dl-card .fine a{color:var(--accent-fg);text-decoration:none}
   .dl-card .fine a:hover{text-decoration:underline}
 
-  .req-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;max-width:34rem;margin:1.75rem auto 0;text-align:center}
-  @media(min-width:640px){.req-grid{grid-template-columns:repeat(4,1fr)}}
+  .req-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:.7rem;max-width:42rem;margin:1.75rem auto 0;text-align:center}
+  @media(min-width:640px){.req-grid{grid-template-columns:repeat(5,1fr)}}
   .req-grid div{
     border:1px solid var(--border);
     background:var(--card-inset);
-    border-radius:1rem;padding:.85rem .5rem;
+    border-radius:1rem;padding:.85rem .45rem;
   }
-  .req-grid b{display:block;font-size:1rem;font-weight:800;color:var(--text-1)}
+  .req-grid b{display:block;font-size:.96rem;font-weight:800;color:var(--text-1);white-space:nowrap}
   .req-grid span{font-size:.72rem;color:var(--text-3)}
 
   /* SHA-256 box */
@@ -751,7 +749,6 @@
         <div>
           <p class="kicker">Download</p>
           <h2>Get Toolverse for your phone</h2>
-          <p class="meta" id="dlMeta">Checking for the latest release…</p>
           <a class="btn-primary" id="dlMain" href="https://github.com/Surya-1301/Toolverse/releases/latest">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
             <span id="dlMainText">Finding latest version…</span>
@@ -770,6 +767,7 @@
             <div><b id="reqVer">…</b><span>Version</span></div>
             <div><b id="reqSize">…</b><span>APK size</span></div>
             <div><b>7.0+</b><span>Android</span></div>
+            <div><b id="reqDate">…</b><span>Released</span></div>
             <div><b>Free</b><span>No account</span></div>
           </div>
           <p class="fine">Found a problem with this build? <a href="https://github.com/Surya-1301/Toolverse/issues/new">Report a bug</a></p>
@@ -1121,12 +1119,9 @@
       var hv = document.getElementById("heroVer");
       if(hv && ver) hv.textContent = "· "+ver;
 
-      var meta = ver ? "Version "+ver : "Latest release";
-      if(apk) meta += " · "+fmtBytes(apk.size);
-      if(rel.published_at) meta += " · Released "+fmtDate(rel.published_at);
-      document.getElementById("dlMeta").textContent = meta;
       document.getElementById("reqVer").textContent = ver || "–";
       document.getElementById("reqSize").textContent = apk ? fmtBytes(apk.size) : "–";
+      document.getElementById("reqDate").textContent = rel.published_at ? fmtDate(rel.published_at) : "–";
 
       setQr(url, ver);
       updateJsonLd(rel, apk, url);
@@ -1184,9 +1179,9 @@
     .catch(function(){
       document.getElementById("dlTopText").textContent = "Download for Android";
       document.getElementById("dlMainText").textContent = "Download for Android";
-      document.getElementById("dlMeta").textContent = "Grab the latest APK directly from GitHub Releases.";
       document.getElementById("reqVer").textContent = "Latest";
       document.getElementById("reqSize").textContent = "GitHub";
+      document.getElementById("reqDate").textContent = "–";
       setQr(FALLBACK_REL_URL, "");
     });
 })();
