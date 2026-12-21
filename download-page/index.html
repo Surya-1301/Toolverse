@@ -198,20 +198,6 @@
     letter-spacing:-.015em;white-space:nowrap;
   }
   .nav-brand img{height:1.9rem;width:1.9rem;border-radius:.55rem;background:#fff;padding:.12rem;box-shadow:0 4px 12px rgba(0,0,0,.18)}
-  .nav-brand .tag{
-    display:none;
-    font-size:.66rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
-    color:var(--accent-fg);background:var(--accent-light);border:1px solid var(--accent-border);
-    border-radius:9999px;padding:.15rem .5rem;
-  }
-  @media(min-width:640px){.nav-brand .tag{display:inline-block}}
-  .nav-links{display:none;align-items:center;gap:1.35rem}
-  @media(min-width:768px){.nav-links{display:flex}}
-  .nav-links a{
-    text-decoration:none;font-size:.87rem;font-weight:500;color:var(--text-3);
-    transition:color .15s;
-  }
-  .nav-links a:hover{color:var(--text-1)}
   .nav-actions{display:flex;align-items:center;gap:.5rem}
   .nav-web{
     display:inline-flex;align-items:center;gap:.35rem;
@@ -660,14 +646,7 @@
     <a class="nav-brand" href="#top">
       <img src="icon.png" alt="">
       <span>Toolverse</span>
-      <span class="tag">Android</span>
     </a>
-    <nav class="nav-links" aria-label="Page sections">
-      <a href="#features">Features</a>
-      <a href="#download">Download</a>
-      <a href="#install">Install</a>
-      <a href="#faq">FAQ</a>
-    </nav>
     <div class="nav-actions">
       <a class="nav-web" href="https://toolversee.site/" target="_blank" rel="noopener noreferrer">Web App ↗</a>
       <button type="button" class="theme-btn" id="themeToggle" aria-label="Toggle color theme" title="Toggle light/dark mode">
