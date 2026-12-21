@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <!-- Toolverse download page | standalone static site | no build step -->
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#070a14">
+<meta name="theme-color" content="#070a14" id="metaThemeColor">
 <title>Download Toolverse for Android — Free Utility App</title>
 <meta name="description" content="Download the free Toolverse Android app. All 63 tools in your pocket — OCR, local AI background remover, invoice generator, direct P2P file sharing, media downloaders, image tools, formatters &amp; more. No sign-up.">
 <link rel="canonical" href="https://downloadtoolverse.dpdns.org/">
@@ -21,13 +21,68 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script>
+(function(){
+  try{
+    var t = localStorage.getItem("theme");
+    if(t !== "light" && t !== "dark"){
+      t = window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    }
+    document.documentElement.setAttribute("data-theme", t);
+    var m = document.getElementById("metaThemeColor");
+    if(m) m.setAttribute("content", t === "light" ? "#f1f5f9" : "#070a14");
+  }catch(e){
+    document.documentElement.setAttribute("data-theme", "dark");
+  }
+})();
+</script>
+<script type="application/ld+json" id="appJsonLd">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Toolverse",
+  "operatingSystem": "Android 7.0+",
+  "applicationCategory": "UtilitiesApplication",
+  "description": "Free open-source Android utility app with 63 tools — OCR, local AI background remover (WebGPU/WASM), invoice generator, direct P2P file sharing, media downloaders, image tools, formatters, converters, and more.",
+  "url": "https://downloadtoolverse.dpdns.org/",
+  "downloadUrl": "https://github.com/Surya-1301/Toolverse/releases/latest",
+  "image": "https://downloadtoolverse.dpdns.org/icon.png",
+  "license": "https://opensource.org/licenses/MIT",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Toolverse",
+    "url": "https://toolversee.site/"
+  },
+  "featureList": [
+    "63 utility tools in one app",
+    "Offline-ready on-device processing",
+    "Image to Text (OCR)",
+    "Local AI Background Remover (WebGPU/WASM)",
+    "Invoice & Receipt PDF Generator",
+    "Direct P2P File Sharing",
+    "Media Downloaders (YouTube, Music/MP3, Instagram, TikTok, X, Pinterest)",
+    "Formatters, Converters & Developer Tools"
+  ]
+}
+</script>
 <style>
-  :root{
+  :root,
+  [data-theme="dark"]{
     --bg:#070a14;
+    --bg-grad-1:rgba(56,189,248,.14);
+    --bg-grad-2:rgba(6,182,212,.09);
     --surface:#0c1222;
+    --header-bg:rgba(7,10,20,.78);
     --card:rgba(255,255,255,.04);
     --card-hover:rgba(255,255,255,.07);
+    --card-inset:rgba(7,10,20,.58);
     --border:rgba(255,255,255,.10);
     --border-strong:rgba(255,255,255,.18);
     --text-1:#f8fafc;
@@ -37,23 +92,68 @@
     --accent-deep:#0ea5e9;
     --accent-cyan:#06b6d4;
     --accent-fg:#bae6fd;
+    --accent-ink:#04101f;
     --accent-gradient:linear-gradient(135deg,#0ea5e9 0%,#38bdf8 50%,#06b6d4 100%);
     --accent-glow:rgba(56,189,248,.22);
     --accent-light:rgba(56,189,248,.10);
+    --accent-border:rgba(56,189,248,.32);
+    --dl-bg:linear-gradient(180deg,rgba(56,189,248,.10) 0%,rgba(255,255,255,.03) 100%);
+    --phone-frame:#162036;
+    --phone-bg:linear-gradient(180deg,#0c1222 0%,#070a14 100%);
+    --phone-bar-bg:rgba(12,18,34,.92);
+    --chip-bg:rgba(12,18,34,.90);
     --specular:linear-gradient(90deg,transparent 0%,rgba(255,255,255,.32) 50%,transparent 100%);
+    --shadow-card:none;
+    --ok:#34d399;
+    --warn-bg:rgba(56,189,248,.10);
   }
+  [data-theme="light"]{
+    --bg:#f1f5f9;
+    --bg-grad-1:rgba(14,165,233,.14);
+    --bg-grad-2:rgba(6,182,212,.09);
+    --surface:#ffffff;
+    --header-bg:rgba(241,245,249,.82);
+    --card:rgba(255,255,255,.78);
+    --card-hover:rgba(255,255,255,.96);
+    --card-inset:rgba(248,250,252,.92);
+    --border:rgba(15,23,42,.10);
+    --border-strong:rgba(15,23,42,.16);
+    --text-1:#0f172a;
+    --text-2:#334155;
+    --text-3:#475569;
+    --accent:#0284c7;
+    --accent-deep:#0369a1;
+    --accent-cyan:#0891b2;
+    --accent-fg:#0369a1;
+    --accent-ink:#ffffff;
+    --accent-gradient:linear-gradient(135deg,#0284c7 0%,#0ea5e9 55%,#0891b2 100%);
+    --accent-glow:rgba(14,165,233,.18);
+    --accent-light:rgba(2,132,199,.10);
+    --accent-border:rgba(2,132,199,.28);
+    --dl-bg:linear-gradient(180deg,rgba(14,165,233,.11) 0%,rgba(255,255,255,.88) 100%);
+    --phone-frame:#0f172a;
+    --phone-bg:linear-gradient(180deg,#ffffff 0%,#f1f5f9 100%);
+    --phone-bar-bg:rgba(255,255,255,.92);
+    --chip-bg:rgba(255,255,255,.94);
+    --specular:linear-gradient(90deg,transparent 0%,rgba(14,165,233,.32) 50%,transparent 100%);
+    --shadow-card:0 10px 30px -18px rgba(15,23,42,.20);
+    --ok:#059669;
+    --warn-bg:rgba(2,132,199,.08);
+  }
+
   *{margin:0;padding:0;box-sizing:border-box}
-  html{scroll-behavior:smooth}
+  html{scroll-behavior:smooth;scroll-padding-top:5rem}
   body{
     background:
-      radial-gradient(640px 420px at 50% -80px,rgba(56,189,248,.14),transparent 70%),
-      radial-gradient(480px 360px at 92% 18%,rgba(6,182,212,.09),transparent 72%),
+      radial-gradient(640px 420px at 50% -40px,var(--bg-grad-1),transparent 70%),
+      radial-gradient(480px 360px at 92% 18%,var(--bg-grad-2),transparent 72%),
       var(--bg);
     color:var(--text-1);
     font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
     line-height:1.6;
     -webkit-font-smoothing:antialiased;
     overflow-x:hidden;
+    transition:background-color .2s ease,color .2s ease;
   }
   .wrap{max-width:72rem;margin:0 auto;padding:0 1rem}
   @media(min-width:640px){.wrap{padding:0 1.5rem}}
@@ -66,6 +166,7 @@
     overflow:hidden;
     border:1px solid var(--border);
     background:var(--card);
+    box-shadow:var(--shadow-card);
     backdrop-filter:blur(18px);
     -webkit-backdrop-filter:blur(18px);
   }
@@ -75,18 +176,109 @@
     inset:0 0 auto 0;
     height:1px;
     background:var(--specular);
-    opacity:.45;
+    opacity:.48;
     pointer-events:none;
   }
 
+  /* sticky header */
+  header.site-nav{
+    position:sticky;top:0;z-index:50;
+    border-bottom:1px solid var(--border);
+    background:var(--header-bg);
+    backdrop-filter:blur(20px);
+    -webkit-backdrop-filter:blur(20px);
+  }
+  .nav-inner{
+    height:3.75rem;
+    display:flex;align-items:center;justify-content:space-between;gap:.75rem;
+  }
+  .nav-brand{
+    display:inline-flex;align-items:center;gap:.55rem;
+    text-decoration:none;font-weight:700;font-size:.98rem;
+    letter-spacing:-.015em;white-space:nowrap;
+  }
+  .nav-brand img{height:1.9rem;width:1.9rem;border-radius:.55rem;background:#fff;padding:.12rem;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+  .nav-brand .tag{
+    display:none;
+    font-size:.66rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+    color:var(--accent-fg);background:var(--accent-light);border:1px solid var(--accent-border);
+    border-radius:9999px;padding:.15rem .5rem;
+  }
+  @media(min-width:640px){.nav-brand .tag{display:inline-block}}
+  .nav-links{display:none;align-items:center;gap:1.35rem}
+  @media(min-width:768px){.nav-links{display:flex}}
+  .nav-links a{
+    text-decoration:none;font-size:.87rem;font-weight:500;color:var(--text-3);
+    transition:color .15s;
+  }
+  .nav-links a:hover{color:var(--text-1)}
+  .nav-actions{display:flex;align-items:center;gap:.5rem}
+  .nav-web{
+    display:inline-flex;align-items:center;gap:.35rem;
+    text-decoration:none;font-size:.82rem;font-weight:600;
+    color:var(--text-1);
+    border:1px solid var(--border-strong);
+    background:var(--card);
+    border-radius:9999px;padding:.45rem .85rem;
+    white-space:nowrap;
+    transition:background .15s,border-color .15s;
+  }
+  .nav-web:hover{background:var(--card-hover);border-color:var(--accent-border)}
+  .theme-btn{
+    display:inline-flex;align-items:center;justify-content:center;
+    height:2.15rem;width:2.15rem;border-radius:9999px;
+    border:1px solid var(--border-strong);
+    background:var(--card);color:var(--text-1);
+    cursor:pointer;
+    transition:background .15s,border-color .15s,transform .15s;
+  }
+  .theme-btn:hover{background:var(--card-hover);border-color:var(--accent-border)}
+  .theme-btn:active{transform:scale(.94)}
+  .theme-btn svg{height:1rem;width:1rem}
+  [data-theme="dark"] .ico-moon{display:none}
+  [data-theme="light"] .ico-sun{display:none}
+
+  /* iOS visitor banner */
+  .ios-banner{
+    display:none;
+    margin-top:1.25rem;
+    border:1px solid var(--accent-border);
+    background:var(--warn-bg);
+    border-radius:1.15rem;
+    padding:.9rem 1rem;
+    align-items:center;gap:.85rem;flex-wrap:wrap;
+  }
+  .ios-banner.show{display:flex}
+  .ios-banner .ios-ic{
+    height:2.25rem;width:2.25rem;flex-shrink:0;border-radius:.7rem;
+    background:var(--accent-light);border:1px solid var(--accent-border);
+    display:flex;align-items:center;justify-content:center;color:var(--accent);
+  }
+  .ios-banner .ios-ic svg{height:1.15rem;width:1.15rem}
+  .ios-banner .ios-copy{flex:1;min-width:12rem;font-size:.86rem;line-height:1.45;color:var(--text-2)}
+  .ios-banner .ios-copy strong{color:var(--text-1)}
+  .ios-banner .ios-actions{display:flex;align-items:center;gap:.5rem}
+  .ios-banner .ios-cta{
+    text-decoration:none;font-size:.8rem;font-weight:700;
+    background:var(--accent-gradient);color:var(--accent-ink);
+    padding:.5rem .95rem;border-radius:9999px;white-space:nowrap;
+  }
+  .ios-banner .ios-close{
+    height:1.9rem;width:1.9rem;border-radius:9999px;
+    border:1px solid var(--border-strong);background:transparent;
+    color:var(--text-3);cursor:pointer;font-size:1.1rem;line-height:1;
+    display:inline-flex;align-items:center;justify-content:center;
+  }
+  .ios-banner .ios-close:hover{color:var(--text-1);background:var(--card-hover)}
+
   /* hero */
-  .hero{position:relative;padding:3rem 0 1rem}
-  @media(min-width:640px){.hero{padding:4.25rem 0 1.5rem}}
+  .hero{position:relative;padding:2.5rem 0 1rem}
+  @media(min-width:640px){.hero{padding:3.5rem 0 1.5rem}}
   .hero-grid{display:grid;gap:3rem;align-items:center}
   @media(min-width:1024px){.hero-grid{grid-template-columns:1.1fr .9fr}}
   .badge{
     display:inline-flex;align-items:center;gap:.5rem;
-    border:1px solid rgba(56,189,248,.32);
+    border:1px solid var(--accent-border);
     background:var(--accent-light);
     border-radius:9999px;
     padding:.375rem 1rem;
@@ -96,37 +288,37 @@
     backdrop-filter:blur(12px);
   }
   .badge .dot{height:.45rem;width:.45rem;border-radius:9999px;background:var(--accent);box-shadow:0 0 10px var(--accent)}
-  .badge .ver{color:#fff}
+  .badge .ver{color:var(--text-1)}
   .appicon{
     height:5.75rem;width:5.75rem;border-radius:1.65rem;
     background:#fff;padding:.35rem;
-    box-shadow:0 20px 48px -12px rgba(14,165,233,.35),0 0 0 1px rgba(255,255,255,.15);
+    box-shadow:0 20px 48px -12px rgba(14,165,233,.32),0 0 0 1px rgba(15,23,42,.08);
     margin-bottom:1.5rem;
     display:block;
   }
   h1{font-size:2.4rem;font-weight:800;letter-spacing:-.035em;line-height:1.08;margin-bottom:1rem}
   @media(min-width:640px){h1{font-size:3.25rem}}
-  .lede{color:var(--text-3);font-size:1.08rem;max-width:31rem;margin-bottom:.75rem}
+  .lede{color:var(--text-3);font-size:1.06rem;max-width:31rem;margin-bottom:.75rem}
   .platform{color:var(--text-2);font-size:.875rem;font-weight:500;margin-bottom:2rem}
   .cta-row{display:flex;flex-direction:column;gap:.875rem;align-items:stretch}
   @media(min-width:640px){.cta-row{flex-direction:row;align-items:center}}
   .btn-primary{
     display:inline-flex;align-items:center;justify-content:center;gap:.65rem;
     background:var(--accent-gradient);
-    color:#04101f;
+    color:var(--accent-ink);
     font-weight:700;font-size:1.02rem;
     padding:.95rem 1.85rem;border-radius:9999px;
     text-decoration:none;
-    box-shadow:0 12px 32px -8px rgba(14,165,233,.5);
+    box-shadow:0 12px 30px -8px rgba(14,165,233,.48);
     transition:transform .16s ease,box-shadow .16s ease,filter .16s ease;
   }
-  .btn-primary:hover{transform:translateY(-2px);filter:brightness(1.06);box-shadow:0 16px 38px -8px rgba(56,189,248,.6)}
+  .btn-primary:hover{transform:translateY(-2px);filter:brightness(1.06);box-shadow:0 16px 36px -8px rgba(14,165,233,.58)}
   .btn-primary:active{transform:scale(.98)}
   .btn-primary svg{height:1.25rem;width:1.25rem}
   .btn-ghost{
     display:inline-flex;align-items:center;justify-content:center;gap:.5rem;
     border:1px solid var(--border-strong);
-    background:rgba(255,255,255,.04);
+    background:var(--card);
     color:var(--text-1);
     font-weight:600;font-size:.95rem;
     padding:.95rem 1.5rem;border-radius:9999px;
@@ -134,7 +326,7 @@
     backdrop-filter:blur(12px);
     transition:transform .16s ease,background .16s ease,border-color .16s ease;
   }
-  .btn-ghost:hover{transform:translateY(-2px);background:rgba(255,255,255,.08);border-color:rgba(56,189,248,.38)}
+  .btn-ghost:hover{transform:translateY(-2px);background:var(--card-hover);border-color:var(--accent-border)}
   .btn-ghost svg{height:1.15rem;width:1.15rem}
   .micro{margin-top:1.25rem;font-size:.78rem;color:var(--text-3)}
   .hero-text{text-align:center}
@@ -156,34 +348,34 @@
   /* phone */
   .phone-wrap{position:relative;width:280px;margin:0 auto}
   @media(min-width:640px){.phone-wrap{width:306px}}
-  .phone-glow{position:absolute;inset:-2rem;border-radius:3rem;background:var(--accent-glow);opacity:.45;filter:blur(64px)}
+  .phone-glow{position:absolute;inset:-2rem;border-radius:3rem;background:var(--accent-glow);opacity:.5;filter:blur(64px)}
   .phone{
     position:relative;overflow:hidden;border-radius:2.5rem;
-    border:6px solid #162036;
-    background:linear-gradient(180deg,#0c1222 0%,#070a14 100%);
-    box-shadow:0 32px 64px -20px rgba(0,0,0,.85),0 0 0 1px rgba(56,189,248,.16);
+    border:6px solid var(--phone-frame);
+    background:var(--phone-bg);
+    box-shadow:0 32px 64px -20px rgba(0,0,0,.55),0 0 0 1px var(--accent-border);
   }
   .notch{display:flex;justify-content:center;padding-top:.55rem}
-  .notch div{height:1.15rem;width:6.5rem;border-radius:9999px;background:#162036}
+  .notch div{height:1.15rem;width:6.5rem;border-radius:9999px;background:var(--phone-frame)}
   .phone-head{display:flex;align-items:center;gap:.55rem;padding:.75rem 1rem .55rem}
-  .phone-head img{height:2rem;width:2rem;border-radius:.55rem;background:#fff;padding:.1rem}
-  .phone-head b{font-size:.88rem;display:block;line-height:1.2}
+  .phone-head img{height:2rem;width:2rem;border-radius:.55rem;background:#fff;padding:.1rem;box-shadow:0 2px 8px rgba(0,0,0,.1)}
+  .phone-head b{font-size:.88rem;display:block;line-height:1.2;color:var(--text-1)}
   .phone-head small{font-size:.66rem;color:var(--text-3)}
   .phone-search{
     margin:0 1rem .75rem;border-radius:.75rem;padding:.5rem .75rem;
-    font-size:.7rem;background:rgba(255,255,255,.05);
+    font-size:.7rem;background:var(--card);
     border:1px solid var(--border);color:var(--text-3);
   }
   .tool-grid{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;padding:0 1rem 1rem}
   .tile{
     border:1px solid var(--border);
-    background:rgba(255,255,255,.04);
+    background:var(--card);
     border-radius:.85rem;padding:.7rem;
   }
   .tile .ic{
     height:1.95rem;width:1.95rem;border-radius:.55rem;
     background:var(--accent-light);
-    border:1px solid rgba(56,189,248,.18);
+    border:1px solid var(--accent-border);
     display:flex;align-items:center;justify-content:center;margin-bottom:.45rem;
   }
   .tile .ic svg{height:1rem;width:1rem;color:var(--accent)}
@@ -192,18 +384,19 @@
   .phone-bar{
     display:flex;justify-content:space-around;
     border-top:1px solid var(--border);
-    background:rgba(12,18,34,.9);
+    background:var(--phone-bar-bg);
     padding:.7rem 1rem;
   }
-  .phone-bar svg{height:1.2rem;width:1.2rem;color:#475569}
-  .phone-bar svg.on{color:var(--accent)}
+  .phone-bar svg{height:1.2rem;width:1.2rem;color:var(--text-3);opacity:.6}
+  .phone-bar svg.on{color:var(--accent);opacity:1}
   .chip{
     position:absolute;display:none;align-items:center;gap:.45rem;
     border:1px solid var(--border-strong);
-    background:rgba(12,18,34,.88);
+    background:var(--chip-bg);
+    color:var(--text-1);
     backdrop-filter:blur(14px);
     border-radius:9999px;padding:.45rem .85rem;
-    box-shadow:0 14px 28px rgba(0,0,0,.5);
+    box-shadow:0 14px 28px rgba(0,0,0,.22);
     font-size:.74rem;font-weight:600;white-space:nowrap;
   }
   @media(min-width:640px){.chip{display:inline-flex}}
@@ -213,7 +406,7 @@
 
   /* stats */
   .stats{
-    margin-top:4.5rem;border-radius:1.5rem;padding:2rem 1.5rem;
+    margin-top:4.25rem;border-radius:1.5rem;padding:2rem 1.5rem;
     display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;text-align:center;
   }
   @media(min-width:640px){.stats{grid-template-columns:repeat(4,1fr)}}
@@ -221,18 +414,18 @@
   .stats span{font-size:.85rem;color:var(--text-3)}
 
   /* sections */
-  section.block{margin-top:5.75rem;position:relative}
+  section.block{margin-top:5.5rem;position:relative}
   .kicker{text-align:center;font-size:.72rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--accent);margin-bottom:.75rem}
   h2.sec{text-align:center;font-size:1.9rem;font-weight:800;letter-spacing:-.025em;margin-bottom:2.75rem}
   .feat-grid{display:grid;gap:1.15rem}
   @media(min-width:640px){.feat-grid{grid-template-columns:1fr 1fr}}
   @media(min-width:1024px){.feat-grid{grid-template-columns:repeat(3,1fr)}}
   .feat{border-radius:1.25rem;padding:1.5rem;transition:transform .16s ease,background .16s ease,border-color .16s ease}
-  .feat:hover{transform:translateY(-4px);background:var(--card-hover);border-color:rgba(56,189,248,.3)}
+  .feat:hover{transform:translateY(-4px);background:var(--card-hover);border-color:var(--accent-border)}
   .feat .ic{
     height:2.85rem;width:2.85rem;border-radius:.85rem;
     background:var(--accent-light);
-    border:1px solid rgba(56,189,248,.22);
+    border:1px solid var(--accent-border);
     display:flex;align-items:center;justify-content:center;margin-bottom:1rem;
   }
   .feat .ic svg{height:1.4rem;width:1.4rem;color:var(--accent)}
@@ -241,25 +434,154 @@
 
   /* download card */
   .dl-card{
-    border:1px solid rgba(56,189,248,.3);
-    background:linear-gradient(180deg,rgba(56,189,248,.10) 0%,rgba(255,255,255,.03) 100%);
-    border-radius:2rem;padding:3rem 1.5rem;text-align:center;
+    border:1px solid var(--accent-border);
+    background:var(--dl-bg);
+    border-radius:2rem;padding:2.5rem 1.35rem;
   }
-  @media(min-width:640px){.dl-card{padding:3.25rem 3rem}}
-  .dl-card h2{font-size:1.95rem;font-weight:800;letter-spacing:-.025em;margin-bottom:.75rem}
-  .dl-card .meta{color:var(--text-2);max-width:30rem;margin:0 auto 2rem;font-size:.95rem}
-  .dl-card .fine{margin-top:1.5rem;font-size:.78rem;color:var(--text-3)}
+  @media(min-width:640px){.dl-card{padding:3rem 2.75rem}}
+  .dl-layout{
+    display:grid;gap:2rem;align-items:center;text-align:center;
+  }
+  @media(min-width:768px){
+    .dl-layout{grid-template-columns:1fr auto;text-align:left;gap:2.5rem}
+    .dl-layout .kicker{text-align:left}
+    .dl-layout .meta{margin-left:0;margin-right:0}
+    .dl-layout .req-grid{margin-left:0;margin-right:0}
+    .dl-layout .hash-box{margin-left:0;margin-right:0}
+  }
+  .dl-card h2{font-size:1.95rem;font-weight:800;letter-spacing:-.025em;margin-bottom:.6rem}
+  .dl-card .meta{color:var(--text-2);max-width:32rem;margin:0 auto 1.65rem;font-size:.95rem}
+  .dl-card .fine{margin-top:1.25rem;font-size:.78rem;color:var(--text-3)}
   .dl-card .fine a{color:var(--accent-fg);text-decoration:none}
   .dl-card .fine a:hover{text-decoration:underline}
-  .req-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;max-width:36rem;margin:2rem auto 0;text-align:center}
+
+  .req-grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem;max-width:34rem;margin:1.75rem auto 0;text-align:center}
   @media(min-width:640px){.req-grid{grid-template-columns:repeat(4,1fr)}}
   .req-grid div{
     border:1px solid var(--border);
-    background:rgba(7,10,20,.6);
-    border-radius:1rem;padding:.9rem .5rem;
+    background:var(--card-inset);
+    border-radius:1rem;padding:.85rem .5rem;
   }
-  .req-grid b{display:block;font-size:1.05rem;font-weight:800}
+  .req-grid b{display:block;font-size:1rem;font-weight:800;color:var(--text-1)}
   .req-grid span{font-size:.72rem;color:var(--text-3)}
+
+  /* SHA-256 box */
+  .hash-box{
+    display:none;
+    align-items:center;gap:.6rem;flex-wrap:wrap;
+    max-width:34rem;margin:1.15rem auto 0;
+    border:1px solid var(--border);
+    background:var(--card-inset);
+    border-radius:.9rem;padding:.55rem .75rem;
+    font-size:.73rem;
+  }
+  .hash-box.show{display:flex}
+  .hash-label{
+    font-weight:700;text-transform:uppercase;letter-spacing:.08em;
+    color:var(--ok);white-space:nowrap;display:inline-flex;align-items:center;gap:.3rem;
+  }
+  .hash-label svg{height:.88rem;width:.88rem}
+  .hash-val{
+    flex:1;min-width:8rem;
+    font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    color:var(--text-2);
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .hash-copy{
+    border:1px solid var(--border-strong);background:var(--card);color:var(--text-1);
+    font-family:inherit;font-size:.72rem;font-weight:600;
+    border-radius:.55rem;padding:.28rem .65rem;cursor:pointer;white-space:nowrap;
+    transition:background .15s,border-color .15s;
+  }
+  .hash-copy:hover{background:var(--card-hover);border-color:var(--accent-border)}
+
+  /* Desktop QR panel */
+  .qr-panel{
+    display:none;
+    flex-direction:column;align-items:center;gap:.65rem;
+    border:1px solid var(--border);
+    background:var(--card-inset);
+    border-radius:1.35rem;padding:1rem 1rem .9rem;
+    width:13.25rem;flex-shrink:0;
+    text-align:center;
+  }
+  @media(min-width:768px){.qr-panel{display:flex}}
+  .qr-frame{
+    width:10.5rem;height:10.5rem;
+    border-radius:.9rem;background:#fff;padding:.45rem;
+    box-shadow:0 10px 24px -10px rgba(0,0,0,.35);
+    display:flex;align-items:center;justify-content:center;
+  }
+  .qr-frame svg{width:100%;height:100%;display:block}
+  .qr-caption{font-size:.76rem;font-weight:600;color:var(--text-1);line-height:1.3}
+  .qr-sub{font-size:.7rem;color:var(--text-3);line-height:1.35}
+
+  /* Changelog & Previous releases */
+  .rel-panels{margin-top:2rem;display:grid;gap:.85rem;text-align:left}
+  .rel-details{
+    border:1px solid var(--border);
+    background:var(--card-inset);
+    border-radius:1.15rem;
+    overflow:hidden;
+  }
+  .rel-details summary{
+    list-style:none;cursor:pointer;
+    padding:.9rem 1.15rem;
+    display:flex;align-items:center;justify-content:space-between;gap:1rem;
+    font-size:.9rem;font-weight:700;color:var(--text-1);
+    user-select:none;
+  }
+  .rel-details summary::-webkit-details-marker{display:none}
+  .rel-details summary .sum-left{display:inline-flex;align-items:center;gap:.55rem}
+  .rel-details summary .sum-badge{
+    font-size:.68rem;font-weight:700;color:var(--accent-fg);
+    background:var(--accent-light);border:1px solid var(--accent-border);
+    border-radius:9999px;padding:.15rem .55rem;
+  }
+  .rel-details summary .chev{
+    font-size:1.1rem;color:var(--text-3);transition:transform .2s ease;line-height:1;
+  }
+  .rel-details[open] summary .chev{transform:rotate(45deg);color:var(--accent)}
+  .rel-body{
+    padding:0 1.15rem 1.15rem;
+    border-top:1px solid var(--border);
+    font-size:.86rem;color:var(--text-2);line-height:1.6;
+    max-height:20rem;overflow-y:auto;
+  }
+  .rel-body h3,.rel-body h4{font-size:.92rem;font-weight:700;color:var(--text-1);margin:.95rem 0 .4rem}
+  .rel-body p{margin:.55rem 0}
+  .rel-body ul{margin:.45rem 0 .55rem 1.25rem}
+  .rel-body li{margin:.25rem 0}
+  .rel-body code{
+    font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:.8em;padding:.1rem .35rem;border-radius:.35rem;
+    background:var(--card);border:1px solid var(--border);color:var(--accent-fg);
+  }
+  .rel-body a{color:var(--accent-fg);text-decoration:none}
+  .rel-body a:hover{text-decoration:underline}
+  .rel-foot{margin-top:.85rem;padding-top:.75rem;border-top:1px solid var(--border);font-size:.78rem}
+
+  .prev-list{padding:.25rem 1.15rem 1rem;border-top:1px solid var(--border)}
+  .prev-row{
+    display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;
+    padding:.7rem 0;border-bottom:1px solid var(--border);font-size:.84rem;
+  }
+  .prev-row:last-child{border-bottom:0;padding-bottom:.15rem}
+  .prev-info b{color:var(--text-1);margin-right:.5rem}
+  .prev-info span{color:var(--text-3);font-size:.78rem}
+  .prev-info .prev-hash{
+    display:block;font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:.68rem;color:var(--text-3);margin-top:.15rem;
+  }
+  .prev-dl{
+    text-decoration:none;font-size:.78rem;font-weight:600;
+    color:var(--accent-fg);
+    border:1px solid var(--accent-border);
+    background:var(--accent-light);
+    border-radius:9999px;padding:.35rem .8rem;white-space:nowrap;
+    transition:filter .15s;
+  }
+  .prev-dl:hover{filter:brightness(1.1)}
 
   /* steps */
   .steps-sub{text-align:center;color:var(--text-3);max-width:30rem;margin:-1.5rem auto 2.5rem}
@@ -268,7 +590,7 @@
   .step{border-radius:1.25rem;padding:1.5rem}
   .step .n{
     height:2.4rem;width:2.4rem;border-radius:9999px;
-    background:var(--accent-gradient);color:#04101f;
+    background:var(--accent-gradient);color:var(--accent-ink);
     font-weight:800;font-size:1.05rem;
     display:flex;align-items:center;justify-content:center;margin-bottom:1rem;
   }
@@ -278,7 +600,7 @@
   /* faq */
   .faq-narrow{max-width:48rem;margin:0 auto}
   .faq{border-radius:1.15rem;margin-bottom:.75rem;transition:border-color .16s ease,background .16s ease}
-  .faq.open{border-color:rgba(56,189,248,.35);background:var(--card-hover)}
+  .faq.open{border-color:var(--accent-border);background:var(--card-hover)}
   .faq button{
     width:100%;display:flex;align-items:center;justify-content:space-between;gap:1rem;
     background:none;border:0;color:var(--text-1);
@@ -291,13 +613,13 @@
     color:var(--text-2);font-size:1.1rem;line-height:1;
     transition:transform .2s ease,border-color .2s ease,color .2s ease;
   }
-  .faq.open button .plus{transform:rotate(45deg);border-color:rgba(56,189,248,.4);color:var(--accent)}
+  .faq.open button .plus{transform:rotate(45deg);border-color:var(--accent-border);color:var(--accent)}
   .faq .a{display:none;padding:0 1.25rem 1.2rem;font-size:.88rem;color:var(--text-3);line-height:1.6}
   .faq.open .a{display:block}
   .faq .a a{color:var(--accent-fg)}
 
   /* support */
-  .support{border-radius:2rem;padding:2.5rem 1.5rem;text-align:center;max-width:48rem;margin:5.75rem auto 5rem}
+  .support{border-radius:2rem;padding:2.5rem 1.5rem;text-align:center;max-width:48rem;margin:5.5rem auto 4.75rem}
   .support svg.bell{height:2rem;width:2rem;color:var(--accent);margin:0 auto 1rem;display:block}
   .support h2{font-size:1.55rem;font-weight:800;letter-spacing:-.02em;margin-bottom:.7rem}
   .support p{font-size:.9rem;color:var(--text-3);max-width:29rem;margin:0 auto 1.5rem}
@@ -332,7 +654,45 @@
 </head>
 <body>
 
-<div class="wrap">
+<!-- STICKY HEADER -->
+<header class="site-nav">
+  <div class="wrap nav-inner">
+    <a class="nav-brand" href="#top">
+      <img src="icon.png" alt="">
+      <span>Toolverse</span>
+      <span class="tag">Android</span>
+    </a>
+    <nav class="nav-links" aria-label="Page sections">
+      <a href="#features">Features</a>
+      <a href="#download">Download</a>
+      <a href="#install">Install</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="nav-web" href="https://toolversee.site/" target="_blank" rel="noopener noreferrer">Web App ↗</a>
+      <button type="button" class="theme-btn" id="themeToggle" aria-label="Toggle color theme" title="Toggle light/dark mode">
+        <svg class="ico-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.93 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+        <svg class="ico-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap" id="top">
+  <!-- iOS BANNER -->
+  <div class="ios-banner" id="iosBanner" role="region" aria-label="iPhone and iPad notice">
+    <div class="ios-ic" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>
+    </div>
+    <div class="ios-copy">
+      <strong>Using an iPhone or iPad?</strong> The APK is Android-only. Use Toolverse directly on <strong>toolversee.site</strong> in Safari, then tap Share → <strong>Add to Home Screen</strong> for the full app experience.
+    </div>
+    <div class="ios-actions">
+      <a class="ios-cta" href="https://toolversee.site/">Open Web App</a>
+      <button type="button" class="ios-close" id="iosClose" aria-label="Dismiss iPhone notice">×</button>
+    </div>
+  </div>
+
   <!-- HERO -->
   <div class="hero">
     <div class="glow" style="left:50%;top:-2rem;height:24rem;width:28rem;transform:translateX(-50%);background:var(--accent-glow);opacity:.45"></div>
@@ -378,11 +738,11 @@
           </div>
         </div>
         <div class="chip chip-1">
-          <svg viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" x2="12.01" y1="20" y2="20"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" x2="12.01" y1="20" y2="20"/></svg>
           P2P &amp; offline
         </div>
         <div class="chip chip-2">
-          <svg viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
           63 tools
         </div>
       </div>
@@ -398,46 +758,85 @@
   </div>
 
   <!-- FEATURES -->
-  <section class="block reveal">
+  <section class="block reveal" id="features">
     <p class="kicker">Features</p>
     <h2 class="sec">Your utility toolkit, everywhere</h2>
     <div class="feat-grid" id="featGrid"></div>
   </section>
 
   <!-- DOWNLOAD -->
-  <section class="block reveal">
+  <section class="block reveal" id="download">
     <div class="dl-card glass">
       <div class="glow" style="right:-5rem;top:-5rem;height:16rem;width:16rem;background:var(--accent-glow)"></div>
-      <p class="kicker">Download</p>
-      <h2>Get Toolverse for your phone</h2>
-      <p class="meta" id="dlMeta">Checking for the latest release…</p>
-      <a class="btn-primary" id="dlMain" href="https://github.com/Surya-1301/Toolverse/releases/latest">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
-        <span id="dlMainText">Finding latest version…</span>
-      </a>
-      <div class="req-grid">
-        <div><b id="reqVer">…</b><span>Version</span></div>
-        <div><b id="reqSize">…</b><span>APK size</span></div>
-        <div><b>7.0+</b><span>Android</span></div>
-        <div><b>Free</b><span>No account</span></div>
+      <div class="dl-layout">
+        <div>
+          <p class="kicker">Download</p>
+          <h2>Get Toolverse for your phone</h2>
+          <p class="meta" id="dlMeta">Checking for the latest release…</p>
+          <a class="btn-primary" id="dlMain" href="https://github.com/Surya-1301/Toolverse/releases/latest">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+            <span id="dlMainText">Finding latest version…</span>
+          </a>
+
+          <div class="hash-box" id="hashBox" aria-label="APK SHA-256 checksum">
+            <span class="hash-label">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+              SHA-256
+            </span>
+            <code class="hash-val" id="hashVal" title=""></code>
+            <button type="button" class="hash-copy" id="hashCopy">Copy</button>
+          </div>
+
+          <div class="req-grid">
+            <div><b id="reqVer">…</b><span>Version</span></div>
+            <div><b id="reqSize">…</b><span>APK size</span></div>
+            <div><b>7.0+</b><span>Android</span></div>
+            <div><b>Free</b><span>No account</span></div>
+          </div>
+          <p class="fine">Found a problem with this build? <a href="https://github.com/Surya-1301/Toolverse/issues/new">Report a bug</a></p>
+        </div>
+
+        <aside class="qr-panel" aria-label="Scan QR code to download APK">
+          <div class="qr-frame" id="qrFrame"></div>
+          <div class="qr-caption" id="qrCaption">Scan on your phone</div>
+          <div class="qr-sub">Starts downloading the latest APK directly from GitHub Releases.</div>
+        </aside>
       </div>
-      <p class="fine">Found a problem with this build? <a href="https://github.com/Surya-1301/Toolverse/issues/new">Report a bug</a></p>
+
+      <!-- LIVE CHANGELOG & PREVIOUS RELEASES -->
+      <div class="rel-panels" id="relPanels" style="display:none">
+        <details class="rel-details" id="changelogBox" open>
+          <summary>
+            <span class="sum-left">What's new <span class="sum-badge" id="changelogVer">Latest</span></span>
+            <span class="chev" aria-hidden="true">+</span>
+          </summary>
+          <div class="rel-body" id="changelogBody"></div>
+        </details>
+
+        <details class="rel-details" id="prevReleasesBox" style="display:none">
+          <summary>
+            <span class="sum-left">Previous releases <span class="sum-badge" id="prevCount">0</span></span>
+            <span class="chev" aria-hidden="true">+</span>
+          </summary>
+          <div class="prev-list" id="prevList"></div>
+        </details>
+      </div>
     </div>
   </section>
 
   <!-- INSTALL -->
-  <section class="block reveal">
+  <section class="block reveal" id="install">
     <h2 class="sec">Install in under a minute</h2>
     <p class="steps-sub">The app isn't on the Play Store yet, so you'll install it directly from GitHub Releases. It's quick and safe.</p>
     <div class="steps">
-      <div class="step glass"><div class="n">1</div><h3>Download the APK</h3><p>Tap the download button above to grab the latest APK file from GitHub Releases.</p></div>
+      <div class="step glass"><div class="n">1</div><h3>Download the APK</h3><p>Tap the download button above — or scan the QR code from your computer — to grab the latest APK.</p></div>
       <div class="step glass"><div class="n">2</div><h3>Allow the install</h3><p>Open the file. Android will ask you to allow installs from your browser — tap Allow.</p></div>
       <div class="step glass"><div class="n">3</div><h3>Install &amp; open</h3><p>Tap Install, then Open. That's it — all 63 tools are ready to use.</p></div>
     </div>
   </section>
 
   <!-- FAQ -->
-  <section class="block reveal">
+  <section class="block reveal" id="faq">
     <div class="faq-narrow">
       <p class="kicker">FAQ</p>
       <h2 class="sec">Questions, answered</h2>
@@ -455,7 +854,7 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
         Star on GitHub
       </a>
-      <a class="btn-ghost" href="https://github.com/Surya-1301/Toolverse/releases" style="border-color:rgba(56,189,248,.28);color:var(--accent-fg)">
+      <a class="btn-ghost" href="https://github.com/Surya-1301/Toolverse/releases" style="border-color:var(--accent-border);color:var(--accent-fg)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>
         Check for updates
       </a>
@@ -490,9 +889,43 @@
   </div>
 </footer>
 
+<script src="qr.min.js" defer></script>
 <script>
 (function(){
   var REPO = "Surya-1301/Toolverse";
+  var FALLBACK_REL_URL = "https://github.com/"+REPO+"/releases/latest";
+
+  /* ---- theme toggle ---- */
+  var themeBtn = document.getElementById("themeToggle");
+  if(themeBtn){
+    themeBtn.addEventListener("click", function(){
+      var cur = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+      var next = cur === "light" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", next);
+      var meta = document.getElementById("metaThemeColor");
+      if(meta) meta.setAttribute("content", next === "light" ? "#f1f5f9" : "#070a14");
+      try{ localStorage.setItem("theme", next); }catch(e){}
+    });
+  }
+
+  /* ---- iOS visitor banner ---- */
+  (function(){
+    var ua = navigator.userAgent || "";
+    var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    var dismissed = false;
+    try{ dismissed = sessionStorage.getItem("tv-ios-dismissed") === "1"; }catch(e){}
+    var banner = document.getElementById("iosBanner");
+    if(isIOS && !dismissed && banner){
+      banner.classList.add("show");
+    }
+    var close = document.getElementById("iosClose");
+    if(close && banner){
+      close.addEventListener("click", function(){
+        banner.classList.remove("show");
+        try{ sessionStorage.setItem("tv-ios-dismissed", "1"); }catch(e){}
+      });
+    }
+  })();
 
   /* ---- phone mockup tool tiles ---- */
   var tools = [
@@ -530,7 +963,7 @@
 
   /* ---- FAQ ---- */
   var faqs = [
-    ["Why does Android warn about an unknown developer?","The app isn't distributed through the Play Store yet, so Android shows a standard warning for APKs installed outside the store. Toolverse is open source — you can inspect every line of code on GitHub."],
+    ["Why does Android warn about an unknown developer?","The app isn't distributed through the Play Store yet, so Android shows a standard warning for APKs installed outside the store. Toolverse is open source — you can inspect every line of code on GitHub and verify the SHA-256 checksum shown above."],
     ["Is the app really free?","Yes — completely free, no sign-up, no ads, no premium tier. Toolverse is an open-source MIT-licensed project."],
     ["Does it work without the internet?","Mostly, yes. Formatters, converters, generators, OCR, invoice PDF generation, image tools, and local AI background removal (WebGPU/WASM) run on-device. Cloud file sharing, P2P signaling, URL shortening, and media downloaders need a connection."],
     ["Which Android versions are supported?","Android 7.0 (Nougat) and newer. If your phone was made in the last 8 years, you're covered."],
@@ -553,17 +986,11 @@
   /* ---- scroll reveal ---- */
   (function(){
     if(!("IntersectionObserver" in window)){ document.querySelectorAll(".reveal").forEach(function(e){e.classList.add("visible")}); return; }
-    var io = new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add("visible"); io.unobserve(e.target); } }); }, {threshold:.12});
+    var io = new IntersectionObserver(function(es){ es.forEach(function(e){ if(e.isIntersecting){ e.target.classList.add("visible"); io.unobserve(e.target); } }); }, {threshold:.1});
     document.querySelectorAll(".reveal").forEach(function(e){ io.observe(e); });
   })();
 
-  /* ---- GitHub stars ---- */
-  fetch("https://api.github.com/repos/"+REPO)
-    .then(function(r){ return r.ok ? r.json() : null; })
-    .then(function(d){ if(d && typeof d.stargazers_count === "number"){ document.getElementById("starCount").textContent = d.stargazers_count; } })
-    .catch(function(){ document.getElementById("starCount").textContent = "–"; });
-
-  /* ---- latest release from GitHub ---- */
+  /* ---- helpers ---- */
   function fmtBytes(b){
     if(!b) return "";
     var u=["B","KB","MB","GB"], i=0, v=b;
@@ -578,25 +1005,202 @@
     if(!tag) return "";
     return /^v/i.test(tag) ? tag : "v"+tag;
   }
-  fetch("https://api.github.com/repos/"+REPO+"/releases/latest")
+  function esc(s){
+    return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+  }
+  function renderInline(text){
+    var s = esc(text);
+    s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    return s;
+  }
+  function renderMarkdown(md){
+    var lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
+    var html = [];
+    var inList = false;
+    function closeList(){ if(inList){ html.push("</ul>"); inList = false; } }
+    for(var i = 0; i < lines.length; i++){
+      var line = lines[i].trim();
+      if(!line){ closeList(); continue; }
+      if(/^---+$/.test(line)){ closeList(); continue; }
+      var h = line.match(/^#{1,4}\s+(.*)$/);
+      if(h){ closeList(); html.push("<h3>"+renderInline(h[1])+"</h3>"); continue; }
+      var li = line.match(/^[-*]\s+(.*)$/) || line.match(/^\d+\.\s+(.*)$/);
+      if(li){
+        if(!inList){ html.push("<ul>"); inList = true; }
+        html.push("<li>"+renderInline(li[1])+"</li>");
+        continue;
+      }
+      closeList();
+      html.push("<p>"+renderInline(line)+"</p>");
+    }
+    closeList();
+    return html.join("");
+  }
+  function extractSha256(apk, rel){
+    if(apk && typeof apk.digest === "string"){
+      var d = apk.digest.trim().replace(/^sha256:/i, "");
+      if(/^[a-f0-9]{64}$/i.test(d)) return d.toLowerCase();
+    }
+    if(rel && typeof rel.body === "string"){
+      var m = rel.body.match(/sha-?256[:\s`]*([a-f0-9]{64})/i);
+      if(m) return m[1].toLowerCase();
+    }
+    return "";
+  }
+  function setQr(url, ver){
+    var frame = document.getElementById("qrFrame");
+    var cap = document.getElementById("qrCaption");
+    if(!frame) return;
+    function draw(){
+      if(window.ToolverseQR && typeof window.ToolverseQR.svg === "function"){
+        frame.innerHTML = window.ToolverseQR.svg(url, { margin: 2 });
+        if(cap) cap.textContent = ver ? "Scan to download "+ver : "Scan on your phone";
+        return true;
+      }
+      return false;
+    }
+    if(!draw()){
+      var tries = 0;
+      var timer = setInterval(function(){
+        tries++;
+        if(draw() || tries > 40) clearInterval(timer);
+      }, 100);
+    }
+  }
+  function showHash(hex){
+    var box = document.getElementById("hashBox");
+    var val = document.getElementById("hashVal");
+    var btn = document.getElementById("hashCopy");
+    if(!hex || !box || !val || !btn) return;
+    val.textContent = hex;
+    val.title = hex;
+    box.classList.add("show");
+    btn.onclick = function(){
+      function done(){
+        var prev = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(function(){ btn.textContent = prev; }, 1600);
+      }
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(hex).then(done).catch(function(){
+          var ta = document.createElement("textarea");
+          ta.value = hex; document.body.appendChild(ta); ta.select();
+          try{ document.execCommand("copy"); }catch(e){}
+          document.body.removeChild(ta); done();
+        });
+      }else{
+        var ta = document.createElement("textarea");
+        ta.value = hex; document.body.appendChild(ta); ta.select();
+        try{ document.execCommand("copy"); }catch(e){}
+        document.body.removeChild(ta); done();
+      }
+    };
+  }
+  function updateJsonLd(rel, apk, url){
+    var el = document.getElementById("appJsonLd");
+    if(!el) return;
+    try{
+      var data = JSON.parse(el.textContent);
+      if(rel.tag_name) data.softwareVersion = rel.tag_name;
+      if(url) data.downloadUrl = url;
+      if(apk && apk.size) data.fileSize = fmtBytes(apk.size);
+      if(rel.published_at) data.datePublished = rel.published_at;
+      el.textContent = JSON.stringify(data);
+    }catch(e){}
+  }
+
+  /* initial QR fallback before GitHub responds */
+  setQr(FALLBACK_REL_URL, "");
+
+  /* ---- GitHub stars ---- */
+  fetch("https://api.github.com/repos/"+REPO)
     .then(function(r){ return r.ok ? r.json() : null; })
-    .then(function(rel){
-      if(!rel) throw new Error("No release data");
+    .then(function(d){ if(d && typeof d.stargazers_count === "number"){ document.getElementById("starCount").textContent = d.stargazers_count; } })
+    .catch(function(){ document.getElementById("starCount").textContent = "–"; });
+
+  /* ---- Releases (single API call for latest + changelog + previous versions + SHA-256 + QR) ---- */
+  fetch("https://api.github.com/repos/"+REPO+"/releases?per_page=6")
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(list){
+      if(!Array.isArray(list) || !list.length) throw new Error("No releases");
+      var pub = list.filter(function(x){ return !x.draft && !x.prerelease; });
+      if(!pub.length) pub = list.filter(function(x){ return !x.draft; });
+      if(!pub.length) throw new Error("No published releases");
+
+      var rel = pub[0];
       var apk = (rel.assets||[]).filter(function(a){ return /\.apk$/i.test(a.name); })[0];
-      var url = apk ? apk.browser_download_url : "https://github.com/"+REPO+"/releases/latest";
+      var shaAsset = (rel.assets||[]).filter(function(a){ return /\.sha256(\.txt)?$/i.test(a.name); })[0];
+      var url = apk ? apk.browser_download_url : (rel.html_url || FALLBACK_REL_URL);
       var ver = fmtTag(rel.tag_name);
+
       document.getElementById("dlTop").href = url;
       document.getElementById("dlMain").href = url;
       document.getElementById("dlTopText").textContent = ver ? "Download "+ver+" APK" : "Download for Android";
       document.getElementById("dlMainText").textContent = ver ? "Download "+ver+" APK" : "Download for Android";
       var hv = document.getElementById("heroVer");
       if(hv && ver) hv.textContent = "· "+ver;
+
       var meta = ver ? "Version "+ver : "Latest release";
       if(apk) meta += " · "+fmtBytes(apk.size);
       if(rel.published_at) meta += " · Released "+fmtDate(rel.published_at);
       document.getElementById("dlMeta").textContent = meta;
       document.getElementById("reqVer").textContent = ver || "–";
       document.getElementById("reqSize").textContent = apk ? fmtBytes(apk.size) : "–";
+
+      setQr(url, ver);
+      updateJsonLd(rel, apk, url);
+
+      /* SHA-256 checksum (GitHub asset.digest, release body, or .sha256 asset) */
+      var sha = extractSha256(apk, rel);
+      if(sha){
+        showHash(sha);
+      }else if(shaAsset && shaAsset.browser_download_url){
+        fetch(shaAsset.browser_download_url)
+          .then(function(r){ return r.ok ? r.text() : ""; })
+          .then(function(txt){
+            var m = String(txt).match(/([a-f0-9]{64})/i);
+            if(m) showHash(m[1].toLowerCase());
+          })
+          .catch(function(){});
+      }
+
+      /* Changelog / What's new */
+      var panels = document.getElementById("relPanels");
+      var changelogBody = document.getElementById("changelogBody");
+      var changelogVer = document.getElementById("changelogVer");
+      if(rel.body && rel.body.trim()){
+        changelogVer.textContent = ver || "Latest";
+        changelogBody.innerHTML = renderMarkdown(rel.body) +
+          '<p class="rel-foot"><a href="'+esc(rel.html_url || FALLBACK_REL_URL)+'" target="_blank" rel="noopener noreferrer">View full release notes on GitHub ↗</a></p>';
+        panels.style.display = "grid";
+      }else{
+        document.getElementById("changelogBox").style.display = "none";
+      }
+
+      /* Previous releases */
+      var prev = pub.slice(1);
+      if(prev.length){
+        var prevBox = document.getElementById("prevReleasesBox");
+        var prevList = document.getElementById("prevList");
+        document.getElementById("prevCount").textContent = prev.length;
+        prevList.innerHTML = prev.map(function(pr){
+          var pApk = (pr.assets||[]).filter(function(a){ return /\.apk$/i.test(a.name); })[0];
+          var pUrl = pApk ? pApk.browser_download_url : (pr.html_url || FALLBACK_REL_URL);
+          var pVer = fmtTag(pr.tag_name);
+          var pSha = extractSha256(pApk, pr);
+          var details = [fmtDate(pr.published_at), pApk ? fmtBytes(pApk.size) : ""].filter(Boolean).join(" · ");
+          return '<div class="prev-row">'+
+            '<div class="prev-info"><b>'+esc(pVer || pr.name || "Release")+'</b><span>'+esc(details)+'</span>'+
+            (pSha ? '<span class="prev-hash">SHA-256: '+esc(pSha.slice(0,16))+'…'+esc(pSha.slice(-8))+'</span>' : '')+
+            '</div>'+
+            '<a class="prev-dl" href="'+esc(pUrl)+'">'+(pApk ? "Download APK" : "View release")+'</a>'+
+          '</div>';
+        }).join("");
+        prevBox.style.display = "block";
+        panels.style.display = "grid";
+      }
     })
     .catch(function(){
       document.getElementById("dlTopText").textContent = "Download for Android";
@@ -604,6 +1208,7 @@
       document.getElementById("dlMeta").textContent = "Grab the latest APK directly from GitHub Releases.";
       document.getElementById("reqVer").textContent = "Latest";
       document.getElementById("reqSize").textContent = "GitHub";
+      setQr(FALLBACK_REL_URL, "");
     });
 })();
 </script>
