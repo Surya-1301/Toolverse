@@ -21,7 +21,7 @@ No sign-up. Most tools run entirely on your device, so your input never leaves y
 
 ---
 
-## Mobile apps (Android & iOS)
+## Mobile apps
 ![Toolverse Download](public/app.png)
 
 Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 58 tools with offline-first client processing and native system integrations.
