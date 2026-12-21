@@ -357,9 +357,7 @@ export default function ToolsPage() {
         </h1>
 
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
-          Browse all available Toolverse tools for formatting, generating,
-          compressing, organizing, editing, converting, securing, hosting,
-          sharing, and shortening.
+          Browse all Toolverse tools — format, generate, compress, organize, edit, convert, secure, host, share.
         </p>
       </div>
 
