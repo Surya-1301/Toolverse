@@ -1,6 +1,6 @@
 // Toolverse Extension Popup Logic
 
-const BACKEND_BASE = "https://toolverse-backend.centralindia.cloudapp.azure.com";
+const BACKEND_BASE = "https://dl.toolversee.site";
 const YE_BACKEND_BASE = "https://toolverse-ye-api.onrender.com";
 const TOOLVERSE_WEB = "https://toolversee.site";
 

@@ -648,11 +648,25 @@ async Task DownloadMediaStreamAsync(string streamUrl, string destinationPath, IR
 }
 
 // ---- Download ----
+var preparedFiles = new ConcurrentDictionary<string, (string FilePath, string FileName, string ContentType, DateTime Expires)>();
 app.MapGet("/api/download", async (HttpContext ctx, CancellationToken ct) =>
 {
+    var q = ctx.Request.Query;
+    var preparedId = q["prepared"].FirstOrDefault();
+    if (!string.IsNullOrWhiteSpace(preparedId) && preparedFiles.TryRemove(preparedId, out var prep))
+    {
+        if (File.Exists(prep.FilePath) && prep.Expires > DateTime.UtcNow)
+        {
+            var s = new FileStream(prep.FilePath, FileMode.Open, FileAccess.Read, FileShare.None,
+                65536, FileOptions.DeleteOnClose);
+            return Results.File(s, prep.ContentType, prep.FileName);
+        }
+        return Results.Json(new { error = "Prepared file expired. Please try again." }, statusCode: 410);
+    }
+
     if (!RateOk(ctx, 20))
         return Results.Json(new { error = "Rate limited." }, statusCode: 429);
-    var q = ctx.Request.Query;
+    var prepareOnly = q["prepare"].FirstOrDefault() == "1";
     var url = q["url"].FirstOrDefault();
     var formatId = q["format_id"].FirstOrDefault();
     var qualityRaw = q["quality"].FirstOrDefault();
@@ -755,6 +769,11 @@ app.MapGet("/api/download", async (HttpContext ctx, CancellationToken ct) =>
                     try { File.Delete(inPath); } catch {}
             }
 
+            if (prepareOnly)
+            {
+                preparedFiles[id] = (outPath, $"{title}.{audioFormat}", "application/octet-stream", DateTime.UtcNow.AddMinutes(3));
+                return Results.Json(new { ok = true, prepared = id });
+            }
             var stream = new FileStream(outPath, FileMode.Open, FileAccess.Read, FileShare.None,
                 65536, FileOptions.DeleteOnClose);
             return Results.File(stream, "application/octet-stream", $"{title}.{audioFormat}");
@@ -888,6 +907,11 @@ app.MapGet("/api/download", async (HttpContext ctx, CancellationToken ct) =>
                 if (File.Exists(inVideo)) try { File.Delete(inVideo); } catch {}
                 if (File.Exists(inAudio)) try { File.Delete(inAudio); } catch {}
             }
+        }
+        if (prepareOnly)
+        {
+            preparedFiles[id] = (outVideo, $"{title}.mkv", "video/x-matroska", DateTime.UtcNow.AddMinutes(3));
+            return Results.Json(new { ok = true, prepared = id });
         }
         var vStream = new FileStream(outVideo, FileMode.Open, FileAccess.Read, FileShare.None,
             65536, FileOptions.DeleteOnClose);
