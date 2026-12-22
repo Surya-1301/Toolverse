@@ -83,8 +83,8 @@ const YT_COOKIES_KEY = "yt-visitor-cookies";
 
 export default function YoutubeDownloaderPage() {
   const [url, setUrl] = useState("");
-  // Private server: use YT backend (with cookies + yt-dlp) as primary YouTube endpoint
-  const serverUrl = PRIVATE_YT_BACKEND;
+  // Private server: use ye-backend (/ye) as primary YouTube endpoint, yt-backend as fallback
+  const serverUrl = PRIVATE_YE_BACKEND || PRIVATE_YT_BACKEND;
   const ytKey = PRIVATE_YT_KEY;
   const [activeServer, setActiveServer] = useState(serverUrl);
   const [loading, setLoading] = useState(false);
@@ -222,8 +222,11 @@ export default function YoutubeDownloaderPage() {
       return;
     }
     const normalizedUrl = `https://www.youtube.com/watch?v=${vid}`;
-    const base = serverUrl.trim().replace(/\/+$/, "");
-    const fallbackBase = PRIVATE_YE_BACKEND.trim().replace(/\/+$/, "");
+    const yeBase = PRIVATE_YE_BACKEND.trim().replace(/\/+$/, "");
+    const ytBase = PRIVATE_YT_BACKEND.trim().replace(/\/+$/, "");
+    const hasClip = Boolean(clipStart.trim() || clipEnd.trim());
+    const base = hasClip ? ytBase : (yeBase || ytBase);
+    const fallbackBase = hasClip ? yeBase : ytBase;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -262,11 +265,20 @@ export default function YoutubeDownloaderPage() {
   function serverDownloadHref(r: ServerResource): string {
     const vid = getVideoId(url.trim());
     const targetUrl = vid ? `https://www.youtube.com/watch?v=${vid}` : url.trim();
+    const hasClip = Boolean(clipStart.trim() || clipEnd.trim());
+    const ytBase = PRIVATE_YT_BACKEND.trim().replace(/\/+$/, "");
+    const curBase = activeServer.trim().replace(/\/+$/, "");
+    const useYtForClip = hasClip && curBase !== ytBase;
+    const downloadBase = useYtForClip ? ytBase : curBase;
     const params = new URLSearchParams({
       url: targetUrl,
-      format_id: r.id,
       audio: r.audioOnly ? "1" : "0",
     });
+    if (useYtForClip) {
+      if (!r.audioOnly && r.quality) params.set("quality", String(r.quality));
+    } else {
+      params.set("format_id", r.id);
+    }
     if (details?.title) params.set("title", details.title);
     if (clipStart.trim()) params.set("start", clipStart.trim());
     if (clipEnd.trim()) params.set("end", clipEnd.trim());
@@ -276,7 +288,7 @@ export default function YoutubeDownloaderPage() {
       // Base64: raw cookies.txt (tabs/newlines) does not belong in a URL.
       params.set("cookies", btoa(unescape(encodeURIComponent(cookies))));
     }
-    return `${activeServer.trim().replace(/\/+$/, "")}/api/download?${params.toString()}`;
+    return `${downloadBase}/api/download?${params.toString()}`;
   }
 
   async function handleDownload(r: ServerResource) {
