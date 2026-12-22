@@ -13,25 +13,8 @@ if (dns.setDefaultResultOrder) {
   dns.setDefaultResultOrder("ipv4first");
 }
 
-const PROXY_URL = (process.env.PROXY_URL || "").trim();
 const IG_PROXY_URL = (process.env.IG_PROXY_URL || "").trim();
-let proxyDispatcher = undefined;
 let igProxyDispatcher = undefined;
-let proxyInitError = null;
-
-if (PROXY_URL) {
-  try {
-    const { ProxyAgent } = require("undici");
-    proxyDispatcher = new ProxyAgent(PROXY_URL);
-    console.log(
-      "[proxy] Global fetch proxy enabled:",
-      PROXY_URL.replace(/:[^:@]+@/, ":***@"),
-    );
-  } catch (err) {
-    proxyInitError = err.message;
-    console.error("[proxy] Failed to initialize ProxyAgent:", err.message);
-  }
-}
 
 if (IG_PROXY_URL) {
   try {
@@ -56,7 +39,6 @@ async function httpsGet(urlStr, headers = {}) {
         ...headers,
       },
       signal: AbortSignal.timeout(8000),
-      ...(proxyDispatcher ? { dispatcher: proxyDispatcher } : {}),
     });
     const text = await res.text();
     return { status: res.status, text };
@@ -79,7 +61,6 @@ async function innertubePost(payload, headers = {}) {
         },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(10000),
-        ...(proxyDispatcher ? { dispatcher: proxyDispatcher } : {}),
       },
     );
     const text = await res.text();
@@ -435,7 +416,7 @@ function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
       : (options.noCookies ? null : (customCookiesPath || writableServerCookies));
     const effectiveProxy = options.noProxy
       ? ""
-      : (isIg ? (IG_PROXY_URL || PROXY_URL) : PROXY_URL);
+      : (isIg ? IG_PROXY_URL : "");
     const useProxy = Boolean(effectiveProxy);
     const geoArgs = (!isIg && !options.noGeo) ? ["--geo-bypass", "--geo-bypass-country", "IN"] : [];
     // Let yt-dlp choose per-client User-Agents for YouTube and Instagram;
@@ -972,7 +953,7 @@ function shortcodeToMediaId(code) {
 
 async function fetchInstagramApi(shortcode) {
   const mediaId = shortcodeToMediaId(shortcode);
-  const activeDispatcher = igProxyDispatcher || proxyDispatcher;
+  const activeDispatcher = igProxyDispatcher;
 
   const endpoints = [];
   if (mediaId) {
@@ -1437,7 +1418,7 @@ async function fetchInstagramDirect(url, allowPhotoFallback = false) {
   }
 
   const fetchEmbedHtml = async (useProxy) => {
-    const activeDispatcher = igProxyDispatcher || proxyDispatcher;
+    const activeDispatcher = igProxyDispatcher;
     const res = await fetch(`https://www.instagram.com/p/${shortcode}/embed/captioned/`, {
       headers: {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
@@ -1453,7 +1434,7 @@ async function fetchInstagramDirect(url, allowPhotoFallback = false) {
 
   try {
     let html = null;
-    const hasAnyProxy = Boolean(igProxyDispatcher || proxyDispatcher);
+    const hasAnyProxy = Boolean(igProxyDispatcher);
     if (hasAnyProxy) {
       try {
         html = await fetchEmbedHtml(true);
@@ -1513,7 +1494,7 @@ async function fetchInstagramDirect(url, allowPhotoFallback = false) {
     if (!videoUrl && !thumbnail) {
       // Direct GraphQL query fallback (supports photo posts, carousels, and reels)
       try {
-        const activeDispatcher = igProxyDispatcher || proxyDispatcher;
+        const activeDispatcher = igProxyDispatcher;
         const gqlUrl = `https://www.instagram.com/graphql/query/?doc_id=8845758582119845&variables=${encodeURIComponent(
           JSON.stringify({ shortcode })
         )}`;
@@ -1646,7 +1627,6 @@ app.get(["/", "/health"], (req, res) => {
     igEnvConfigured: Boolean(process.env.IG_SESSIONID || process.env.IG_COOKIES || process.env.IG_COOKIES_B64),
     hasServerCookieHeader: !!SERVER_COOKIE_HEADER,
     cookieHeaderLen: SERVER_COOKIE_HEADER ? SERVER_COOKIE_HEADER.length : 0,
-    hasProxy: !!process.env.PROXY_URL,
     hasIgProxy: !!process.env.IG_PROXY_URL,
     hasApify: Boolean(APIFY_API_TOKEN),
     cachedEntries: parseCache.size,
@@ -1705,12 +1685,12 @@ app.get("/api/test-embed", async (req, res) => {
     results.direct = { error: e.message };
   }
 
-  if (proxyDispatcher) {
+  if (igProxyDispatcher) {
     try {
       const r2 = await fetch(`https://www.instagram.com/p/${shortcode}/embed/captioned/`, {
         headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36" },
         signal: AbortSignal.timeout(6000),
-        dispatcher: proxyDispatcher,
+        dispatcher: igProxyDispatcher,
       });
       const t2 = await r2.text();
       results.proxy = { status: r2.status, len: t2.length, title: t2.match(/<title>(.*?)<\/title>/)?.[1] };
@@ -1786,7 +1766,7 @@ app.get("/api/diag", requireDebugEnabled, async (req, res) => {
       igCookieNames,
       igLinesMasked,
       hasIgSession: igCookieNames.includes("sessionid"),
-      hasProxy: Boolean(process.env.PROXY_URL),
+      hasIgProxy: Boolean(process.env.IG_PROXY_URL),
       ytDlpVersion,
       testResult,
     });
@@ -1845,7 +1825,7 @@ app.get("/api/debug-direct", requireDebugEnabled, async (req, res) => {
       logs.push({ client: client.clientName, exception: e.message });
     }
   }
-  res.json({ logs, hasProxy: !!process.env.PROXY_URL, proxyDispatcher: !!proxyDispatcher, proxyInitError, rawProxyUrl: process.env.PROXY_URL ? process.env.PROXY_URL.replace(/:[^:@]+@/, ":***@") : null });
+  res.json({ logs, hasIgProxy: !!process.env.IG_PROXY_URL });
 });
 
 app.get("/api/debug-player", requireDebugEnabled, async (req, res) => {
