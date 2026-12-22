@@ -16,7 +16,7 @@ import {
   listToolverseContainers,
   restartContainer,
 } from "./tools/dockerClient.js";
-import { runAzureSshCommand } from "./tools/sshClient.js";
+import { runAzureSshCommand, manageAzureEnv } from "./tools/sshClient.js";
 import {
   checkSsl,
   compressPdfBuffer,
@@ -248,7 +248,7 @@ function buildWelcomeText(): string {
     "• `/ip <ip>`, `/ssl <domain>`, `/http <url>` — Network tools",
     "• `/json`, `/jwt`, `/hash`, `/b64e`, `/b64d`, `/urlenc`, `/urldec`, `/regex`",
     "• `/uuid`, `/pass`, `/ts`, `/count`, `/case`, `/dedup`, `/color`, `/lorem`",
-    "• `/status`, `/logs`, `/restart`, `/sh <cmd>` — Azure server controls",
+    "• `/status`, `/logs`, `/restart`, `/env`, `/sh <cmd>` — Azure server controls",
     "",
     "*Tip:* Send any *photo*, *PDF/file*, or *URL* directly in chat for instant action buttons.",
   ].join("\n");
@@ -1533,6 +1533,76 @@ bot.command("restart", async (ctx) => {
   } catch (err) {
     await ctx.reply(`Error: ${(err as Error).message}`);
   }
+});
+
+bot.command("env", async (ctx) => {
+  if (!(await requireAdmin(ctx))) return;
+
+  const raw = getCommandArg(ctx);
+  if (!raw || /^(?:list|ls)$/i.test(raw)) {
+    try {
+      const output = await manageAzureEnv("list");
+      return ctx.reply(`\`\`\`\n${output}\n\`\`\``, { parse_mode: "Markdown" });
+    } catch (err) {
+      return ctx.reply(`Env Error: ${(err as Error).message}`);
+    }
+  }
+
+  const firstSpace = raw.search(/\s/);
+  const sub = (firstSpace === -1 ? raw : raw.slice(0, firstSpace)).toLowerCase();
+  const rest = (firstSpace === -1 ? "" : raw.slice(firstSpace + 1)).trim();
+
+  if (sub === "set" || sub === "add") {
+    if (!rest) {
+      return ctx.reply("Usage: `/env set KEY=VALUE` or `/env add KEY VALUE`", {
+        parse_mode: "Markdown",
+      });
+    }
+    let key = "";
+    let val = "";
+    const eqIdx = rest.indexOf("=");
+    const spIdx = rest.search(/\s/);
+    if (eqIdx > 0 && (spIdx === -1 || eqIdx < spIdx)) {
+      key = rest.slice(0, eqIdx).trim();
+      val = rest.slice(eqIdx + 1).trim();
+    } else if (spIdx > 0) {
+      key = rest.slice(0, spIdx).trim();
+      val = rest.slice(spIdx + 1).trim();
+    } else {
+      return ctx.reply("Usage: `/env set KEY=VALUE` or `/env add KEY VALUE`", {
+        parse_mode: "Markdown",
+      });
+    }
+    try {
+      const output = await manageAzureEnv("set", key, val);
+      return ctx.reply(`\`\`\`\n${output}\n\`\`\``, { parse_mode: "Markdown" });
+    } catch (err) {
+      return ctx.reply(`Env Error: ${(err as Error).message}`);
+    }
+  }
+
+  if (sub === "rm" || sub === "remove" || sub === "del" || sub === "delete" || sub === "unset") {
+    const key = rest.split(/\s+/)[0];
+    if (!key) {
+      return ctx.reply("Usage: `/env rm KEY`", { parse_mode: "Markdown" });
+    }
+    try {
+      const output = await manageAzureEnv("rm", key);
+      return ctx.reply(`\`\`\`\n${output}\n\`\`\``, { parse_mode: "Markdown" });
+    } catch (err) {
+      return ctx.reply(`Env Error: ${(err as Error).message}`);
+    }
+  }
+
+  return ctx.reply(
+    [
+      "Usage:",
+      "• `/env list` — List masked keys in `.env`",
+      "• `/env set KEY=VALUE` (or `/env add KEY VALUE`)",
+      "• `/env rm KEY` (or `/env remove KEY`)",
+    ].join("\n"),
+    { parse_mode: "Markdown" },
+  );
 });
 
 bot.command(["sh", "cmd"], async (ctx) => {
