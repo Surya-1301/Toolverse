@@ -87,6 +87,7 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
       { id: "status", name: "Server Status", usage: "/status" },
       { id: "logs", name: "Container Logs", usage: "/logs <yt-backend|image-backend|caddy|telegram-bot>" },
       { id: "restart", name: "Restart Service", usage: "/restart <yt-backend|image-backend|caddy|telegram-bot>" },
+      { id: "env", name: "Manage Server Env", usage: "/env <list|set KEY=VAL|rm KEY>" },
       { id: "sh", name: "Run Shell Command", usage: "/sh <command>" },
     ],
   },
