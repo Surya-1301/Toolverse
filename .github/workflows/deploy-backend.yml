@@ -6,7 +6,9 @@ on:
       - main
     paths:
       - "download-server/yt-backend/**"
+      - "download-server/ye-backend/**"
       - "download-server/Dockerfile.yt-backend"
+      - "Dockerfile.ye-backend"
       - "download-server/Caddyfile"
       - "download-server/docker-compose.yml"
       - "download-server/docker-compose.azure.yml"
@@ -31,5 +33,5 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
             cd download-server
-            docker compose -f docker-compose.azure.yml up -d --build yt-backend image-backend caddy telegram-bot
+            docker compose -f docker-compose.azure.yml up -d --build yt-backend ye-backend image-backend caddy telegram-bot
             docker exec toolverse-caddy caddy reload --config /etc/caddy/Caddyfile || true

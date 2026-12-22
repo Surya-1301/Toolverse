@@ -1,5 +1,5 @@
 {
-    email admin@toolversee.com
+    email contact.toolversee@gmail.com
 }
 
 toolverse-backend.centralindia.cloudapp.azure.com {
@@ -17,6 +17,16 @@ toolverse-backend.centralindia.cloudapp.azure.com {
 
     handle /api/pdf/* {
         reverse_proxy image-backend:10000 {
+            header_up Host {host}
+            header_up X-Real-IP {remote_host}
+            header_up X-Forwarded-For {remote_host}
+            header_up X-Forwarded-Proto {scheme}
+        }
+    }
+
+    # Forward YoutubeExplode requests to ye-backend container
+    handle_path /ye/* {
+        reverse_proxy ye-backend:3000 {
             header_up Host {host}
             header_up X-Real-IP {remote_host}
             header_up X-Forwarded-For {remote_host}
