@@ -526,11 +526,11 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
     : (timeoutMs || MAX_MS);
 
   if (isYt) {
-    const dumpFastArgs = isDump ? ["--retries", "1", "--extractor-retries", "1"] : [];
+    const dumpFastArgs = isDump ? ["--verbose", "--retries", "1", "--extractor-retries", "1"] : [];
     const attempts = (customCookiesPath || HAS_COOKIES)
       ? [
+          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
           { isYt: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
-          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
           // Fallback without cookies: android/ios clients skip formats when cookies are passed and don't need EJS
           { isYt: true, timeoutMs: isDump ? 15000 : effectiveTimeout, noCookies: true, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios"] },
         ]
