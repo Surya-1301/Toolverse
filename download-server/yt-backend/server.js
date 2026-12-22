@@ -432,8 +432,7 @@ function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
       "deno",
       "--js-runtimes",
       "node",
-      "--remote-components",
-      "ejs:github",
+      ...(options.noRemoteComponents ? [] : ["--remote-components", "ejs:github"]),
       ...(useProxy ? ["--proxy", effectiveProxy] : []),
       ...(cookiesToUse ? ["--cookies", cookiesToUse] : []),
       ...geoArgs,
@@ -527,27 +526,31 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
     : (timeoutMs || MAX_MS);
 
   if (isYt) {
+    const dumpFastArgs = isDump ? ["--retries", "1", "--extractor-retries", "1"] : [];
     const attempts = (customCookiesPath || HAS_COOKIES)
       ? [
-          { isYt: true, extraArgs: [] },
-          { isYt: true, extraArgs: ["--extractor-args", "youtube:player-client=web,web_safari"] },
-          { isYt: true, extraArgs: ["--extractor-args", "youtube:player-client=tv,web"] },
-          // Fallback without cookies: android/ios clients skip formats when cookies are passed
-          { isYt: true, noCookies: true, extraArgs: ["--extractor-args", "youtube:player-client=android,ios"] },
+          { isYt: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
+          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
+          // Fallback without cookies: android/ios clients skip formats when cookies are passed and don't need EJS
+          { isYt: true, timeoutMs: isDump ? 15000 : effectiveTimeout, noCookies: true, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios"] },
         ]
       : [
-          { isYt: true, extraArgs: [] },
-          { isYt: true, extraArgs: ["--extractor-args", "youtube:player-client=android,ios,web"] },
-          { isYt: true, extraArgs: ["--extractor-args", "youtube:player-client=mweb,web_safari"] },
-          { isYt: true, extraArgs: ["--extractor-args", "youtube:player-client=tv,web"] },
+          { isYt: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
+          { isYt: true, timeoutMs: isDump ? 20000 : effectiveTimeout, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios,web"] },
+          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
+          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
         ];
     let lastErr = null;
     for (const opts of attempts) {
       try {
-        return await runYtDlp(args, effectiveTimeout, customCookiesPath, opts);
+        return await runYtDlp(args, opts.timeoutMs || effectiveTimeout, customCookiesPath, opts);
       } catch (e) {
         lastErr = e;
-        if (String(e?.message || "").includes("timed out")) {
+        console.warn(
+          `[yt-dlp yt attempt failed (noCookies=${Boolean(opts.noCookies)})]:`,
+          (e && e.message) || e,
+        );
+        if (!isDump && String(e?.message || "").includes("timed out")) {
           break;
         }
       }
@@ -2916,7 +2919,7 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
   const isIg = /instagram\.com|instagr\.am/i.test(key);
 
   try {
-    const ytDlpArgs = ["--dump-json", "--no-warnings"];
+    const ytDlpArgs = ["--dump-json"];
     if (isIg) {
       ytDlpArgs.push("--ignore-no-formats-error");
     } else if (!key.includes("/stories/")) {
