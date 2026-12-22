@@ -22,11 +22,11 @@ export const CONFIG = {
   ),
   ytBackend: stripTrailingSlash(
     process.env.TOOLVERSE_YT_BACKEND,
-    "https://toolverse-backend.centralindia.cloudapp.azure.com",
+    "https://dl.toolversee.site",
   ),
   imageBackend: stripTrailingSlash(
     process.env.TOOLVERSE_IMAGE_BACKEND,
-    "https://toolverse-backend.centralindia.cloudapp.azure.com",
+    "https://dl.toolversee.site",
   ),
   adminIds: new Set(
     (process.env.ADMIN_TELEGRAM_IDS || "")

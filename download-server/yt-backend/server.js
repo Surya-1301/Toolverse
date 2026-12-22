@@ -3084,8 +3084,30 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
 });
 
 // Download a specific resource (or auto-pick by quality / audio flag).
+const preparedFiles = new Map();
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, v] of preparedFiles) {
+    if (v.expires < now) {
+      preparedFiles.delete(k);
+      fsp.unlink(v.filePath).catch(() => {});
+    }
+  }
+}, 60000).unref();
+
 app.get("/api/download", rateLimit(20), async (req, res) => {
-  const { url, format_id, quality, audio, audio_format, cookies, start, end } = req.query;
+  const { url, format_id, quality, audio, audio_format, cookies, start, end, prepare, prepared } = req.query;
+  if (prepared && typeof prepared === "string") {
+    const entry = preparedFiles.get(prepared);
+    if (entry && entry.expires > Date.now() && fs.existsSync(entry.filePath)) {
+      preparedFiles.delete(prepared);
+      const cleanup = () => fsp.unlink(entry.filePath).catch(() => {});
+      res.on("finish", cleanup);
+      res.on("close", cleanup);
+      return res.download(entry.filePath, entry.filename);
+    }
+    return res.status(410).json({ error: "Prepared file expired. Please try again." });
+  }
   if (!isValidUrl(url)) {
     return res.status(400).json({ error: "A valid video URL is required." });
   }
@@ -3358,6 +3380,11 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
 
     const ext = audioOnly ? af : "mkv";
     const filename = `${sanitizeFilename(title)}.${ext}`;
+    if (prepare === "1") {
+      if (tempCookiePath) fsp.unlink(tempCookiePath).catch(() => {});
+      preparedFiles.set(id, { filePath, filename, expires: Date.now() + 3 * 60 * 1000 });
+      return res.json({ ok: true, prepared: id });
+    }
     const cleanup = () => {
       if (tempCookiePath) fsp.unlink(tempCookiePath).catch(() => {});
       fsp.unlink(filePath).catch(() => {});

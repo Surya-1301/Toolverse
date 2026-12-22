@@ -3,7 +3,7 @@
 (function () {
   "use strict";
 
-  const BACKEND_BASE = "https://toolverse-backend.centralindia.cloudapp.azure.com";
+  const BACKEND_BASE = "https://dl.toolversee.site";
   const TOOLVERSE_WEB = "https://toolversee.site";
 
   function getYouTubeVideoId(url) {

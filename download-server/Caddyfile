@@ -2,7 +2,7 @@
     email contact.toolversee@gmail.com
 }
 
-toolverse-backend.centralindia.cloudapp.azure.com {
+dl.toolversee.site, toolverse-backend.centralindia.cloudapp.azure.com {
     encode gzip zstd
 
     # Forward image & PDF processing requests to image-backend container

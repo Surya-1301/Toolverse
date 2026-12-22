@@ -300,8 +300,25 @@ export default function YoutubeDownloaderPage() {
       if (isNative()) {
         await downloadFile(href, filename);
       } else {
+        let finalHref = href;
+        try {
+          const sep = href.includes("?") ? "&" : "?";
+          const prepRes = await apiFetch(`${href}${sep}prepare=1`);
+          const prepData = await prepRes.json().catch(() => null);
+          if (!prepRes.ok) {
+            throw new Error(prepData?.detail || prepData?.error || `Download failed (HTTP ${prepRes.status})`);
+          }
+          if (prepData?.prepared) {
+            const baseUrl = href.split("/api/download")[0];
+            finalHref = `${baseUrl}/api/download?prepared=${encodeURIComponent(prepData.prepared)}`;
+          }
+        } catch (prepErr) {
+          if (prepErr instanceof Error && /Download failed|Rate limited|expired|bot|sign in/i.test(prepErr.message)) {
+            throw prepErr;
+          }
+        }
         const link = document.createElement("a");
-        link.href = href;
+        link.href = finalHref;
         link.download = filename;
         link.rel = "noopener noreferrer";
         document.body.appendChild(link);
@@ -313,7 +330,7 @@ export default function YoutubeDownloaderPage() {
         err instanceof Error ? err.message : "Download request failed.",
       );
     } finally {
-      setTimeout(() => setDownloadingId(null), 4000);
+      setDownloadingId(null);
     }
   }
 
