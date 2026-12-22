@@ -130,7 +130,12 @@ if (!string.IsNullOrWhiteSpace(proxyUrl))
 var customHttpClient = new HttpClient(handler);
 customHttpClient.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
 
-var serverCookies = ParseVisitorCookies(Environment.GetEnvironmentVariable("COOKIES_B64"));
+var rawServerCookies = Environment.GetEnvironmentVariable("COOKIES_B64");
+if (string.IsNullOrWhiteSpace(rawServerCookies) && File.Exists("/app/cookies.txt"))
+{
+    rawServerCookies = File.ReadAllText("/app/cookies.txt");
+}
+var serverCookies = ParseVisitorCookies(rawServerCookies);
 var hasCookies = serverCookies.Count > 0;
 var youtube = hasCookies ? new YoutubeClient(customHttpClient, serverCookies) : new YoutubeClient(customHttpClient);
 Console.WriteLine($"[startup] toolverse-ye-backend loaded {serverCookies.Count} server cookies.");

@@ -13,7 +13,6 @@ services:
       - COOKIES_B64=${COOKIES_B64:-}
       - IG_SESSIONID=${IG_SESSIONID:-}
       - IG_COOKIES=${IG_COOKIES:-}
-      - PROXY_URL=${PROXY_URL:-}
       - IG_PROXY_URL=${IG_PROXY_URL:-}
       - APIFY_API_TOKEN=${APIFY_API_TOKEN:-}
     expose:
@@ -37,6 +36,8 @@ services:
       - CACHE_MIN=${CACHE_MIN:-10}
     expose:
       - "3000"
+    volumes:
+      - ./yt-backend/cookies.txt:/app/cookies.txt:ro
 
   image-backend:
     build:
