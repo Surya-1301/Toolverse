@@ -785,7 +785,7 @@ export default function YoutubeDownloaderPage() {
             <div className="flex items-center justify-between gap-2">
               <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300 light:text-slate-700">
                 <ImageIcon className="h-4 w-4 text-red-400" />
-                <span>Thumbnails (Instant · Client-side)</span>
+                <span>Thumbnails</span>
               </p>
             </div>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
