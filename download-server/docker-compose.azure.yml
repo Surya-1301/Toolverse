@@ -22,6 +22,22 @@ services:
       - ./yt-backend/cookies.txt:/app/cookies.txt
       - ./yt-backend/server.js:/app/server.js
 
+  ye-backend:
+    build:
+      context: ..
+      dockerfile: Dockerfile.ye-backend
+    container_name: toolverse-ye-backend
+    restart: unless-stopped
+    environment:
+      - PORT=3000
+      - CORS_ORIGIN=${CORS_ORIGIN:-*}
+      - API_KEY=${API_KEY:-}
+      - COOKIES_B64=${COOKIES_B64:-}
+      - MAX_MINUTES=${MAX_MINUTES:-10}
+      - CACHE_MIN=${CACHE_MIN:-10}
+    expose:
+      - "3000"
+
   image-backend:
     build:
       context: ../image-backend
@@ -60,6 +76,7 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       - yt-backend
+      - ye-backend
       - image-backend
 
   caddy:
@@ -78,6 +95,7 @@ services:
       - caddy_config:/config
     depends_on:
       - yt-backend
+      - ye-backend
       - image-backend
 
 volumes:
