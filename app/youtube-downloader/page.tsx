@@ -258,7 +258,7 @@ export default function YoutubeDownloaderPage() {
 
   function getResourceFilename(r: ServerResource): string {
     const safeTitle = sanitizeForFilename(details?.title || "video");
-    const ext = r.ext || (r.audioOnly ? "mp3" : "mp4");
+    const ext = r.audioOnly ? (r.ext || "mp3") : "mkv";
     return r.audioOnly ? `${safeTitle}.${ext}` : `${safeTitle}-${r.quality}p.${ext}`;
   }
 
@@ -300,17 +300,13 @@ export default function YoutubeDownloaderPage() {
       if (isNative()) {
         await downloadFile(href, filename);
       } else {
-        const res = await fetch(href);
-        if (!res.ok) throw new Error(`Download failed (HTTP ${res.status})`);
-        const blob = await res.blob();
-        const blobUrl = URL.createObjectURL(blob);
         const link = document.createElement("a");
-        link.href = blobUrl;
+        link.href = href;
         link.download = filename;
+        link.rel = "noopener noreferrer";
         document.body.appendChild(link);
         link.click();
         link.remove();
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
       }
     } catch (err) {
       setError(

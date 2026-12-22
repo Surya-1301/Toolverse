@@ -3241,12 +3241,14 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
     const cleanId = String(format_id).replace(/^ye_/, "");
     const isMuxed = cleanId === "18" || cleanId === "22";
     args = isMuxed
-      ? ["-f", cleanId]
+      ? ["-f", cleanId, "--remux-video", "mkv"]
       : [
           "-f",
           `${cleanId}+bestaudio/best`,
           "--merge-output-format",
-          "mp4",
+          "mkv",
+          "--remux-video",
+          "mkv",
         ];
   } else {
     const q = Math.max(144, Math.min(2160, parseInt(quality, 10) || 720));
@@ -3254,7 +3256,9 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
       "-f",
       `bv*[height<=${q}]+ba/b[height<=${q}]/b/best`,
       "--merge-output-format",
-      "mp4",
+      "mkv",
+      "--remux-video",
+      "mkv",
     ];
   }
 
@@ -3352,7 +3356,7 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
       }
     }
 
-    const ext = audioOnly ? af : "mp4";
+    const ext = audioOnly ? af : "mkv";
     const filename = `${sanitizeFilename(title)}.${ext}`;
     const cleanup = () => {
       if (tempCookiePath) fsp.unlink(tempCookiePath).catch(() => {});

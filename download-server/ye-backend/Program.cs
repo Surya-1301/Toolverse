@@ -671,7 +671,7 @@ app.MapGet("/api/download", async (HttpContext ctx, CancellationToken ct) =>
 
     try
     {
-        var data = await GetVideoDataAsync(url!, token, visitorCookies, bypassCache: true);
+        var data = await GetVideoDataAsync(url!, token, visitorCookies, bypassCache: false);
         var meta = data.Meta;
         var title = SanitizeFilename(meta.Title);
         var id = Guid.NewGuid().ToString("N")[..12];
@@ -789,13 +789,42 @@ app.MapGet("/api/download", async (HttpContext ctx, CancellationToken ct) =>
             throw new YoutubeExplodeException("No video stream available.");
         wantMuxed = videoStream is MuxedStreamInfo;
 
-        var outVideo = Path.Combine(tmpDir, $"tvdl-{id}.mp4");
+        var outVideo = Path.Combine(tmpDir, $"tvdl-{id}.mkv");
         if (wantMuxed)
         {
-            if (data.Source == "youtubeExplode")
-                await dlClient.Videos.Streams.DownloadAsync(videoStream, outVideo, null, token);
-            else
-                await DownloadMediaStreamAsync(videoStream.Url, outVideo, activeCookies, token);
+            var inMuxed = Path.Combine(tmpDir, $"inm-{id}.mp4");
+            try
+            {
+                if (data.Source == "youtubeExplode")
+                    await dlClient.Videos.Streams.DownloadAsync(videoStream, inMuxed, null, token);
+                else
+                    await DownloadMediaStreamAsync(videoStream.Url, inMuxed, activeCookies, token);
+
+                using var proc = new System.Diagnostics.Process();
+                proc.StartInfo.FileName = ffmpegPath;
+                proc.StartInfo.ArgumentList.Add("-y");
+                proc.StartInfo.ArgumentList.Add("-i");
+                proc.StartInfo.ArgumentList.Add(inMuxed);
+                proc.StartInfo.ArgumentList.Add("-c");
+                proc.StartInfo.ArgumentList.Add("copy");
+                proc.StartInfo.ArgumentList.Add(outVideo);
+                proc.StartInfo.RedirectStandardError = true;
+                proc.StartInfo.UseShellExecute = false;
+                proc.StartInfo.CreateNoWindow = true;
+                proc.Start();
+                var stderrTask = proc.StandardError.ReadToEndAsync(token);
+                await proc.WaitForExitAsync(token);
+                var stderr = await stderrTask;
+                if (!File.Exists(outVideo) || new FileInfo(outVideo).Length == 0)
+                {
+                    var errTail = stderr.Length > 500 ? stderr[^500..] : stderr;
+                    throw new YoutubeExplodeException($"FFmpeg remux failed (exit {proc.ExitCode}): {errTail.Replace("\r", "").Replace("\n", " ")}");
+                }
+            }
+            finally
+            {
+                if (File.Exists(inMuxed)) try { File.Delete(inMuxed); } catch {}
+            }
         }
         else
         {
@@ -808,49 +837,50 @@ app.MapGet("/api/download", async (HttpContext ctx, CancellationToken ct) =>
             {
                 if (data.Source == "youtubeExplode")
                 {
-                    await dlClient.Videos.Streams.DownloadAsync(videoStream, inVideo, null, token);
-                    if (audio is not null)
-                        await dlClient.Videos.Streams.DownloadAsync(audio, inAudio, null, token);
+                    var vTask = dlClient.Videos.Streams.DownloadAsync(videoStream, inVideo, null, token).AsTask();
+                    var aTask = audio is not null
+                        ? dlClient.Videos.Streams.DownloadAsync(audio, inAudio, null, token).AsTask()
+                        : Task.CompletedTask;
+                    await Task.WhenAll(vTask, aTask);
                 }
                 else
                 {
-                    await DownloadMediaStreamAsync(videoStream.Url, inVideo, activeCookies, token);
-                    if (audio is not null)
-                        await DownloadMediaStreamAsync(audio.Url, inAudio, activeCookies, token);
+                    var vTask = DownloadMediaStreamAsync(videoStream.Url, inVideo, activeCookies, token);
+                    var aTask = audio is not null
+                        ? DownloadMediaStreamAsync(audio.Url, inAudio, activeCookies, token)
+                        : Task.CompletedTask;
+                    await Task.WhenAll(vTask, aTask);
                 }
 
+                using var proc = new System.Diagnostics.Process();
+                proc.StartInfo.FileName = ffmpegPath;
+                proc.StartInfo.ArgumentList.Add("-y");
+                proc.StartInfo.ArgumentList.Add("-i");
+                proc.StartInfo.ArgumentList.Add(inVideo);
                 if (audio is not null)
                 {
-                    using var proc = new System.Diagnostics.Process();
-                    proc.StartInfo.FileName = ffmpegPath;
-                    proc.StartInfo.ArgumentList.Add("-y");
-                    proc.StartInfo.ArgumentList.Add("-i");
-                    proc.StartInfo.ArgumentList.Add(inVideo);
                     proc.StartInfo.ArgumentList.Add("-i");
                     proc.StartInfo.ArgumentList.Add(inAudio);
-                    proc.StartInfo.ArgumentList.Add("-c:v");
-                    proc.StartInfo.ArgumentList.Add("copy");
-                    proc.StartInfo.ArgumentList.Add("-c:a");
-                    proc.StartInfo.ArgumentList.Add("aac");
-                    proc.StartInfo.ArgumentList.Add("-movflags");
-                    proc.StartInfo.ArgumentList.Add("+faststart");
-                    proc.StartInfo.ArgumentList.Add(outVideo);
-                    proc.StartInfo.RedirectStandardError = true;
-                    proc.StartInfo.UseShellExecute = false;
-                    proc.StartInfo.CreateNoWindow = true;
-                    proc.Start();
-                    var stderrTask = proc.StandardError.ReadToEndAsync(token);
-                    await proc.WaitForExitAsync(token);
-                    var stderr = await stderrTask;
-                    if (!File.Exists(outVideo) || new FileInfo(outVideo).Length == 0)
-                    {
-                        var errTail = stderr.Length > 500 ? stderr[^500..] : stderr;
-                        throw new YoutubeExplodeException($"FFmpeg muxing failed (exit {proc.ExitCode}): {errTail.Replace("\r", "").Replace("\n", " ")}");
-                    }
                 }
-                else
+                proc.StartInfo.ArgumentList.Add("-c:v");
+                proc.StartInfo.ArgumentList.Add("copy");
+                if (audio is not null)
                 {
-                    File.Move(inVideo, outVideo, overwrite: true);
+                    proc.StartInfo.ArgumentList.Add("-c:a");
+                    proc.StartInfo.ArgumentList.Add("copy");
+                }
+                proc.StartInfo.ArgumentList.Add(outVideo);
+                proc.StartInfo.RedirectStandardError = true;
+                proc.StartInfo.UseShellExecute = false;
+                proc.StartInfo.CreateNoWindow = true;
+                proc.Start();
+                var stderrTask = proc.StandardError.ReadToEndAsync(token);
+                await proc.WaitForExitAsync(token);
+                var stderr = await stderrTask;
+                if (!File.Exists(outVideo) || new FileInfo(outVideo).Length == 0)
+                {
+                    var errTail = stderr.Length > 500 ? stderr[^500..] : stderr;
+                    throw new YoutubeExplodeException($"FFmpeg muxing failed (exit {proc.ExitCode}): {errTail.Replace("\r", "").Replace("\n", " ")}");
                 }
             }
             finally
@@ -861,7 +891,7 @@ app.MapGet("/api/download", async (HttpContext ctx, CancellationToken ct) =>
         }
         var vStream = new FileStream(outVideo, FileMode.Open, FileAccess.Read, FileShare.None,
             65536, FileOptions.DeleteOnClose);
-        return Results.File(vStream, "application/octet-stream", $"{title}.mp4");
+        return Results.File(vStream, "video/x-matroska", $"{title}.mkv");
     }
     catch (Exception ex) when (ex is YoutubeExplodeException or OperationCanceledException or ArgumentException or FormatException or HttpRequestException or IOException)
     {
