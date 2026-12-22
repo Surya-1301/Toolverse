@@ -13,23 +13,8 @@ if (dns.setDefaultResultOrder) {
   dns.setDefaultResultOrder("ipv4first");
 }
 
-const PROXY_URL = (process.env.PROXY_URL || "").trim();
 const IG_PROXY_URL = (process.env.IG_PROXY_URL || "").trim();
-let proxyDispatcher = undefined;
 let igProxyDispatcher = undefined;
-
-if (PROXY_URL) {
-  try {
-    const { ProxyAgent } = require("undici");
-    proxyDispatcher = new ProxyAgent(PROXY_URL);
-    console.log(
-      "[proxy] Metadata fetch proxy enabled:",
-      PROXY_URL.replace(/:[^:@]+@/, ":***@"),
-    );
-  } catch (err) {
-    console.error("[proxy] Failed to initialize ProxyAgent:", err.message);
-  }
-}
 
 if (IG_PROXY_URL) {
   try {
@@ -54,7 +39,6 @@ async function httpsGet(urlStr, headers = {}) {
         ...headers,
       },
       signal: AbortSignal.timeout(8000),
-      ...(proxyDispatcher ? { dispatcher: proxyDispatcher } : {}),
     });
     const text = await res.text();
     return { status: res.status, text };
@@ -77,7 +61,6 @@ async function innertubePost(payload, headers = {}) {
         },
         body: JSON.stringify(payload),
         signal: AbortSignal.timeout(10000),
-        ...(proxyDispatcher ? { dispatcher: proxyDispatcher } : {}),
       },
     );
     const text = await res.text();
@@ -431,12 +414,9 @@ function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
     const cookiesToUse = isIg
       ? null
       : (options.noCookies ? null : (customCookiesPath || writableServerCookies));
-    // Only route metadata (--dump-json) through PROXY_URL; downloads always run directly with cookies.
-    const isDumpCall = args.includes("--dump-json");
-    const defaultNoProxy = !isDumpCall && !isIg;
-    const effectiveProxy = (options.noProxy ?? defaultNoProxy)
+    const effectiveProxy = options.noProxy
       ? ""
-      : (isIg ? (IG_PROXY_URL || PROXY_URL) : PROXY_URL);
+      : (isIg ? IG_PROXY_URL : "");
     const useProxy = Boolean(effectiveProxy);
     const geoArgs = (!isIg && !options.noGeo) ? ["--geo-bypass", "--geo-bypass-country", "IN"] : [];
     // Let yt-dlp choose per-client User-Agents for YouTube and Instagram;
@@ -547,41 +527,27 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
     : (timeoutMs || MAX_MS);
 
   if (isYt) {
-    const forceNoProxy = !isDump;
-    const dumpFastArgs = isDump ? ["--retries", "1", "--extractor-retries", "1"] : [];
-    const perAttemptTimeout = isDump ? 25000 : effectiveTimeout;
     const attempts = (customCookiesPath || HAS_COOKIES)
       ? [
-          { isYt: true, noProxy: forceNoProxy, extraArgs: [...dumpFastArgs] },
-          { isYt: true, noProxy: forceNoProxy, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web,web_safari"] },
-          { isYt: true, noProxy: forceNoProxy, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
+          { isYt: true, extraArgs: [] },
+          { isYt: true, extraArgs: ["--extractor-args", "youtube:player-client=web,web_safari"] },
+          { isYt: true, extraArgs: ["--extractor-args", "youtube:player-client=tv,web"] },
           // Fallback without cookies: android/ios clients skip formats when cookies are passed
-          { isYt: true, noProxy: forceNoProxy, noCookies: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios"] },
-          ...(isDump && PROXY_URL ? [
-            { isYt: true, noProxy: true, extraArgs: [...dumpFastArgs] },
-            { isYt: true, noProxy: true, noCookies: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios"] },
-          ] : []),
+          { isYt: true, noCookies: true, extraArgs: ["--extractor-args", "youtube:player-client=android,ios"] },
         ]
       : [
-          { isYt: true, noProxy: forceNoProxy, extraArgs: [...dumpFastArgs] },
-          { isYt: true, noProxy: forceNoProxy, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios,web"] },
-          { isYt: true, noProxy: forceNoProxy, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
-          { isYt: true, noProxy: forceNoProxy, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
-          ...(isDump && PROXY_URL ? [
-            { isYt: true, noProxy: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios"] },
-          ] : []),
+          { isYt: true, extraArgs: [] },
+          { isYt: true, extraArgs: ["--extractor-args", "youtube:player-client=android,ios,web"] },
+          { isYt: true, extraArgs: ["--extractor-args", "youtube:player-client=mweb,web_safari"] },
+          { isYt: true, extraArgs: ["--extractor-args", "youtube:player-client=tv,web"] },
         ];
     let lastErr = null;
     for (const opts of attempts) {
       try {
-        return await runYtDlp(args, perAttemptTimeout, customCookiesPath, opts);
+        return await runYtDlp(args, effectiveTimeout, customCookiesPath, opts);
       } catch (e) {
         lastErr = e;
-        console.warn(
-          `[yt-dlp yt attempt failed (isDump=${isDump}, noProxy=${Boolean(opts.noProxy)}, noCookies=${Boolean(opts.noCookies)})]:`,
-          (e && e.message) || e,
-        );
-        if (!isDump && String(e?.message || "").includes("timed out")) {
+        if (String(e?.message || "").includes("timed out")) {
           break;
         }
       }
@@ -617,10 +583,8 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
     throw preferredErr || lastErr;
   }
 
-  // Non-YouTube, non-Instagram: only use proxy for --dump-json metadata, never for media downloads
-  return await runYtDlp(args, effectiveTimeout, customCookiesPath, {
-    noProxy: !isDump,
-  });
+  // Non-YouTube, non-Instagram
+  return await runYtDlp(args, effectiveTimeout, customCookiesPath);
 }
 
 function isValidUrl(u) {
