@@ -13,6 +13,7 @@ services:
       - COOKIES_B64=${COOKIES_B64:-}
       - IG_SESSIONID=${IG_SESSIONID:-}
       - IG_COOKIES=${IG_COOKIES:-}
+      - PROXY_URL=${PROXY_URL:-}
       - IG_PROXY_URL=${IG_PROXY_URL:-}
       - APIFY_API_TOKEN=${APIFY_API_TOKEN:-}
     expose:
@@ -32,6 +33,7 @@ services:
       - CORS_ORIGIN=${CORS_ORIGIN:-*}
       - API_KEY=${API_KEY:-}
       - COOKIES_B64=${COOKIES_B64:-}
+      - PROXY_URL=${PROXY_URL:-}
       - MAX_MINUTES=${MAX_MINUTES:-10}
       - CACHE_MIN=${CACHE_MIN:-10}
     expose:
