@@ -1,7 +1,7 @@
 // Toolverse Extension Popup Logic
 
 const BACKEND_BASE = "https://dl.toolversee.site";
-const YE_BACKEND_BASE = "https://toolverse-ye-api.onrender.com";
+const YE_BACKEND_BASE = "https://dl.toolversee.site/ye";
 const TOOLVERSE_WEB = "https://toolversee.site";
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -633,17 +633,19 @@ document.addEventListener("DOMContentLoaded", () => {
     loadingEl.classList.remove("hidden");
     cardEl.classList.add("hidden");
     currentVideoUrl = url;
-    activeServerBase = BACKEND_BASE;
+    const isYouTube = /youtube\.com|youtu\.be/i.test(url);
+    const primaryBase = isYouTube ? YE_BACKEND_BASE : BACKEND_BASE;
+    const fallbackBase = isYouTube ? BACKEND_BASE : null;
+    activeServerBase = primaryBase;
 
     try {
-      const data = await queryInfoFromServer(BACKEND_BASE, url);
+      const data = await queryInfoFromServer(primaryBase, url);
       renderVideoCard(data, url);
     } catch (primaryErr) {
-      const isYouTube = /youtube\.com|youtu\.be/i.test(url);
-      if (isYouTube && YE_BACKEND_BASE) {
+      if (fallbackBase) {
         try {
-          const fallbackData = await queryInfoFromServer(YE_BACKEND_BASE, url);
-          activeServerBase = YE_BACKEND_BASE;
+          const fallbackData = await queryInfoFromServer(fallbackBase, url);
+          activeServerBase = fallbackBase;
           renderVideoCard(fallbackData, url);
           return;
         } catch {
@@ -888,7 +890,7 @@ document.addEventListener("DOMContentLoaded", () => {
     cardEl.classList.remove("hidden");
   }
 
-  function triggerDownload(url, formatId, isAudio, quality, directUrl, suggestedFilename) {
+  async function triggerDownload(url, formatId, isAudio, quality, directUrl, suggestedFilename) {
     const params = new URLSearchParams({
       url,
       audio: isAudio,
@@ -902,7 +904,26 @@ document.addEventListener("DOMContentLoaded", () => {
     if (directUrl) {
       params.set("direct_url", directUrl);
     }
-    const downloadUrl = `${activeServerBase}/api/download?${params.toString()}`;
+    let downloadUrl = `${activeServerBase}/api/download?${params.toString()}`;
+    if (activeServerBase === YE_BACKEND_BASE) {
+      try {
+        const prepRes = await fetch(`${downloadUrl}&prepare=1`);
+        const prepData = await prepRes.json().catch(() => null);
+        if (!prepRes.ok) {
+          throw new Error(prepData?.detail || prepData?.error || `HTTP ${prepRes.status}`);
+        }
+        if (prepData?.prepared) {
+          downloadUrl = `${YE_BACKEND_BASE}/api/download?prepared=${encodeURIComponent(prepData.prepared)}`;
+        }
+      } catch {
+        const fbParams = new URLSearchParams({
+          url,
+          audio: isAudio,
+        });
+        if (quality) fbParams.set("quality", String(quality));
+        downloadUrl = `${BACKEND_BASE}/api/download?${fbParams.toString()}`;
+      }
+    }
     return downloadDirectFile(downloadUrl, suggestedFilename || null);
   }
 
