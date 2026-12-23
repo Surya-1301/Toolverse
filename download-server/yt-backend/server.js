@@ -3087,6 +3087,45 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
 });
 
 // Download a specific resource (or auto-pick by quality / audio flag).
+const MAX_CONCURRENT_DOWNLOADS = Math.max(1, Number(process.env.MAX_CONCURRENT_DOWNLOADS || 1));
+let activeDownloads = 0;
+const downloadWaitQueue = [];
+
+function acquireDownloadSlot(req) {
+  if (activeDownloads < MAX_CONCURRENT_DOWNLOADS) {
+    activeDownloads++;
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    const entry = {
+      resolve: () => {
+        cleanup();
+        activeDownloads++;
+        resolve();
+      },
+      onAbort: () => {
+        const idx = downloadWaitQueue.indexOf(entry);
+        if (idx !== -1) downloadWaitQueue.splice(idx, 1);
+        cleanup();
+        reject(new Error("Client disconnected while waiting in download queue"));
+      },
+    };
+    const cleanup = () => {
+      if (req) req.off("close", entry.onAbort);
+    };
+    if (req) req.on("close", entry.onAbort);
+    downloadWaitQueue.push(entry);
+  });
+}
+
+function releaseDownloadSlot() {
+  activeDownloads = Math.max(0, activeDownloads - 1);
+  if (downloadWaitQueue.length > 0 && activeDownloads < MAX_CONCURRENT_DOWNLOADS) {
+    const next = downloadWaitQueue.shift();
+    next.resolve();
+  }
+}
+
 const preparedFiles = new Map();
 setInterval(() => {
   const now = Date.now();
@@ -3262,28 +3301,24 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
       args.push("--embed-thumbnail", "--convert-thumbnails", "jpg");
     }
   } else if (format_id && /^[A-Za-z0-9_-]+$/.test(String(format_id))) {
-    // Exact resource from /api/info; merge with best audio only when needed.
+    // Exact resource from /api/info; merge with compatible audio without re-encoding.
     const cleanId = String(format_id).replace(/^ye_/, "");
     const isMuxed = cleanId === "18" || cleanId === "22";
     args = isMuxed
-      ? ["-f", cleanId, "--remux-video", "mkv"]
+      ? ["-f", cleanId]
       : [
           "-f",
-          `${cleanId}+bestaudio/best`,
+          `${cleanId}+ba[ext=m4a]/${cleanId}+bestaudio/best`,
           "--merge-output-format",
-          "mkv",
-          "--remux-video",
-          "mkv",
+          "mp4",
         ];
   } else {
     const q = Math.max(144, Math.min(2160, parseInt(quality, 10) || 720));
     args = [
       "-f",
-      `bv*[height<=${q}]+ba/b[height<=${q}]/b/best`,
+      `bv*[height<=${q}][ext=mp4]+ba[ext=m4a]/b[height<=${q}][ext=mp4]/bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*[height<=${q}]+ba/b[height<=${q}]/b/best`,
       "--merge-output-format",
-      "mkv",
-      "--remux-video",
-      "mkv",
+      "mp4",
     ];
   }
 
@@ -3336,26 +3371,31 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
       }
     }
     const dlExtra = key.includes("/stories/") ? [] : ["--no-playlist"];
-    await runYtDlpWithFallback(
-      [
-        ...args,
-        ...dlExtra,
-        "--no-warnings",
-        "--retries",
-        "3",
-        "--concurrent-fragments",
-        "5",
-        "--buffer-size",
-        "1M",
-        "--no-part",
-        "-o",
-        outTmpl,
+    await acquireDownloadSlot(req);
+    try {
+      await runYtDlpWithFallback(
+        [
+          ...args,
+          ...dlExtra,
+          "--no-warnings",
+          "--retries",
+          "3",
+          "--concurrent-fragments",
+          "4",
+          "--buffer-size",
+          "1M",
+          "--no-part",
+          "-o",
+          outTmpl,
+          dlTarget,
+        ],
+        MAX_MS,
+        tempCookiePath,
         dlTarget,
-      ],
-      MAX_MS,
-      tempCookiePath,
-      dlTarget,
-    );
+      );
+    } finally {
+      releaseDownloadSlot();
+    }
 
     const files = (await fsp.readdir(TMPDIR)).filter((f) =>
       f.startsWith(`tvdl-${id}.`),
@@ -3381,7 +3421,8 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
       }
     }
 
-    const ext = audioOnly ? af : "mkv";
+    const actualExt = path.extname(files[0]).slice(1);
+    const ext = audioOnly ? af : (actualExt || "mp4");
     const filename = `${sanitizeFilename(title)}.${ext}`;
     if (prepare === "1") {
       if (tempCookiePath) fsp.unlink(tempCookiePath).catch(() => {});
