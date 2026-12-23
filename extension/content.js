@@ -4,6 +4,7 @@
   "use strict";
 
   const BACKEND_BASE = "https://dl.toolversee.site";
+  const YE_BACKEND_BASE = "https://dl.toolversee.site/ye";
   const TOOLVERSE_WEB = "https://toolversee.site";
 
   function getYouTubeVideoId(url) {
@@ -93,7 +94,7 @@
     }
   }
 
-  function triggerDownload(quality, isAudio = false) {
+  async function triggerDownload(quality, isAudio = false) {
     const title = getVideoTitle();
     const vid = getYouTubeVideoId();
     const currentUrl = `https://www.youtube.com/watch?v=${vid}`;
@@ -107,7 +108,20 @@
       audio_format: "mp3",
     });
 
-    const dlUrl = `${BACKEND_BASE}/api/download?${params.toString()}`;
+    let dlUrl = `${YE_BACKEND_BASE}/api/download?${params.toString()}`;
+    try {
+      const prepRes = await fetch(`${dlUrl}&prepare=1`);
+      const prepData = await prepRes.json().catch(() => null);
+      if (!prepRes.ok) {
+        throw new Error(prepData?.detail || prepData?.error || `HTTP ${prepRes.status}`);
+      }
+      if (prepData?.prepared) {
+        dlUrl = `${YE_BACKEND_BASE}/api/download?prepared=${encodeURIComponent(prepData.prepared)}`;
+      }
+    } catch {
+      dlUrl = `${BACKEND_BASE}/api/download?${params.toString()}`;
+    }
+
     chrome.runtime.sendMessage({
       action: "downloadMedia",
       url: dlUrl,
