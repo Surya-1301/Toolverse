@@ -14,6 +14,8 @@ services:
       - IG_SESSIONID=${IG_SESSIONID:-}
       - IG_COOKIES=${IG_COOKIES:-}
       - IG_PROXY_URL=${IG_PROXY_URL:-}
+      - PROXY_URL=${PROXY_URL:-}
+      - PROXY_URLS=${PROXY_URLS:-}
       - APIFY_API_TOKEN=${APIFY_API_TOKEN:-}
     expose:
       - "3000"

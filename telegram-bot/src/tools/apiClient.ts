@@ -167,7 +167,25 @@ export interface MediaInfoResponse {
   resources?: MediaResource[];
 }
 
+function isYouTubeUrl(url: string): boolean {
+  return /(?:youtube\.com|youtu\.be)/i.test(url);
+}
+
 export async function getMediaInfo(url: string): Promise<MediaInfoResponse> {
+  if (isYouTubeUrl(url)) {
+    try {
+      const yeRes = await fetch(`${CONFIG.ytBackend}/ye/api/info`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      if (yeRes.ok) {
+        return parseJsonOrThrow<MediaInfoResponse>(yeRes);
+      }
+    } catch {
+      // fall through to yt-backend
+    }
+  }
   const res = await fetch(`${CONFIG.ytBackend}/api/info`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -186,7 +204,21 @@ export async function downloadMediaBuffer(
   if (options.audioFormat) params.set("audio_format", options.audioFormat);
   if (options.directUrl) params.set("direct_url", options.directUrl);
 
-  const res = await fetch(`${CONFIG.ytBackend}/api/download?${params.toString()}`);
+  let res: Response | null = null;
+  if (isYouTubeUrl(url) && !options.directUrl) {
+    try {
+      const yeRes = await fetch(`${CONFIG.ytBackend}/ye/api/download?${params.toString()}`);
+      if (yeRes.ok) {
+        res = yeRes;
+      }
+    } catch {
+      // fall through to yt-backend
+    }
+  }
+
+  if (!res) {
+    res = await fetch(`${CONFIG.ytBackend}/api/download?${params.toString()}`);
+  }
   if (!res.ok) {
     const errText = await res.text();
     throw new Error(errText || `Media download failed (${res.status})`);
