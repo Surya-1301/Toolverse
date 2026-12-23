@@ -1797,6 +1797,7 @@ const ALL_BOT_COMMANDS = [
   { command: "myid", description: "Show your User ID and Group Chat ID" },
   { command: "stats", description: "Group usage & download stats (admin)" },
   { command: "status", description: "Azure server & container status" },
+  { command: "proxies", description: "Check Webshare proxy data usage (admin)" },
   { command: "sh", description: "Run shell command on Azure VM" },
 ];
 
