@@ -125,8 +125,8 @@ export default function MusicDownloaderPage() {
     setLyricsNotice(null);
 
     const isYt = isYouTube(clean);
-    const primaryBase = PRIVATE_YT_BACKEND.trim().replace(/\/+$/, "");
-    const fallbackBase = PRIVATE_YE_BACKEND.trim().replace(/\/+$/, "");
+    const primaryBase = (isYt ? PRIVATE_YE_BACKEND : PRIVATE_YT_BACKEND).trim().replace(/\/+$/, "");
+    const fallbackBase = (isYt ? PRIVATE_YT_BACKEND : PRIVATE_YE_BACKEND).trim().replace(/\/+$/, "");
 
     if (isPlaylistOrAlbumUrl(clean)) {
       try {
@@ -192,7 +192,7 @@ export default function MusicDownloaderPage() {
     }
   }
 
-  function downloadHref(): string {
+  function downloadHref(forceBase?: string): string {
     const params = new URLSearchParams({
       url: url.trim(),
       audio: "1",
@@ -200,38 +200,52 @@ export default function MusicDownloaderPage() {
     });
     if (details?.title) params.set("title", details.title);
     if (ytKey) params.set("api_key", ytKey);
-    return `${activeServer.trim().replace(/\/+$/, "")}/api/download?${params.toString()}`;
+    const base = (forceBase || activeServer).trim().replace(/\/+$/, "");
+    return `${base}/api/download?${params.toString()}`;
+  }
+
+  async function triggerMusicDownload(href: string, filename: string) {
+    if (isNative()) {
+      await downloadFile(href, filename);
+      return;
+    }
+    const res = await fetch(href);
+    if (!res.ok) {
+      let msg = `Download failed (HTTP ${res.status})`;
+      try {
+        const errJson = await res.json();
+        if (errJson?.detail || errJson?.error) {
+          msg = `${errJson.error || "Download failed"}: ${errJson.detail || ""}`.trim();
+        }
+      } catch {}
+      throw new Error(msg);
+    }
+    const blob = await res.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = blobUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
   }
 
   async function handleDownload() {
-    const href = downloadHref();
     const safeTitle = (details?.title || "music").replace(/[/\\?%*:|"<>#]/g, "-").slice(0, 80);
     const filename = `${safeTitle}.${format}`;
     setDownloading(true);
     try {
-      if (isNative()) {
-        await downloadFile(href, filename);
-      } else {
-        const res = await fetch(href);
-        if (!res.ok) {
-          let msg = `Download failed (HTTP ${res.status})`;
-          try {
-            const errJson = await res.json();
-            if (errJson?.detail || errJson?.error) {
-              msg = `${errJson.error || "Download failed"}: ${errJson.detail || ""}`.trim();
-            }
-          } catch {}
-          throw new Error(msg);
+      const ytBase = PRIVATE_YT_BACKEND.trim().replace(/\/+$/, "");
+      const curBase = activeServer.trim().replace(/\/+$/, "");
+      try {
+        await triggerMusicDownload(downloadHref(), filename);
+      } catch (primaryErr) {
+        if (ytBase && curBase !== ytBase) {
+          await triggerMusicDownload(downloadHref(ytBase), filename);
+        } else {
+          throw primaryErr;
         }
-        const blob = await res.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = blobUrl;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
       }
     } catch (err: unknown) {
       setError((err as Error).message || "Download failed.");

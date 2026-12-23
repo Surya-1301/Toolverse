@@ -14,6 +14,17 @@ if (dns.setDefaultResultOrder) {
 }
 
 const IG_PROXY_URL = (process.env.IG_PROXY_URL || "").trim();
+const YT_FETCH_PROXIES = (process.env.PROXY_URLS || process.env.PROXY_URL || "")
+  .split(/[,;\r\n]+/)
+  .map((s) => s.trim())
+  .filter(Boolean);
+let ytProxyIdx = 0;
+function getNextYtFetchProxy() {
+  if (!YT_FETCH_PROXIES.length) return "";
+  const proxy = YT_FETCH_PROXIES[ytProxyIdx % YT_FETCH_PROXIES.length];
+  ytProxyIdx = (ytProxyIdx + 1) % YT_FETCH_PROXIES.length;
+  return proxy;
+}
 let igProxyDispatcher = undefined;
 
 if (IG_PROXY_URL) {
@@ -414,9 +425,21 @@ function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
     const cookiesToUse = isIg
       ? null
       : (options.noCookies ? null : (customCookiesPath || writableServerCookies));
+    const isFetchOnly = args.some(
+      (a) =>
+        a === "--dump-json" ||
+        a === "--dump-single-json" ||
+        a === "-J" ||
+        a === "--flat-playlist" ||
+        a === "--get-url"
+    );
     const effectiveProxy = options.noProxy
       ? ""
-      : (isIg ? IG_PROXY_URL : "");
+      : isIg
+      ? IG_PROXY_URL
+      : isYt && isFetchOnly
+      ? getNextYtFetchProxy()
+      : "";
     const useProxy = Boolean(effectiveProxy);
     const geoArgs = (!isIg && !options.noGeo) ? ["--geo-bypass", "--geo-bypass-country", "IN"] : [];
     // Let yt-dlp choose per-client User-Agents for YouTube and Instagram;
