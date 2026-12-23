@@ -1535,6 +1535,98 @@ bot.command("restart", async (ctx) => {
   }
 });
 
+bot.command(["proxyusage", "proxies"], async (ctx) => {
+  if (!(await requireAdmin(ctx))) return;
+
+  const rawKeys = (process.env.WEBSHARE_API_KEYS || "")
+    .split(/[,;\r\n]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (rawKeys.length === 0) {
+    return ctx.reply(
+      "Set `WEBSHARE_API_KEYS` first (comma-separated Webshare API tokens, or `label:token` pairs):\n" +
+        "`/env set WEBSHARE_API_KEYS=jcofxaks:TOKEN1,jkfijjmz:TOKEN2,...`",
+      { parse_mode: "Markdown" },
+    );
+  }
+
+  const fmtSize = (bytes: number): string => {
+    if (!Number.isFinite(bytes) || bytes <= 0) return "0 MB";
+    if (bytes >= 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  const statusMsg = await ctx.reply(`Checking Webshare usage for ${rawKeys.length} proxy account(s)...`);
+  try {
+    let totalUsed = 0;
+    let totalLimit = 0;
+    const lines: string[] = [];
+
+    const results = await Promise.all(
+      rawKeys.map(async (entry, idx) => {
+        const colonIdx = entry.indexOf(":");
+        const label = colonIdx > 0 ? entry.slice(0, colonIdx).trim() : `Proxy #${idx + 1}`;
+        const token = colonIdx > 0 ? entry.slice(colonIdx + 1).trim() : entry;
+        const headers = { Authorization: `Token ${token}` };
+
+        try {
+          const [subRes, statsRes] = await Promise.all([
+            fetch("https://proxy.webshare.io/api/v2/subscription/", { headers }),
+            fetch("https://proxy.webshare.io/api/v2/stats/aggregate/", { headers }),
+          ]);
+          if (!subRes.ok) {
+            return { label, error: `HTTP ${subRes.status}` };
+          }
+          const sub = (await subRes.json().catch(() => ({}))) as Record<string, unknown>;
+          const stats = statsRes.ok
+            ? ((await statsRes.json().catch(() => ({}))) as Record<string, unknown>)
+            : {};
+
+          const limitBytes = Number(sub.bandwidth_limit || 0);
+          const usedBytes = Number(
+            stats.bandwidth_total ?? sub.bandwidth_used ?? 0,
+          );
+          return { label, limitBytes, usedBytes };
+        } catch (e) {
+          return { label, error: (e as Error).message };
+        }
+      }),
+    );
+
+    for (const r of results) {
+      if ("error" in r) {
+        lines.push(`• *${r.label}*: Error (${r.error})`);
+      } else {
+        totalUsed += r.usedBytes;
+        totalLimit += r.limitBytes;
+        const rem = Math.max(0, r.limitBytes - r.usedBytes);
+        const pct = r.limitBytes > 0 ? ((r.usedBytes / r.limitBytes) * 100).toFixed(1) : "0.0";
+        lines.push(
+          `• *${r.label}*: ${fmtSize(r.usedBytes)} / ${fmtSize(r.limitBytes)} (${pct}% used, *${fmtSize(rem)} left*)`,
+        );
+      }
+    }
+
+    const totalRem = Math.max(0, totalLimit - totalUsed);
+    const header = `*Webshare Proxy Usage (${rawKeys.length} accounts)*\n\n`;
+    const footer = `\n\n*Total:* ${fmtSize(totalUsed)} / ${fmtSize(totalLimit)} (*${fmtSize(totalRem)} left*)`;
+
+    await ctx.api.editMessageText(
+      ctx.chat!.id,
+      statusMsg.message_id,
+      header + lines.join("\n") + footer,
+      { parse_mode: "Markdown" },
+    );
+  } catch (err) {
+    await ctx.api.editMessageText(
+      ctx.chat!.id,
+      statusMsg.message_id,
+      `Failed to check Webshare usage: ${(err as Error).message}`,
+    );
+  }
+});
+
 bot.command("env", async (ctx) => {
   if (!(await requireAdmin(ctx))) return;
 
