@@ -169,7 +169,6 @@ var proxySlots = proxyList.Count > 0
     ? proxyList.Select(p => CreateProxySlot(p)).ToArray()
     : new[] { directSlot };
 
-int proxyRoundRobin = 0;
 foreach (var slot in proxySlots)
     Console.WriteLine($"[startup] ye-backend proxy slot: {slot.Label}");
 
@@ -405,7 +404,7 @@ async Task<VideoData> GetVideoDataAsync(string url, CancellationToken ct, IReadO
     var videoId = VideoId.TryParse(url)
         ?? throw new ArgumentException($"Invalid YouTube video ID or URL '{url}'.");
 
-    var startIdx = Math.Abs(Interlocked.Increment(ref proxyRoundRobin)) % proxySlots.Length;
+    const int startIdx = 0;
     string? lastCombinedError = null;
 
     for (int offset = 0; offset < proxySlots.Length; offset++)
