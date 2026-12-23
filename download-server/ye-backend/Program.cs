@@ -212,7 +212,7 @@ async Task<string?> ResolveVisitorDataAsync(CancellationToken ct, IReadOnlyList<
         req.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
         req.Headers.Add("User-Agent", "com.google.android.youtube/20.10.38 (Linux; U; ANDROID 11) gzip");
         AddVisitorAuth(req, cookies);
-        using var res = await (httpClient ?? rawHttp).SendAsync(req, ct);
+        using var res = await rawHttp.SendAsync(req, ct);
         if (!res.IsSuccessStatusCode) return null;
         var json = await res.Content.ReadAsStringAsync(ct);
         if (json.StartsWith(")]}'"))
