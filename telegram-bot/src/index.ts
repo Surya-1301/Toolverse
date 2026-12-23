@@ -1583,7 +1583,9 @@ bot.command(["proxyusage", "proxies"], async (ctx) => {
             ? ((await statsRes.json().catch(() => ({}))) as Record<string, unknown>)
             : {};
 
-          const limitBytes = Number(sub.bandwidth_limit || 0);
+          const ONE_GB = 1024 * 1024 * 1024;
+          const rawLimit = Number(sub.bandwidth_limit || 0);
+          const limitBytes = rawLimit > 0 ? rawLimit : ONE_GB;
           const usedBytes = Number(
             stats.bandwidth_total ?? sub.bandwidth_used ?? 0,
           );
