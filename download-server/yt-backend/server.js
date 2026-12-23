@@ -18,13 +18,6 @@ const YT_FETCH_PROXIES = (process.env.PROXY_URLS || process.env.PROXY_URL || "")
   .split(/[,;\r\n]+/)
   .map((s) => s.trim())
   .filter(Boolean);
-let ytProxyIdx = 0;
-function getNextYtFetchProxy() {
-  if (!YT_FETCH_PROXIES.length) return "";
-  const proxy = YT_FETCH_PROXIES[ytProxyIdx % YT_FETCH_PROXIES.length];
-  ytProxyIdx = (ytProxyIdx + 1) % YT_FETCH_PROXIES.length;
-  return proxy;
-}
 let igProxyDispatcher = undefined;
 
 if (IG_PROXY_URL) {
@@ -406,8 +399,7 @@ setInterval(() => {
 }, 60000).unref();
 
 // ---- helpers ----
-function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
-  return new Promise((resolve, reject) => {
+async function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
     const isIg = Boolean(options.isIg) || args.some((a) => /instagram\.com|instagr\.am/i.test(a));
     const isYt = Boolean(options.isYt) || args.some((a) => /youtube\.com|youtu\.be/i.test(a));
     // Never pass cookies to Instagram to prevent account bans and checkpoints.
@@ -433,14 +425,6 @@ function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
         a === "--flat-playlist" ||
         a === "--get-url"
     );
-    const effectiveProxy = options.noProxy
-      ? ""
-      : isIg
-      ? IG_PROXY_URL
-      : isYt && isFetchOnly
-      ? getNextYtFetchProxy()
-      : "";
-    const useProxy = Boolean(effectiveProxy);
     const geoArgs = (!isIg && !options.noGeo) ? ["--geo-bypass", "--geo-bypass-country", "IN"] : [];
     // Let yt-dlp choose per-client User-Agents for YouTube and Instagram;
     // a hardcoded desktop Chrome UA breaks mobile player clients (android/ios/mweb).
@@ -449,60 +433,79 @@ function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
       : [];
     const extraArgs = options.extraArgs || [];
 
-    const fullArgs = [
-      "--force-ipv4",
-      "--js-runtimes",
-      "deno",
-      "--js-runtimes",
-      "node",
-      ...(options.noRemoteComponents ? [] : ["--remote-components", "ejs:github"]),
-      ...(useProxy ? ["--proxy", effectiveProxy] : []),
-      ...(cookiesToUse ? ["--cookies", cookiesToUse] : []),
-      ...geoArgs,
-      "--no-check-certificates",
-      ...uaArgs,
-      ...extraArgs,
-      "--socket-timeout",
-      "15",
-      ...args,
-    ];
-    const proc = spawn("yt-dlp", fullArgs, {
-      timeout: timeoutMs,
-      env: {
-        ...process.env,
-        PATH: `/usr/local/bin:/usr/bin:/bin:${process.env.PATH || ""}`,
-      },
-    });
-    let stdout = "";
-    let stderr = "";
-    proc.stdout.on("data", (d) => {
-      stdout += d;
-    });
-    proc.stderr.on("data", (d) => {
-      stderr += d;
-    });
-    proc.on("error", reject);
-    proc.on("close", (code, signal) => {
-      const hasValidJsonStdout =
-        Boolean(stdout && stdout.trim().length > 0) &&
-        /"id":|"thumbnail":|"formats":|"entries":|"display_url":/.test(stdout);
-      if (code === 0 || hasValidJsonStdout) {
-        resolve({ stdout, stderr });
-      } else {
-        const tail = stderr.trim().split("\n").slice(-3).join(" ").slice(0, 300);
-        if (signal === "SIGTERM" || code === null) {
-          reject(
-            new Error(
-              tail ||
-                `yt-dlp extraction timed out (${Math.round(timeoutMs / 1000)}s)`,
-            ),
-          );
-        } else {
-          reject(new Error(tail || `yt-dlp exited with code ${code}`));
-        }
+    const runOnce = (effectiveProxy) =>
+      new Promise((res, rej) => {
+        const fullArgs = [
+          "--force-ipv4",
+          "--js-runtimes",
+          "deno",
+          "--js-runtimes",
+          "node",
+          ...(options.noRemoteComponents ? [] : ["--remote-components", "ejs:github"]),
+          ...(effectiveProxy ? ["--proxy", effectiveProxy] : []),
+          ...(cookiesToUse ? ["--cookies", cookiesToUse] : []),
+          ...geoArgs,
+          "--no-check-certificates",
+          ...uaArgs,
+          ...extraArgs,
+          "--socket-timeout",
+          "15",
+          ...args,
+        ];
+        const proc = spawn("yt-dlp", fullArgs, {
+          timeout: timeoutMs,
+          env: {
+            ...process.env,
+            PATH: `/usr/local/bin:/usr/bin:/bin:${process.env.PATH || ""}`,
+          },
+        });
+        let stdout = "";
+        let stderr = "";
+        proc.stdout.on("data", (d) => {
+          stdout += d;
+        });
+        proc.stderr.on("data", (d) => {
+          stderr += d;
+        });
+        proc.on("error", rej);
+        proc.on("close", (code, signal) => {
+          const hasValidJsonStdout =
+            Boolean(stdout && stdout.trim().length > 0) &&
+            /"id":|"thumbnail":|"formats":|"entries":|"display_url":/.test(stdout);
+          if (code === 0 || hasValidJsonStdout) {
+            res({ stdout, stderr });
+          } else {
+            const tail = stderr.trim().split("\n").slice(-3).join(" ").slice(0, 300);
+            if (signal === "SIGTERM" || code === null) {
+              rej(
+                new Error(
+                  `yt-dlp timed out after ${Math.round(timeoutMs / 1000)}s${tail ? `: ${tail}` : ""}`
+                )
+              );
+            } else {
+              rej(new Error(tail || `yt-dlp exited with code ${code}`));
+            }
+          }
+        });
+      });
+
+    const proxyCandidates = options.noProxy
+      ? [""]
+      : isIg
+      ? [IG_PROXY_URL]
+      : isYt && isFetchOnly && YT_FETCH_PROXIES.length > 0
+      ? YT_FETCH_PROXIES
+      : [""];
+
+    let lastErr;
+    for (const p of proxyCandidates) {
+      try {
+        return await runOnce(p);
+      } catch (err) {
+        lastErr = err;
       }
-    });
-  });
+    }
+    throw lastErr;
 }
 
 function normalizeUrl(rawUrl) {
