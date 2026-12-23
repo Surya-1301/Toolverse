@@ -114,21 +114,66 @@ static List<Cookie> ParseVisitorCookies(string? input)
     return cookies;
 }
 
-// ---- YoutubeExplode client (supports server-level COOKIES_B64 env var) ----
-var proxyUrl = Environment.GetEnvironmentVariable("PROXY_URL");
-var handler = new SocketsHttpHandler
+// ---- YoutubeExplode client (supports server-level COOKIES_B64 & PROXY_URLS / PROXY_URL) ----
+static WebProxy BuildWebProxy(string rawProxyUrl)
 {
-    PooledConnectionLifetime = TimeSpan.FromMinutes(15),
-    ConnectTimeout = TimeSpan.FromSeconds(15),
-};
-if (!string.IsNullOrWhiteSpace(proxyUrl))
-{
-    handler.Proxy = new WebProxy(proxyUrl);
-    handler.UseProxy = true;
-    Console.WriteLine($"[startup] ye-backend proxy configured: {proxyUrl.Split('@').LastOrDefault()}");
+    var uri = new Uri(rawProxyUrl.Trim());
+    var proxy = new WebProxy(new Uri($"{uri.Scheme}://{uri.Host}:{uri.Port}"));
+    if (!string.IsNullOrEmpty(uri.UserInfo))
+    {
+        var parts = uri.UserInfo.Split(':', 2);
+        var user = Uri.UnescapeDataString(parts[0]);
+        var pass = parts.Length > 1 ? Uri.UnescapeDataString(parts[1]) : "";
+        proxy.Credentials = new NetworkCredential(user, pass);
+    }
+    return proxy;
 }
-var customHttpClient = new HttpClient(handler);
-customHttpClient.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+
+static (HttpClient YeHttp, HttpClient RawHttp, string Label) CreateProxySlot(string? rawProxyUrl)
+{
+    var handler = new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(15),
+        ConnectTimeout = TimeSpan.FromSeconds(15),
+    };
+    var rawHandler = new SocketsHttpHandler
+    {
+        ConnectTimeout = TimeSpan.FromSeconds(15),
+    };
+    var label = "direct";
+    if (!string.IsNullOrWhiteSpace(rawProxyUrl))
+    {
+        var wp = BuildWebProxy(rawProxyUrl);
+        handler.Proxy = wp;
+        handler.UseProxy = true;
+        rawHandler.Proxy = wp;
+        rawHandler.UseProxy = true;
+        label = rawProxyUrl.Split('@').LastOrDefault()?.Trim() ?? "proxy";
+    }
+    var yeClient = new HttpClient(handler);
+    yeClient.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+    return (yeClient, new HttpClient(rawHandler), label);
+}
+
+var proxyEnv = Environment.GetEnvironmentVariable("PROXY_URLS");
+if (string.IsNullOrWhiteSpace(proxyEnv))
+    proxyEnv = Environment.GetEnvironmentVariable("PROXY_URL");
+
+var proxyList = (proxyEnv ?? "")
+    .Split(new[] { ',', '\n', '\r', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    .Where(p => !string.IsNullOrWhiteSpace(p))
+    .ToList();
+
+var directSlot = CreateProxySlot(null);
+var proxySlots = proxyList.Count > 0
+    ? proxyList.Select(p => CreateProxySlot(p)).ToArray()
+    : new[] { directSlot };
+
+int proxyRoundRobin = 0;
+foreach (var slot in proxySlots)
+    Console.WriteLine($"[startup] ye-backend proxy slot: {slot.Label}");
+
+var customHttpClient = proxySlots[0].YeHttp;
 
 var rawServerCookies = Environment.GetEnvironmentVariable("COOKIES_B64");
 if (string.IsNullOrWhiteSpace(rawServerCookies) && File.Exists("/app/cookies.txt"))
@@ -157,16 +202,7 @@ static void AddVisitorAuth(HttpRequestMessage req, IReadOnlyList<Cookie> cookies
     req.Headers.Add("Authorization", $"SAPISIDHASH {ts}_{hash}");
 }
 
-var rawHandler = new SocketsHttpHandler
-{
-    ConnectTimeout = TimeSpan.FromSeconds(15),
-};
-if (!string.IsNullOrWhiteSpace(proxyUrl))
-{
-    rawHandler.Proxy = new WebProxy(proxyUrl);
-    rawHandler.UseProxy = true;
-}
-var rawHttp = new HttpClient(rawHandler);
+var rawHttp = directSlot.RawHttp;
 
 async Task<string?> ResolveVisitorDataAsync(CancellationToken ct, IReadOnlyList<Cookie> cookies)
 {
@@ -176,7 +212,7 @@ async Task<string?> ResolveVisitorDataAsync(CancellationToken ct, IReadOnlyList<
         req.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
         req.Headers.Add("User-Agent", "com.google.android.youtube/20.10.38 (Linux; U; ANDROID 11) gzip");
         AddVisitorAuth(req, cookies);
-        using var res = await rawHttp.SendAsync(req, ct);
+        using var res = await (httpClient ?? rawHttp).SendAsync(req, ct);
         if (!res.IsSuccessStatusCode) return null;
         var json = await res.Content.ReadAsStringAsync(ct);
         if (json.StartsWith(")]}'"))
@@ -190,7 +226,7 @@ async Task<string?> ResolveVisitorDataAsync(CancellationToken ct, IReadOnlyList<
     }
 }
 
-async Task<(PlayerMetadata Meta, List<IVideoStreamInfo> Video, List<IAudioStreamInfo> Audio, string ClientUsed)> FetchPlayerResponseAsync(string videoId, CancellationToken ct, IReadOnlyList<Cookie> cookies)
+async Task<(PlayerMetadata Meta, List<IVideoStreamInfo> Video, List<IAudioStreamInfo> Audio, string ClientUsed)> FetchPlayerResponseAsync(string videoId, CancellationToken ct, IReadOnlyList<Cookie> cookies, HttpClient? httpClient = null)
 {
     // YouTube's public innertube key
     const string apiKeyInnertube = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8";
@@ -224,7 +260,7 @@ async Task<(PlayerMetadata Meta, List<IVideoStreamInfo> Video, List<IAudioStream
         if (useCookies && cookies.Count > 0)
             req.Headers.Add("Cookie", string.Join("; ", cookies.Select(c => $"{c.Name}={c.Value}")));
 
-        using var res = await rawHttp.SendAsync(req, ct);
+        using var res = await (httpClient ?? rawHttp).SendAsync(req, ct);
         if (!res.IsSuccessStatusCode)
         {
             lastError = $"player HTTP {(int)res.StatusCode}";
@@ -369,98 +405,96 @@ async Task<VideoData> GetVideoDataAsync(string url, CancellationToken ct, IReadO
     var videoId = VideoId.TryParse(url)
         ?? throw new ArgumentException($"Invalid YouTube video ID or URL '{url}'.");
 
-    (PlayerMetadata Meta, List<IVideoStreamInfo> Video, List<IAudioStreamInfo> Audio, string ClientUsed)? raw = null;
-    string? rawError = null;
-    try
-    {
-        raw = await FetchPlayerResponseAsync(videoId.Value, ct, vc);
-    }
-    catch (Exception ex)
-    {
-        rawError = ex.Message;
-        Console.WriteLine($"[player] raw player error: {ex.Message}");
-    }
+    var startIdx = Math.Abs(Interlocked.Increment(ref proxyRoundRobin)) % proxySlots.Length;
+    string? lastCombinedError = null;
 
-    StreamManifest? manifest = null;
-    string? yeError = null;
-    if (Environment.GetEnvironmentVariable("FORCE_RAW_FALLBACK") == "1")
+    for (int offset = 0; offset < proxySlots.Length; offset++)
     {
-        Console.WriteLine("[fallback] FORCE_RAW_FALLBACK=1; using raw player streams");
-    }
-    else
-    {
-        // 1. Try with cookies if available
-        if (vc.Count > 0)
-        {
-            try
-            {
-                var cookieClient = new YoutubeClient(customHttpClient, vc);
-                manifest = await cookieClient.Videos.Streams.GetManifestAsync(videoId, ct);
-            }
-            catch (Exception ex1)
-            {
-                try
-                {
-                    var cookieClientNoHttp = new YoutubeClient(vc);
-                    manifest = await cookieClientNoHttp.Videos.Streams.GetManifestAsync(videoId, ct);
-                }
-                catch (Exception ex2)
-                {
-                    yeError = $"cookie: {ex1.GetType().Name} ({ex1.Message}) | cookieNoHttp: {ex2.GetType().Name} ({ex2.Message})";
-                    Console.WriteLine($"[ye] cookie manifest failed ({yeError})");
-                }
-            }
-        }
-        // 2. Try clean client if manifest is still null
-        if (manifest == null)
-        {
-            try
-            {
-                var cleanClient = new YoutubeClient(customHttpClient);
-                manifest = await cleanClient.Videos.Streams.GetManifestAsync(videoId, ct);
-            }
-            catch (Exception ex3)
-            {
-                try
-                {
-                    var cleanClientNoHttp = new YoutubeClient();
-                    manifest = await cleanClientNoHttp.Videos.Streams.GetManifestAsync(videoId, ct);
-                }
-                catch (Exception ex4)
-                {
-                    yeError = (yeError != null ? yeError + " | " : "") + $"clean: {ex3.GetType().Name} ({ex3.Message}) | cleanNoHttp: {ex4.GetType().Name} ({ex4.Message})";
-                    Console.WriteLine($"[fallback] YE manifest failed ({yeError}); using raw {raw?.ClientUsed} player streams");
-                }
-            }
-        }
-    }
+        var slotIdx = (startIdx + offset) % proxySlots.Length;
+        var slot = proxySlots[slotIdx];
 
-    if (manifest == null && raw == null)
-        throw new YoutubeExplodeException($"Could not extract video streams. (YE: {yeError} | Raw: {rawError})");
-
-    PlayerMetadata meta = raw?.Meta ?? new PlayerMetadata("YouTube Video", "", null, null);
-    if (raw == null && manifest != null)
-    {
+        (PlayerMetadata Meta, List<IVideoStreamInfo> Video, List<IAudioStreamInfo> Audio, string ClientUsed)? raw = null;
+        string? rawError = null;
         try
         {
-            var dlClient = vc.Count > 0 ? new YoutubeClient(vc) : new YoutubeClient();
-            var v = await dlClient.Videos.GetAsync(videoId.Value, ct);
-            meta = new PlayerMetadata(
-                v.Title,
-                v.Author.ChannelTitle,
-                v.Duration?.TotalSeconds,
-                v.Thumbnails.OrderByDescending(t => t.Resolution.Area).FirstOrDefault()?.Url
-            );
+            raw = await FetchPlayerResponseAsync(videoId.Value, ct, vc, slot.RawHttp);
         }
-        catch { /* keep fallback meta */ }
+        catch (Exception ex)
+        {
+            rawError = ex.Message;
+            Console.WriteLine($"[player] slot={slot.Label} raw player error: {ex.Message}");
+        }
+
+        StreamManifest? manifest = null;
+        string? yeError = null;
+        if (Environment.GetEnvironmentVariable("FORCE_RAW_FALLBACK") == "1")
+        {
+            Console.WriteLine("[fallback] FORCE_RAW_FALLBACK=1; using raw player streams");
+        }
+        else
+        {
+            // 1. Try with cookies if available
+            if (vc.Count > 0)
+            {
+                try
+                {
+                    var cookieClient = new YoutubeClient(slot.YeHttp, vc);
+                    manifest = await cookieClient.Videos.Streams.GetManifestAsync(videoId, ct);
+                }
+                catch (Exception ex1)
+                {
+                    yeError = $"cookie: {ex1.GetType().Name} ({ex1.Message})";
+                    Console.WriteLine($"[ye] slot={slot.Label} cookie manifest failed ({yeError})");
+                }
+            }
+            // 2. Try clean client if manifest is still null
+            if (manifest == null)
+            {
+                try
+                {
+                    var cleanClient = new YoutubeClient(slot.YeHttp);
+                    manifest = await cleanClient.Videos.Streams.GetManifestAsync(videoId, ct);
+                }
+                catch (Exception ex3)
+                {
+                    yeError = (yeError != null ? yeError + " | " : "") + $"clean: {ex3.GetType().Name} ({ex3.Message})";
+                    Console.WriteLine($"[fallback] slot={slot.Label} YE manifest failed ({yeError}); using raw {raw?.ClientUsed} player streams");
+                }
+            }
+        }
+
+        if (manifest == null && raw == null)
+        {
+            lastCombinedError = $"Could not extract video streams. (YE: {yeError} | Raw: {rawError})";
+            continue;
+        }
+
+        PlayerMetadata meta = raw?.Meta ?? new PlayerMetadata("YouTube Video", "", null, null);
+        if (raw == null && manifest != null)
+        {
+            try
+            {
+                var dlClient = vc.Count > 0 ? new YoutubeClient(slot.YeHttp, vc) : new YoutubeClient(slot.YeHttp);
+                var v = await dlClient.Videos.GetAsync(videoId.Value, ct);
+                meta = new PlayerMetadata(
+                    v.Title,
+                    v.Author.ChannelTitle,
+                    v.Duration?.TotalSeconds,
+                    v.Thumbnails.OrderByDescending(t => t.Resolution.Area).FirstOrDefault()?.Url
+                );
+            }
+            catch { /* keep fallback meta */ }
+        }
+
+        var data = manifest is not null
+            ? new VideoData(meta, manifest.GetVideoStreams().ToList(), manifest.GetAudioStreams().ToList(), "youtubeExplode", raw?.ClientUsed ?? "youtubeExplode", null, slotIdx)
+            : new VideoData(meta, raw!.Value.Video, raw.Value.Audio, "rawPlayer", raw.Value.ClientUsed, yeError, slotIdx);
+        if (visitorCookies == null || visitorCookies.Count == 0)
+            cache[url] = (DateTimeOffset.UtcNow.AddMinutes(cacheMinutes), data);
+        return data;
     }
 
-    var data = manifest is not null
-        ? new VideoData(meta, manifest.GetVideoStreams().ToList(), manifest.GetAudioStreams().ToList(), "youtubeExplode", raw?.ClientUsed ?? "youtubeExplode", null)
-        : new VideoData(meta, raw!.Value.Video, raw.Value.Audio, "rawPlayer", raw.Value.ClientUsed, yeError);
-    if (visitorCookies == null || visitorCookies.Count == 0)
-        cache[url] = (DateTimeOffset.UtcNow.AddMinutes(cacheMinutes), data);
-    return data;
+    throw new YoutubeExplodeException(lastCombinedError ?? "Could not extract video streams.");
 }
 
 static string SizeLabel(long bytes) => bytes switch
@@ -622,7 +656,7 @@ app.MapPost("/api/info", async (HttpContext ctx, JsonElement body, CancellationT
     }
 });
 
-async Task DownloadMediaStreamAsync(string streamUrl, string destinationPath, IReadOnlyList<Cookie> cookies, CancellationToken ct)
+async Task DownloadMediaStreamAsync(string streamUrl, string destinationPath, IReadOnlyList<Cookie> cookies, CancellationToken ct, HttpClient? httpClient = null)
 {
     using var dlReq = new HttpRequestMessage(HttpMethod.Get, streamUrl);
     var ua = streamUrl.Contains("c=ANDROID", StringComparison.OrdinalIgnoreCase)
@@ -637,7 +671,7 @@ async Task DownloadMediaStreamAsync(string streamUrl, string destinationPath, IR
     if (cookies.Count > 0)
         dlReq.Headers.Add("Cookie", string.Join("; ", cookies.Select(c => $"{c.Name}={c.Value}")));
 
-    using var dlRes = await rawHttp.SendAsync(dlReq, HttpCompletionOption.ResponseHeadersRead, ct);
+    using var dlRes = await (httpClient ?? rawHttp).SendAsync(dlReq, HttpCompletionOption.ResponseHeadersRead, ct);
     if (!dlRes.IsSuccessStatusCode)
     {
         var body = await dlRes.Content.ReadAsStringAsync(ct);
@@ -647,7 +681,7 @@ async Task DownloadMediaStreamAsync(string streamUrl, string destinationPath, IR
     await dlRes.Content.CopyToAsync(fs, ct);
 }
 
-// ---- Download ----
+// ---- Download (direct only, never uses fetch proxy) ----
 var preparedFiles = new ConcurrentDictionary<string, (string FilePath, string FileName, string ContentType, DateTime Expires)>();
 app.MapGet("/api/download", async (HttpContext ctx, CancellationToken ct) =>
 {
@@ -691,7 +725,7 @@ app.MapGet("/api/download", async (HttpContext ctx, CancellationToken ct) =>
         var id = Guid.NewGuid().ToString("N")[..12];
         var videoStreams = data.Video;
         var audioStreams = data.Audio;
-        var dlClient = activeCookies.Count > 0 ? new YoutubeClient(activeCookies) : new YoutubeClient();
+        var dlClient = activeCookies.Count > 0 ? new YoutubeClient(directSlot.YeHttp, activeCookies) : new YoutubeClient(directSlot.YeHttp);
 
         if (audioOnly)
         {
@@ -708,7 +742,7 @@ app.MapGet("/api/download", async (HttpContext ctx, CancellationToken ct) =>
                 if (data.Source == "youtubeExplode")
                     await dlClient.Videos.Streams.DownloadAsync(audio, inPath, null, token);
                 else
-                    await DownloadMediaStreamAsync(audio.Url, inPath, activeCookies, token);
+                    await DownloadMediaStreamAsync(audio.Url, inPath, activeCookies, token, directSlot.RawHttp);
 
                 using var proc = new System.Diagnostics.Process();
                 proc.StartInfo.FileName = ffmpegPath;
@@ -817,7 +851,7 @@ app.MapGet("/api/download", async (HttpContext ctx, CancellationToken ct) =>
                 if (data.Source == "youtubeExplode")
                     await dlClient.Videos.Streams.DownloadAsync(videoStream, inMuxed, null, token);
                 else
-                    await DownloadMediaStreamAsync(videoStream.Url, inMuxed, activeCookies, token);
+                    await DownloadMediaStreamAsync(videoStream.Url, inMuxed, activeCookies, token, directSlot.RawHttp);
 
                 using var proc = new System.Diagnostics.Process();
                 proc.StartInfo.FileName = ffmpegPath;
@@ -864,9 +898,9 @@ app.MapGet("/api/download", async (HttpContext ctx, CancellationToken ct) =>
                 }
                 else
                 {
-                    var vTask = DownloadMediaStreamAsync(videoStream.Url, inVideo, activeCookies, token);
+                    var vTask = DownloadMediaStreamAsync(videoStream.Url, inVideo, activeCookies, token, directSlot.RawHttp);
                     var aTask = audio is not null
-                        ? DownloadMediaStreamAsync(audio.Url, inAudio, activeCookies, token)
+                        ? DownloadMediaStreamAsync(audio.Url, inAudio, activeCookies, token, directSlot.RawHttp)
                         : Task.CompletedTask;
                     await Task.WhenAll(vTask, aTask);
                 }
@@ -934,4 +968,4 @@ await app.RunAsync();
 
 // Type declarations must follow all top-level statements.
 record PlayerMetadata(string Title, string Author, double? DurationSeconds, string? ThumbnailUrl);
-record VideoData(PlayerMetadata Meta, List<IVideoStreamInfo> Video, List<IAudioStreamInfo> Audio, string Source, string RawClient, string? YeError = null);
+record VideoData(PlayerMetadata Meta, List<IVideoStreamInfo> Video, List<IAudioStreamInfo> Audio, string Source, string RawClient, string? YeError = null, int ProxyIndex = 0);

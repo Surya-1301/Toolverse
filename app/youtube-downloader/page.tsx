@@ -26,6 +26,7 @@ import {
   PRIVATE_YT_KEY,
 } from "@/lib/downloadServers";
 import { apiFetch, downloadFile, isNative, readTextNative, saveBlobNative } from "@/lib/capacitor";
+import { extractYoutubeNative } from "@/lib/youtubeNative";
 
 const inputClass =
   "min-h-12 w-full rounded-xl border border-white/10 bg-white/[0.03] px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-red-500 light:border-slate-900/10 light:bg-white light:text-slate-900 light:placeholder:text-slate-400";
@@ -46,6 +47,7 @@ type ServerResource = {
   hasAudio: boolean;
   fps: number | null;
   audioOnly?: boolean;
+  directUrl?: string;
 };
 
 function getVideoId(url: string): string | null {
@@ -236,6 +238,26 @@ export default function YoutubeDownloaderPage() {
     setServerResources(null);
 
     try {
+      if (isNative() && !hasClip) {
+        try {
+          const nativeData = await extractYoutubeNative(
+            vid,
+            cookiesText,
+            controller.signal,
+          );
+          setDetails({
+            title: nativeData.details.title,
+            thumbnail: nativeData.details.thumbnail,
+            duration: fmtDuration(nativeData.details.duration),
+            uploader: nativeData.details.uploader,
+          });
+          setServerResources(nativeData.resources);
+          return;
+        } catch (nativeErr) {
+          if ((nativeErr as Error).name === "AbortError") throw nativeErr;
+          // Fall back to server extraction if on-device extraction fails
+        }
+      }
       setActiveServer(base);
       await fetchViaServer(normalizedUrl, base);
     } catch (e1) {
@@ -258,23 +280,27 @@ export default function YoutubeDownloaderPage() {
 
   function getResourceFilename(r: ServerResource): string {
     const safeTitle = sanitizeForFilename(details?.title || "video");
-    const ext = r.audioOnly ? (r.ext || "mp3") : "mkv";
+    const ext = r.directUrl
+      ? r.ext || (r.audioOnly ? "m4a" : "mp4")
+      : r.audioOnly
+      ? r.ext || "mp3"
+      : "mkv";
     return r.audioOnly ? `${safeTitle}.${ext}` : `${safeTitle}-${r.quality}p.${ext}`;
   }
 
-  function serverDownloadHref(r: ServerResource): string {
+  function serverDownloadHref(r: ServerResource, forceBase?: string): string {
     const vid = getVideoId(url.trim());
     const targetUrl = vid ? `https://www.youtube.com/watch?v=${vid}` : url.trim();
     const hasClip = Boolean(clipStart.trim() || clipEnd.trim());
     const ytBase = PRIVATE_YT_BACKEND.trim().replace(/\/+$/, "");
-    const curBase = activeServer.trim().replace(/\/+$/, "");
-    const useYtForClip = hasClip && curBase !== ytBase;
-    const downloadBase = useYtForClip ? ytBase : curBase;
+    const curBase = (forceBase || activeServer).trim().replace(/\/+$/, "");
+    const useYtBackend = Boolean(forceBase && curBase === ytBase) || (hasClip && curBase !== ytBase);
+    const downloadBase = useYtBackend ? ytBase : curBase;
     const params = new URLSearchParams({
       url: targetUrl,
       audio: r.audioOnly ? "1" : "0",
     });
-    if (useYtForClip) {
+    if (useYtBackend) {
       if (!r.audioOnly && r.quality) params.set("quality", String(r.quality));
     } else {
       params.set("format_id", r.id);
@@ -291,39 +317,58 @@ export default function YoutubeDownloaderPage() {
     return `${downloadBase}/api/download?${params.toString()}`;
   }
 
+  async function triggerServerDownload(href: string, filename: string) {
+    if (isNative()) {
+      await downloadFile(href, filename);
+      return;
+    }
+    let finalHref = href;
+    try {
+      const sep = href.includes("?") ? "&" : "?";
+      const prepRes = await apiFetch(`${href}${sep}prepare=1`);
+      const prepData = await prepRes.json().catch(() => null);
+      if (!prepRes.ok) {
+        throw new Error(prepData?.detail || prepData?.error || `Download failed (HTTP ${prepRes.status})`);
+      }
+      if (prepData?.prepared) {
+        const baseUrl = href.split("/api/download")[0];
+        finalHref = `${baseUrl}/api/download?prepared=${encodeURIComponent(prepData.prepared)}`;
+      }
+    } catch (prepErr) {
+      if (prepErr instanceof Error && /Download failed|Rate limited|expired|bot|sign in|403/i.test(prepErr.message)) {
+        throw prepErr;
+      }
+    }
+    const link = document.createElement("a");
+    link.href = finalHref;
+    link.download = filename;
+    link.rel = "noopener noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
   async function handleDownload(r: ServerResource) {
-    const href = serverDownloadHref(r);
     const filename = getResourceFilename(r);
     setDownloadingId(r.id);
 
     try {
-      if (isNative()) {
-        await downloadFile(href, filename);
-      } else {
-        let finalHref = href;
-        try {
-          const sep = href.includes("?") ? "&" : "?";
-          const prepRes = await apiFetch(`${href}${sep}prepare=1`);
-          const prepData = await prepRes.json().catch(() => null);
-          if (!prepRes.ok) {
-            throw new Error(prepData?.detail || prepData?.error || `Download failed (HTTP ${prepRes.status})`);
-          }
-          if (prepData?.prepared) {
-            const baseUrl = href.split("/api/download")[0];
-            finalHref = `${baseUrl}/api/download?prepared=${encodeURIComponent(prepData.prepared)}`;
-          }
-        } catch (prepErr) {
-          if (prepErr instanceof Error && /Download failed|Rate limited|expired|bot|sign in/i.test(prepErr.message)) {
-            throw prepErr;
-          }
+      if (r.directUrl) {
+        await downloadFile(r.directUrl, filename);
+        return;
+      }
+      const ytBase = PRIVATE_YT_BACKEND.trim().replace(/\/+$/, "");
+      const curBase = activeServer.trim().replace(/\/+$/, "");
+      const primaryHref = serverDownloadHref(r);
+      try {
+        await triggerServerDownload(primaryHref, filename);
+      } catch (primaryErr) {
+        if (ytBase && curBase !== ytBase) {
+          const fallbackHref = serverDownloadHref(r, ytBase);
+          await triggerServerDownload(fallbackHref, filename);
+        } else {
+          throw primaryErr;
         }
-        const link = document.createElement("a");
-        link.href = finalHref;
-        link.download = filename;
-        link.rel = "noopener noreferrer";
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
       }
     } catch (err) {
       setError(
@@ -710,7 +755,11 @@ export default function YoutubeDownloaderPage() {
                         <p className="text-xs text-slate-300 light:text-slate-600 font-medium">
                           {[
                             v.sizeLabel,
-                            v.hasAudio ? "with audio" : null,
+                            v.hasAudio
+                              ? "with audio"
+                              : v.directUrl
+                              ? "video only (no audio)"
+                              : null,
                             v.fps ? `${v.fps}fps` : null,
                           ]
                             .filter(Boolean)
@@ -753,7 +802,12 @@ export default function YoutubeDownloaderPage() {
                           <Music className="h-4 w-4" />
                         </span>
                         <p className="text-xs text-slate-300 light:text-slate-600 font-medium">
-                          {[a.sizeLabel, "MP3 audio"]
+                          {[
+                            a.sizeLabel,
+                            a.directUrl
+                              ? `${(a.ext || "M4A").toUpperCase()} audio`
+                              : "MP3 audio",
+                          ]
                             .filter(Boolean)
                             .join(" • ")}
                         </p>
