@@ -23,7 +23,14 @@ import {
   X,
 } from "lucide-react";
 import { formatFileSize } from "@/lib/formatFileSize";
-import { copyTextNative, isNative, saveBlobNative } from "@/lib/capacitor";
+import type { PluginListenerHandle } from "@capacitor/core";
+import {
+  copyTextNative,
+  isNative,
+  saveBlobNative,
+  ToolverseLanTransfer,
+  type LanReceiveServerInfo,
+} from "@/lib/capacitor";
 import { fetchApi } from "@/lib/apiBase";
 import {
   loadOrCreateIdentity,
@@ -62,9 +69,12 @@ function DeviceIcon({
 
 const DEFAULT_CHUNK_SIZE = 64 * 1024;
 const MAX_CHUNK_SIZE = 256 * 1024;
-const UI_UPDATE_INTERVAL_MS = 100;
+const UI_UPDATE_INTERVAL_MS = 250;
 const ICE_CHECK_TIMEOUT_MS = 20_000;
 const ROOM_PREFIX = "tv-";
+const PARALLEL_RTC_LANES = 3; // 1 primary + 2 parallel RTCPeerConnections
+const PARALLEL_MIN_FILE_SIZE = 2 * 1024 * 1024; // 2 MB
+const LANE_HEADER_BYTES = 8; // 8-byte float64 byte offset header
 
 function getTransferTuning() {
   const mobile =
@@ -73,17 +83,17 @@ function getTransferTuning() {
       /Android|iPhone|iPad|iPod/i.test(navigator.userAgent));
   if (mobile) {
     return {
-      readBlockSize: 4 * 1024 * 1024, // 4 MB double-buffered disk read
-      maxBufferedAmount: 4 * 1024 * 1024, // 4 MB in-flight SCTP window
-      lowBufferThreshold: 1 * 1024 * 1024, // 1 MB resume mark
-      writeCoalesceBytes: 2 * 1024 * 1024, // 2 MB coalesced disk writes
+      readBlockSize: 8 * 1024 * 1024, // 8 MB double-buffered disk read
+      maxBufferedAmount: 8 * 1024 * 1024, // 8 MB in-flight SCTP window
+      lowBufferThreshold: 4 * 1024 * 1024, // 4 MB resume mark (bursts 4 MB synchronously)
+      writeCoalesceBytes: 4 * 1024 * 1024, // 4 MB coalesced disk writes
     };
   }
   return {
-    readBlockSize: 8 * 1024 * 1024, // 8 MB double-buffered disk read
-    maxBufferedAmount: 8 * 1024 * 1024, // 8 MB in-flight SCTP window (keeps high-RTT pipes full)
-    lowBufferThreshold: 2 * 1024 * 1024, // 2 MB resume mark (pipe never drains empty)
-    writeCoalesceBytes: 4 * 1024 * 1024, // 4 MB coalesced disk/Blob writes (64x fewer IPC writes)
+    readBlockSize: 16 * 1024 * 1024, // 16 MB double-buffered disk read
+    maxBufferedAmount: 12 * 1024 * 1024, // 12 MB in-flight SCTP window (keeps high-RTT pipes full)
+    lowBufferThreshold: 6 * 1024 * 1024, // 6 MB resume mark (bursts 6 MB synchronously)
+    writeCoalesceBytes: 8 * 1024 * 1024, // 8 MB coalesced disk/Blob writes
   };
 }
 
@@ -196,11 +206,23 @@ type MetaMessage = {
   name: string;
   size: number;
   mime: string;
+  parallel?: boolean;
 };
 
 type DoneMessage = {
   type: "done";
 };
+
+type ParallelControlMessage =
+  | { type: "par-ack" }
+  | { type: "par-offer"; lane: number; offer: RTCSessionDescriptionInit }
+  | { type: "par-answer"; lane: number; answer: RTCSessionDescriptionInit }
+  | { type: "par-ice"; lane: number; candidate: RTCIceCandidateInit };
+
+type LanControlMessage =
+  | { type: "lan-ready"; url: string; token: string }
+  | { type: "lan-unavailable" }
+  | { type: "lan-fallback" };
 
 function generateRoomCode(): string {
   const chars = "abcdefghjkmnpqrstuvwxyz23456789";
@@ -278,7 +300,6 @@ export function P2pFileTransfer() {
     size: number;
     mime: string;
   } | null>(null);
-  const [receivedUrl, setReceivedUrl] = useState("");
   const [isScanningQr, setIsScanningQr] = useState(false);
 
   // Progress & telemetry
@@ -431,6 +452,10 @@ export function P2pFileTransfer() {
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const iceCheckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeRoomRef = useRef<string>("");
+  const parallelPcsRef = useRef<RTCPeerConnection[]>([]);
+  const parallelDcsRef = useRef<RTCDataChannel[]>([]);
+  const lanListenersRef = useRef<PluginListenerHandle[]>([]);
+  const activeLanXhrRef = useRef<XMLHttpRequest | null>(null);
 
   const receivedChunksRef = useRef<Blob[]>([]);
   const rxBufferPartsRef = useRef<ArrayBuffer[]>([]);
@@ -494,10 +519,44 @@ export function P2pFileTransfer() {
     } catch {
       // ignore
     }
+    for (const pdc of parallelDcsRef.current) {
+      try {
+        pdc.close();
+      } catch {
+        // ignore
+      }
+    }
+    parallelDcsRef.current = [];
+    for (const ppc of parallelPcsRef.current) {
+      try {
+        ppc.close();
+      } catch {
+        // ignore
+      }
+    }
+    parallelPcsRef.current = [];
     if (writableRef.current) {
       const w = writableRef.current;
       writableRef.current = null;
       void w.abort().catch(() => {});
+    }
+    if (activeLanXhrRef.current) {
+      try {
+        activeLanXhrRef.current.abort();
+      } catch {
+        // ignore
+      }
+      activeLanXhrRef.current = null;
+    }
+    if (lanListenersRef.current.length > 0) {
+      const handles = lanListenersRef.current;
+      lanListenersRef.current = [];
+      for (const h of handles) {
+        void h.remove().catch(() => {});
+      }
+    }
+    if (isNative()) {
+      void ToolverseLanTransfer.stopReceiveServer().catch(() => {});
     }
     rxBufferPartsRef.current = [];
     rxBufferBytesRef.current = 0;
@@ -538,12 +597,6 @@ export function P2pFileTransfer() {
     };
   }, [cleanupRtc, stopQrScanner]);
 
-  useEffect(() => {
-    return () => {
-      if (receivedUrl) URL.revokeObjectURL(receivedUrl);
-    };
-  }, [receivedUrl]);
-
   const streamFileOverDataChannel = useCallback(
     async (dc: RTCDataChannel, pc: RTCPeerConnection, selectedFile: File) => {
       const tuning = getTransferTuning();
@@ -563,11 +616,263 @@ export function P2pFileTransfer() {
         name: selectedFile.name,
         size: selectedFile.size,
         mime: selectedFile.type || "application/octet-stream",
+        ...(selectedFile.size >= PARALLEL_MIN_FILE_SIZE ? { parallel: true } : {}),
       };
       dc.send(JSON.stringify(meta));
 
       const total = selectedFile.size;
       dc.bufferedAmountLowThreshold = tuning.lowBufferThreshold;
+
+      // Check if receiver supports parallel RTCPeerConnections for >= 2 MB files
+      let useParallel = false;
+      if (selectedFile.size >= PARALLEL_MIN_FILE_SIZE) {
+        useParallel = await new Promise<boolean>((resolve) => {
+          let settled = false;
+          const finish = (ok: boolean) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            dc.removeEventListener("message", onAck);
+            dc.removeEventListener("close", onClose);
+            resolve(ok);
+          };
+          const onAck = (ev: MessageEvent) => {
+            if (typeof ev.data !== "string") return;
+            try {
+              const msg = JSON.parse(ev.data) as ParallelControlMessage;
+              if (msg.type === "par-ack") finish(true);
+            } catch {
+              // ignore
+            }
+          };
+          const onClose = () => finish(false);
+          const timer = setTimeout(() => finish(false), 250);
+          dc.addEventListener("message", onAck);
+          dc.addEventListener("close", onClose);
+        });
+      }
+
+      if (useParallel) {
+        const blockSize = Math.min(tuning.readBlockSize, 8 * 1024 * 1024);
+        let nextReadOffset = 0;
+        let sentOffset = 0;
+        let lastUiUpdate = 0;
+        const activePromises: Promise<void>[] = [];
+
+        const updateSendUi = (bytesAdded: number) => {
+          sentOffset += bytesAdded;
+          const now = performance.now();
+          if (now - lastUiUpdate >= UI_UPDATE_INTERVAL_MS || sentOffset >= total) {
+            lastUiUpdate = now;
+            const sample = lastSpeedSampleRef.current;
+            const dt = (now - sample.time) / 1000;
+            let bps = sample.bps;
+            if (dt >= 0.35 || sentOffset >= total) {
+              const instant = dt > 0 ? (sentOffset - sample.bytes) / dt : 0;
+              bps = sample.bps > 0 ? sample.bps * 0.6 + instant * 0.4 : instant;
+              lastSpeedSampleRef.current = { time: now, bytes: sentOffset, bps };
+            }
+            const fallbackElapsed = Math.max(0.05, (now - transferStartRef.current) / 1000);
+            const effectiveBps = bps > 0 ? bps : sentOffset / fallbackElapsed;
+            setTransferredBytes(sentOffset);
+            setSpeedBps(effectiveBps);
+            setEtaSeconds(
+              effectiveBps > 0 ? Math.max(0, total - sentOffset) / effectiveBps : 0,
+            );
+            setProgress(
+              total > 0 ? Math.min(100, Math.round((sentOffset / total) * 100)) : 100,
+            );
+          }
+        };
+
+        const pumpLane = async (laneDc: RTCDataChannel, lanePc: RTCPeerConnection) => {
+          laneDc.bufferedAmountLowThreshold = tuning.lowBufferThreshold;
+          const sctpMax = lanePc.sctp?.maxMessageSize ?? 0;
+          let laneChunkSize =
+            sctpMax >= MAX_CHUNK_SIZE
+              ? MAX_CHUNK_SIZE
+              : sctpMax >= 128 * 1024
+                ? 128 * 1024
+                : DEFAULT_CHUNK_SIZE;
+
+          const waitLaneDrain = () =>
+            new Promise<void>((resolve, reject) => {
+              if (laneDc.readyState !== "open") {
+                reject(new Error("Lane closed"));
+                return;
+              }
+              if (laneDc.bufferedAmount <= tuning.lowBufferThreshold) {
+                resolve();
+                return;
+              }
+              const onLow = () => {
+                cleanup();
+                resolve();
+              };
+              const onClose = () => {
+                cleanup();
+                reject(new Error("Lane closed"));
+              };
+              const timer = setTimeout(() => {
+                cleanup();
+                resolve();
+              }, 100);
+              const cleanup = () => {
+                clearTimeout(timer);
+                laneDc.removeEventListener("bufferedamountlow", onLow);
+                laneDc.removeEventListener("close", onClose);
+              };
+              laneDc.addEventListener("bufferedamountlow", onLow, { once: true });
+              laneDc.addEventListener("close", onClose, { once: true });
+            });
+
+          while (nextReadOffset < total && laneDc.readyState === "open") {
+            const start = nextReadOffset;
+            const end = Math.min(total, start + blockSize);
+            nextReadOffset = end;
+
+            const blockBuffer = await selectedFile.slice(start, end).arrayBuffer();
+            const blockBytes = new Uint8Array(blockBuffer);
+
+            for (let pos = 0; pos < blockBytes.byteLength; ) {
+              if (laneDc.readyState !== "open") return;
+              const maxPayload = laneChunkSize - LANE_HEADER_BYTES;
+              const sliceEnd = Math.min(blockBytes.byteLength, pos + maxPayload);
+              const payload = blockBytes.subarray(pos, sliceEnd);
+
+              const framed = new Uint8Array(LANE_HEADER_BYTES + payload.byteLength);
+              new DataView(framed.buffer).setFloat64(0, start + pos, true);
+              framed.set(payload, LANE_HEADER_BYTES);
+
+              if (laneDc.bufferedAmount > tuning.maxBufferedAmount) {
+                await waitLaneDrain();
+              }
+              try {
+                laneDc.send(framed);
+              } catch {
+                if (laneDc.bufferedAmount > 0) {
+                  await waitLaneDrain();
+                  laneDc.send(framed);
+                } else if (framed.byteLength > DEFAULT_CHUNK_SIZE) {
+                  laneChunkSize = DEFAULT_CHUNK_SIZE;
+                  const smallMax = DEFAULT_CHUNK_SIZE - LANE_HEADER_BYTES;
+                  for (let sub = pos; sub < sliceEnd; sub += smallMax) {
+                    const subEnd = Math.min(sliceEnd, sub + smallMax);
+                    const subPayload = blockBytes.subarray(sub, subEnd);
+                    const subFramed = new Uint8Array(
+                      LANE_HEADER_BYTES + subPayload.byteLength,
+                    );
+                    new DataView(subFramed.buffer).setFloat64(0, start + sub, true);
+                    subFramed.set(subPayload, LANE_HEADER_BYTES);
+                    if (laneDc.bufferedAmount > tuning.maxBufferedAmount) {
+                      await waitLaneDrain();
+                    }
+                    laneDc.send(subFramed);
+                  }
+                } else {
+                  await new Promise((r) => setTimeout(r, 15));
+                  if (laneDc.readyState !== "open") return;
+                  laneDc.send(framed);
+                }
+              }
+
+              const sentNow = sliceEnd - pos;
+              pos = sliceEnd;
+              updateSendUi(sentNow);
+            }
+          }
+        };
+
+        // Start primary lane immediately
+        activePromises.push(pumpLane(dc, pc));
+
+        // Spin up extra parallel RTCPeerConnections via dc0 signaling
+        const iceServers = pc.getConfiguration().iceServers ?? getIceServers();
+        const extraLanes = new Map<number, RTCPeerConnection>();
+        const onParControl = async (ev: MessageEvent) => {
+          if (typeof ev.data !== "string") return;
+          try {
+            const msg = JSON.parse(ev.data) as ParallelControlMessage;
+            if (msg.type === "par-ack") return;
+            const lanePc = extraLanes.get(msg.lane);
+            if (!lanePc) return;
+            if (msg.type === "par-answer") {
+              await lanePc.setRemoteDescription(new RTCSessionDescription(msg.answer));
+            } else if (msg.type === "par-ice") {
+              await lanePc.addIceCandidate(new RTCIceCandidate(msg.candidate));
+            }
+          } catch {
+            // ignore
+          }
+        };
+        dc.addEventListener("message", onParControl);
+
+        for (let lane = 1; lane < PARALLEL_RTC_LANES; lane++) {
+          if (nextReadOffset >= total) break;
+          try {
+            const lanePc = new RTCPeerConnection({ iceServers });
+            extraLanes.set(lane, lanePc);
+            parallelPcsRef.current.push(lanePc);
+            const laneDc = lanePc.createDataChannel(`toolverse-lane-${lane}`, {
+              ordered: true,
+            });
+            laneDc.binaryType = "arraybuffer";
+            parallelDcsRef.current.push(laneDc);
+
+            lanePc.onicecandidate = (iceEv) => {
+              if (iceEv.candidate && dc.readyState === "open") {
+                try {
+                  dc.send(
+                    JSON.stringify({
+                      type: "par-ice",
+                      lane,
+                      candidate: iceEv.candidate.toJSON(),
+                    } satisfies ParallelControlMessage),
+                  );
+                } catch {
+                  // ignore
+                }
+              }
+            };
+
+            laneDc.onopen = () => {
+              if (nextReadOffset < total && statusRef.current === "transferring") {
+                const p = pumpLane(laneDc, lanePc).catch(() => {});
+                activePromises.push(p);
+              }
+            };
+
+            const offer = await lanePc.createOffer();
+            await lanePc.setLocalDescription(offer);
+            if (dc.readyState === "open") {
+              dc.send(
+                JSON.stringify({
+                  type: "par-offer",
+                  lane,
+                  offer,
+                } satisfies ParallelControlMessage),
+              );
+            }
+          } catch {
+            // Extra lane failed; primary lane continues seamlessly
+          }
+        }
+
+        // Wait until all active lanes finish (including dynamically joined lanes)
+        let prevCount = 0;
+        while (prevCount < activePromises.length) {
+          prevCount = activePromises.length;
+          await Promise.all(activePromises);
+        }
+        dc.removeEventListener("message", onParControl);
+
+        const doneMsg: DoneMessage = { type: "done" };
+        dc.send(JSON.stringify(doneMsg));
+        setProgress(100);
+        setStatus("completed");
+        setStatusMessage("Sent");
+        return;
+      }
 
       // Use negotiated SCTP max message size (capped at 256 KB for wide compatibility)
       const sctpMax = pc.sctp?.maxMessageSize ?? 0;
@@ -599,7 +904,7 @@ export function P2pFileTransfer() {
           const timer = setTimeout(() => {
             cleanup();
             resolve();
-          }, 25);
+          }, 100);
           const cleanup = () => {
             clearTimeout(timer);
             dc.removeEventListener("bufferedamountlow", onLow);
@@ -609,7 +914,7 @@ export function P2pFileTransfer() {
           dc.addEventListener("close", onClose, { once: true });
         });
 
-      const sendSlice = async (bytes: Uint8Array<ArrayBuffer>) => {
+      const sendChunk = async (bytes: Uint8Array<ArrayBuffer>) => {
         if (dc.readyState !== "open") {
           throw new Error("Connection closed during transfer.");
         }
@@ -619,7 +924,20 @@ export function P2pFileTransfer() {
         try {
           dc.send(bytes);
         } catch {
-          // If the queue was momentarily full or peer rejected a >64 KB frame, back off & retry cleanly
+          // If buffer was momentarily full, wait for drain and retry at current chunkSize
+          if (dc.bufferedAmount > 0) {
+            await waitForBufferDrain();
+            if (dc.readyState !== "open") {
+              throw new Error("Connection closed during transfer.");
+            }
+            try {
+              dc.send(bytes);
+              return;
+            } catch {
+              // fall through to size check
+            }
+          }
+          // Only downgrade chunkSize if peer/SCTP rejected a >64 KB frame
           if (bytes.byteLength > DEFAULT_CHUNK_SIZE) {
             chunkSize = DEFAULT_CHUNK_SIZE;
             for (let sub = 0; sub < bytes.byteLength; sub += DEFAULT_CHUNK_SIZE) {
@@ -674,9 +992,18 @@ export function P2pFileTransfer() {
 
         const blockBytes = new Uint8Array(blockBuffer);
         for (let pos = 0; pos < blockBytes.byteLength; ) {
-          const step = chunkSize;
-          const end = Math.min(blockBytes.byteLength, pos + step);
-          await sendSlice(blockBytes.subarray(pos, end));
+          const end = Math.min(blockBytes.byteLength, pos + chunkSize);
+          const slice = blockBytes.subarray(pos, end);
+          // Synchronous fast-path: avoid async/Promise overhead when buffer has headroom
+          if (dc.bufferedAmount <= tuning.maxBufferedAmount) {
+            try {
+              dc.send(slice);
+            } catch {
+              await sendChunk(slice);
+            }
+          } else {
+            await sendChunk(slice);
+          }
 
           sentOffset += end - pos;
           pos = end;
@@ -711,6 +1038,161 @@ export function P2pFileTransfer() {
       setProgress(100);
       setStatus("completed");
       setStatusMessage("Sent");
+    },
+    [],
+  );
+
+  const trySendViaLanHttp = useCallback(
+    async (dc: RTCDataChannel, selectedFile: File): Promise<boolean> => {
+      if (!isNative() || dc.readyState !== "open") return false;
+
+      // Wait briefly for receiver to advertise a native LAN HTTP/TCP endpoint
+      const lanTarget = await new Promise<{ url: string; token: string } | null>(
+        (resolve) => {
+          let settled = false;
+          const finish = (val: { url: string; token: string } | null) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            dc.removeEventListener("message", onMsg);
+            dc.removeEventListener("close", onClose);
+            resolve(val);
+          };
+          const onMsg = (ev: MessageEvent) => {
+            if (typeof ev.data !== "string") return;
+            try {
+              const msg = JSON.parse(ev.data) as LanControlMessage;
+              if (msg.type === "lan-ready" && msg.url && msg.token) {
+                finish({ url: msg.url, token: msg.token });
+              } else if (msg.type === "lan-unavailable") {
+                finish(null);
+              }
+            } catch {
+              // ignore
+            }
+          };
+          const onClose = () => finish(null);
+          const timer = setTimeout(() => finish(null), 800);
+          dc.addEventListener("message", onMsg);
+          dc.addEventListener("close", onClose);
+        },
+      );
+
+      if (!lanTarget || dc.readyState !== "open") return false;
+
+      // Notify receiver of metadata before streaming raw bytes over TCP/HTTP
+      try {
+        const meta: MetaMessage = {
+          type: "meta",
+          name: selectedFile.name,
+          size: selectedFile.size,
+          mime: selectedFile.type || "application/octet-stream",
+        };
+        dc.send(JSON.stringify(meta));
+      } catch {
+        // ignore
+      }
+
+      const total = selectedFile.size;
+      setStatus("transferring");
+      setStatusMessage("Sending via LAN...");
+      setProgress(0);
+      setTransferredBytes(0);
+      setSpeedBps(0);
+      setEtaSeconds(0);
+      const startTime = performance.now();
+      transferStartRef.current = startTime;
+      lastSpeedSampleRef.current = { time: startTime, bytes: 0, bps: 0 };
+      let lastUiUpdate = 0;
+
+      const sentOverLan = await new Promise<boolean>((resolve) => {
+        const xhr = new XMLHttpRequest();
+        activeLanXhrRef.current = xhr;
+        let gotProgress = false;
+        let settled = false;
+
+        const finish = (ok: boolean) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(connectTimer);
+          if (activeLanXhrRef.current === xhr) {
+            activeLanXhrRef.current = null;
+          }
+          resolve(ok);
+        };
+
+        // If no bytes flow within 2.5s (e.g. different subnets or AP isolation), fall back to WebRTC
+        const connectTimer = setTimeout(() => {
+          if (!gotProgress) {
+            try {
+              xhr.abort();
+            } catch {
+              // ignore
+            }
+            finish(false);
+          }
+        }, 2500);
+
+        xhr.upload.onprogress = (ev) => {
+          if (ev.loaded > 0) {
+            gotProgress = true;
+            clearTimeout(connectTimer);
+          }
+          const now = performance.now();
+          if (now - lastUiUpdate >= UI_UPDATE_INTERVAL_MS || ev.loaded >= total) {
+            lastUiUpdate = now;
+            const sample = lastSpeedSampleRef.current;
+            const dt = (now - sample.time) / 1000;
+            let bps = sample.bps;
+            if (dt >= 0.35 || ev.loaded >= total) {
+              const instant = dt > 0 ? (ev.loaded - sample.bytes) / dt : 0;
+              bps = sample.bps > 0 ? sample.bps * 0.6 + instant * 0.4 : instant;
+              lastSpeedSampleRef.current = { time: now, bytes: ev.loaded, bps };
+            }
+            const elapsedSec = Math.max(0.05, (now - transferStartRef.current) / 1000);
+            const effectiveBps = bps > 0 ? bps : ev.loaded / elapsedSec;
+            setTransferredBytes(ev.loaded);
+            setSpeedBps(effectiveBps);
+            setEtaSeconds(
+              effectiveBps > 0 ? Math.max(0, total - ev.loaded) / effectiveBps : 0,
+            );
+            setProgress(
+              total > 0 ? Math.min(100, Math.round((ev.loaded / total) * 100)) : 100,
+            );
+          }
+        };
+
+        xhr.onload = () => {
+          finish(xhr.status >= 200 && xhr.status < 300);
+        };
+        xhr.onerror = () => finish(false);
+        xhr.onabort = () => finish(false);
+        xhr.ontimeout = () => finish(false);
+
+        xhr.open("POST", lanTarget.url, true);
+        xhr.setRequestHeader("X-Lan-Token", lanTarget.token);
+        xhr.setRequestHeader("X-File-Name", encodeURIComponent(selectedFile.name));
+        xhr.setRequestHeader("X-File-Size", String(selectedFile.size));
+        xhr.setRequestHeader("Content-Type", "application/octet-stream");
+        xhr.send(selectedFile);
+      });
+
+      if (sentOverLan) {
+        setTransferredBytes(total);
+        setProgress(100);
+        setStatus("completed");
+        setStatusMessage("Sent via LAN");
+        return true;
+      }
+
+      if (dc.readyState === "open") {
+        try {
+          dc.send(JSON.stringify({ type: "lan-fallback" } satisfies LanControlMessage));
+        } catch {
+          // ignore
+        }
+      }
+      return false;
     },
     [],
   );
@@ -850,10 +1332,17 @@ export function P2pFileTransfer() {
             clearInterval(pollTimerRef.current);
             pollTimerRef.current = null;
           }
-          void streamFileOverDataChannel(dc, pc, targetFile).catch((err) => {
-            setStatus("error");
-            setError(err instanceof Error ? err.message : "Transfer failed.");
-          });
+          void (async () => {
+            try {
+              const sentLan = await trySendViaLanHttp(dc, targetFile);
+              if (!sentLan) {
+                await streamFileOverDataChannel(dc, pc, targetFile);
+              }
+            } catch (err) {
+              setStatus("error");
+              setError(err instanceof Error ? err.message : "Transfer failed.");
+            }
+          })();
         };
 
         const offer = await pc.createOffer();
@@ -953,6 +1442,7 @@ export function P2pFileTransfer() {
       sendNearbyInvite,
       startIceCheckTimer,
       streamFileOverDataChannel,
+      trySendViaLanHttp,
     ],
   );
 
@@ -1015,7 +1505,69 @@ export function P2pFileTransfer() {
       offer: RTCSessionDescriptionInit;
       senderIce: RTCIceCandidateInit[];
     }) => {
-      const { roomId, offer, senderIce, fileName } = offerRoom;
+      const { roomId, offer, senderIce, fileName, fileSize } = offerRoom;
+
+      let lanServerPromise: Promise<LanReceiveServerInfo | null> | null = null;
+      if (isNative()) {
+        lanServerPromise = ToolverseLanTransfer.startReceiveServer({
+          fileName,
+          fileSize,
+        }).catch(() => null);
+
+        const cleanupLanListeners = () => {
+          const handles = lanListenersRef.current;
+          lanListenersRef.current = [];
+          for (const h of handles) {
+            void h.remove().catch(() => {});
+          }
+        };
+
+        void Promise.all([
+          ToolverseLanTransfer.addListener("lanProgress", ({ bytesReceived, totalBytes }) => {
+            const total = totalBytes || incomingMetaRef.current?.size || fileSize || 0;
+            const now = performance.now();
+            if (statusRef.current !== "transferring") {
+              statusRef.current = "transferring";
+              transferStartRef.current = now;
+              lastSpeedSampleRef.current = { time: now, bytes: 0, bps: 0 };
+              setStatus("transferring");
+              setStatusMessage(incomingMetaRef.current?.name || fileName);
+            }
+            const sample = lastSpeedSampleRef.current;
+            const dt = (now - sample.time) / 1000;
+            let bps = sample.bps;
+            if (dt >= 0.35 || (total > 0 && bytesReceived >= total)) {
+              const instant = dt > 0 ? (bytesReceived - sample.bytes) / dt : 0;
+              bps = sample.bps > 0 ? sample.bps * 0.6 + instant * 0.4 : instant;
+              lastSpeedSampleRef.current = { time: now, bytes: bytesReceived, bps };
+            }
+            const elapsedSec = Math.max(0.05, (now - transferStartRef.current) / 1000);
+            const effectiveBps = bps > 0 ? bps : bytesReceived / elapsedSec;
+            setTransferredBytes(bytesReceived);
+            setSpeedBps(effectiveBps);
+            if (total > 0) {
+              setEtaSeconds(
+                effectiveBps > 0 ? Math.max(0, total - bytesReceived) / effectiveBps : 0,
+              );
+              setProgress(Math.min(100, Math.round((bytesReceived / total) * 100)));
+            }
+          }),
+          ToolverseLanTransfer.addListener("lanComplete", ({ bytesReceived }) => {
+            cleanupLanListeners();
+            setTransferredBytes(bytesReceived);
+            setProgress(100);
+            setStatus("completed");
+            setStatusMessage("Saved to Downloads (LAN)");
+            setPendingOfferRoom(null);
+          }),
+          ToolverseLanTransfer.addListener("lanError", () => {
+            // Sender will automatically fall back to WebRTC on lan-fallback
+            cleanupLanListeners();
+          }),
+        ]).then((handles) => {
+          lanListenersRef.current.push(...handles);
+        });
+      }
 
       let fileWritable: FileSystemWritableFileStream | null = null;
       if (
@@ -1047,7 +1599,25 @@ export function P2pFileTransfer() {
       writeQueueRef.current = Promise.resolve();
       activeRoomRef.current = roomId;
       receivedChunksRef.current = [];
-      rxBufferPartsRef.current = [];
+      if (activeLanXhrRef.current) {
+      try {
+        activeLanXhrRef.current.abort();
+      } catch {
+        // ignore
+      }
+      activeLanXhrRef.current = null;
+    }
+    if (lanListenersRef.current.length > 0) {
+      const handles = lanListenersRef.current;
+      lanListenersRef.current = [];
+      for (const h of handles) {
+        void h.remove().catch(() => {});
+      }
+    }
+    if (isNative()) {
+      void ToolverseLanTransfer.stopReceiveServer().catch(() => {});
+    }
+    rxBufferPartsRef.current = [];
       rxBufferBytesRef.current = 0;
       receivedBytesRef.current = 0;
       incomingMetaRef.current = null;
@@ -1124,6 +1694,35 @@ export function P2pFileTransfer() {
           }
           setStatus("waiting");
           setStatusMessage("Connected. Receiving metadata...");
+          if (!isNative()) {
+            try {
+              dc.send(JSON.stringify({ type: "lan-unavailable" } satisfies LanControlMessage));
+            } catch {
+              // ignore
+            }
+          } else {
+            void (async () => {
+              const info = lanServerPromise ? await lanServerPromise : null;
+              if (dc.readyState !== "open") return;
+              try {
+                if (info?.url && info?.token) {
+                  dc.send(
+                    JSON.stringify({
+                      type: "lan-ready",
+                      url: info.url,
+                      token: info.token,
+                    } satisfies LanControlMessage),
+                  );
+                } else {
+                  dc.send(
+                    JSON.stringify({ type: "lan-unavailable" } satisfies LanControlMessage),
+                  );
+                }
+              } catch {
+                // ignore
+              }
+            })();
+          }
         };
 
         const tuning = getTransferTuning();
@@ -1145,11 +1744,261 @@ export function P2pFileTransfer() {
           }
         };
 
+        let parallelMode = false;
+        let parallelDonePending = false;
+        let parallelFinalized = false;
+        const parallelBlobParts: { offset: number; blob: Blob }[] = [];
+        const laneBuffers = new Map<
+          number,
+          {
+            startOffset: number;
+            expectedNextOffset: number;
+            parts: ArrayBuffer[];
+            bytes: number;
+          }
+        >();
+        const extraLanePcs = new Map<number, RTCPeerConnection>();
+        const pendingLaneIce = new Map<number, RTCIceCandidateInit[]>();
+
+        const flushLaneBuffer = (laneId: number) => {
+          const buf = laneBuffers.get(laneId);
+          if (!buf || buf.parts.length === 0) return;
+          const batchBlob = new Blob(buf.parts);
+          const pos = buf.startOffset;
+          laneBuffers.delete(laneId);
+          if (writableRef.current) {
+            const w = writableRef.current;
+            writeQueueRef.current = writeQueueRef.current.then(() =>
+              w.write({ type: "write", position: pos, data: batchBlob }),
+            );
+          } else {
+            parallelBlobParts.push({ offset: pos, blob: batchBlob });
+          }
+        };
+
+        const finalizeParallelReceive = async () => {
+          if (parallelFinalized) return;
+          parallelFinalized = true;
+          for (const laneId of Array.from(laneBuffers.keys())) {
+            flushLaneBuffer(laneId);
+          }
+          const meta = incomingMetaRef.current;
+          if (writableRef.current) {
+            const w = writableRef.current;
+            writableRef.current = null;
+            try {
+              await writeQueueRef.current;
+              await w.close();
+              setProgress(100);
+              setStatus("completed");
+              setStatusMessage("Saved directly to your device");
+              setPendingOfferRoom(null);
+            } catch (writeErr) {
+              setStatus("error");
+              setError(
+                writeErr instanceof Error
+                  ? `Could not finish writing file: ${writeErr.message}`
+                  : "Could not finish writing file to disk.",
+              );
+            }
+            return;
+          }
+
+          parallelBlobParts.sort((a, b) => a.offset - b.offset);
+          const blob = new Blob(
+            parallelBlobParts.map((p) => p.blob),
+            { type: meta?.mime || "application/octet-stream" },
+          );
+          parallelBlobParts.length = 0;
+          setProgress(100);
+          setStatus("completed");
+          setPendingOfferRoom(null);
+
+          const fileName = meta?.name || "toolverse-file";
+          if (isNative()) {
+            try {
+              await saveBlobNative(blob, fileName);
+              setStatusMessage("Saved to Downloads");
+              return;
+            } catch {
+              // fall back to anchor download
+            }
+          }
+
+          const blobUrl = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = blobUrl;
+          a.download = fileName;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+          setStatusMessage("Saved to your device");
+        };
+
+        const updateRxUi = (bytesDelta: number) => {
+          receivedBytesRef.current += bytesDelta;
+          const total = incomingMetaRef.current?.size || 0;
+          const now = performance.now();
+          if (
+            now - lastRxUiUpdateRef.current >= UI_UPDATE_INTERVAL_MS ||
+            (total > 0 && receivedBytesRef.current >= total)
+          ) {
+            lastRxUiUpdateRef.current = now;
+            const sample = lastSpeedSampleRef.current;
+            const dt = (now - sample.time) / 1000;
+            let bps = sample.bps;
+            if (dt >= 0.35 || (total > 0 && receivedBytesRef.current >= total)) {
+              const instant = dt > 0 ? (receivedBytesRef.current - sample.bytes) / dt : 0;
+              bps = sample.bps > 0 ? sample.bps * 0.6 + instant * 0.4 : instant;
+              lastSpeedSampleRef.current = {
+                time: now,
+                bytes: receivedBytesRef.current,
+                bps,
+              };
+            }
+            const elapsedSec = Math.max(0.05, (now - transferStartRef.current) / 1000);
+            const effectiveBps = bps > 0 ? bps : receivedBytesRef.current / elapsedSec;
+            setTransferredBytes(receivedBytesRef.current);
+            setSpeedBps(effectiveBps);
+            if (total > 0) {
+              setEtaSeconds(
+                effectiveBps > 0
+                  ? Math.max(0, total - receivedBytesRef.current) / effectiveBps
+                  : 0,
+              );
+              setProgress(
+                Math.min(100, Math.round((receivedBytesRef.current / total) * 100)),
+              );
+            }
+          }
+        };
+
+        const handleParallelFrame = (laneId: number, buf: ArrayBuffer) => {
+          if (buf.byteLength < LANE_HEADER_BYTES) return;
+          const offset = new DataView(buf).getFloat64(0, true);
+          const payload = buf.slice(LANE_HEADER_BYTES);
+          const existing = laneBuffers.get(laneId);
+          if (existing && existing.expectedNextOffset === offset) {
+            existing.parts.push(payload);
+            existing.expectedNextOffset += payload.byteLength;
+            existing.bytes += payload.byteLength;
+            if (existing.bytes >= tuning.writeCoalesceBytes) {
+              flushLaneBuffer(laneId);
+            }
+          } else {
+            if (existing) flushLaneBuffer(laneId);
+            laneBuffers.set(laneId, {
+              startOffset: offset,
+              expectedNextOffset: offset + payload.byteLength,
+              parts: [payload],
+              bytes: payload.byteLength,
+            });
+          }
+          updateRxUi(payload.byteLength);
+          const total = incomingMetaRef.current?.size || 0;
+          if (parallelDonePending && receivedBytesRef.current >= total) {
+            void finalizeParallelReceive();
+          }
+        };
+
         dc.onmessage = async (msgEvent) => {
           const raw = msgEvent.data;
           if (typeof raw === "string") {
             try {
-              const parsed = JSON.parse(raw) as MetaMessage | DoneMessage;
+              const parsed = JSON.parse(raw) as
+                | MetaMessage
+                | DoneMessage
+                | LanControlMessage
+                | ParallelControlMessage;
+              if (parsed.type === "lan-fallback") {
+                if (isNative()) {
+                  void ToolverseLanTransfer.stopReceiveServer().catch(() => {});
+                }
+                return;
+              }
+              if (parsed.type === "par-offer") {
+                const lane = parsed.lane;
+                const lanePc = new RTCPeerConnection({ iceServers });
+                extraLanePcs.set(lane, lanePc);
+                parallelPcsRef.current.push(lanePc);
+
+                lanePc.onicecandidate = (iceEv) => {
+                  if (iceEv.candidate && dc.readyState === "open") {
+                    try {
+                      dc.send(
+                        JSON.stringify({
+                          type: "par-ice",
+                          lane,
+                          candidate: iceEv.candidate.toJSON(),
+                        } satisfies ParallelControlMessage),
+                      );
+                    } catch {
+                      // ignore
+                    }
+                  }
+                };
+
+                lanePc.ondatachannel = (laneEv) => {
+                  const laneDc = laneEv.channel;
+                  laneDc.binaryType = "arraybuffer";
+                  parallelDcsRef.current.push(laneDc);
+                  laneDc.onmessage = async (ev) => {
+                    let frameBuf: ArrayBuffer | null = null;
+                    if (ev.data instanceof ArrayBuffer) {
+                      frameBuf = ev.data;
+                    } else if (ev.data instanceof Blob) {
+                      frameBuf = await ev.data.arrayBuffer();
+                    } else if (ArrayBuffer.isView(ev.data)) {
+                      const v = ev.data as ArrayBufferView;
+                      const copy = new Uint8Array(v.byteLength);
+                      copy.set(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+                      frameBuf = copy.buffer;
+                    }
+                    if (frameBuf) {
+                      handleParallelFrame(lane, frameBuf);
+                    }
+                  };
+                };
+
+                await lanePc.setRemoteDescription(new RTCSessionDescription(parsed.offer));
+                const queued = pendingLaneIce.get(lane) ?? [];
+                pendingLaneIce.delete(lane);
+                for (const c of queued) {
+                  try {
+                    await lanePc.addIceCandidate(new RTCIceCandidate(c));
+                  } catch {
+                    // ignore
+                  }
+                }
+                const answer = await lanePc.createAnswer();
+                await lanePc.setLocalDescription(answer);
+                if (dc.readyState === "open") {
+                  dc.send(
+                    JSON.stringify({
+                      type: "par-answer",
+                      lane,
+                      answer,
+                    } satisfies ParallelControlMessage),
+                  );
+                }
+                return;
+              }
+              if (parsed.type === "par-ice") {
+                const lanePc = extraLanePcs.get(parsed.lane);
+                if (lanePc && lanePc.remoteDescription) {
+                  try {
+                    await lanePc.addIceCandidate(new RTCIceCandidate(parsed.candidate));
+                  } catch {
+                    // ignore
+                  }
+                } else {
+                  const list = pendingLaneIce.get(parsed.lane) ?? [];
+                  list.push(parsed.candidate);
+                  pendingLaneIce.set(parsed.lane, list);
+                }
+                return;
+              }
               if (parsed.type === "meta") {
                 incomingMetaRef.current = {
                   name: parsed.name,
@@ -1161,14 +2010,15 @@ export function P2pFileTransfer() {
                 rxBufferPartsRef.current = [];
                 rxBufferBytesRef.current = 0;
                 receivedBytesRef.current = 0;
+                parallelMode = Boolean(parsed.parallel);
+                parallelDonePending = false;
+                parallelFinalized = false;
+                parallelBlobParts.length = 0;
+                laneBuffers.clear();
                 setProgress(0);
                 setTransferredBytes(0);
                 setSpeedBps(0);
                 setEtaSeconds(0);
-                setReceivedUrl((prev) => {
-                  if (prev) URL.revokeObjectURL(prev);
-                  return "";
-                });
                 const startTime = performance.now();
                 transferStartRef.current = startTime;
                 lastRxUiUpdateRef.current = 0;
@@ -1176,9 +2026,26 @@ export function P2pFileTransfer() {
                 statusRef.current = "transferring";
                 setStatus("transferring");
                 setStatusMessage(parsed.name);
+                if (parallelMode && dc.readyState === "open") {
+                  try {
+                    dc.send(
+                      JSON.stringify({ type: "par-ack" } satisfies ParallelControlMessage),
+                    );
+                  } catch {
+                    // ignore
+                  }
+                }
                 return;
               }
               if (parsed.type === "done") {
+                if (parallelMode) {
+                  parallelDonePending = true;
+                  const total = incomingMetaRef.current?.size || 0;
+                  if (receivedBytesRef.current >= total) {
+                    await finalizeParallelReceive();
+                  }
+                  return;
+                }
                 flushRxBuffer();
                 const meta = incomingMetaRef.current;
                 if (writableRef.current) {
@@ -1206,11 +2073,8 @@ export function P2pFileTransfer() {
                   type: meta?.mime || "application/octet-stream",
                 });
                 receivedChunksRef.current = [];
-                const blobUrl = URL.createObjectURL(blob);
-                setReceivedUrl(blobUrl);
                 setProgress(100);
                 setStatus("completed");
-                setStatusMessage("Received");
                 setPendingOfferRoom(null);
 
                 const fileName = meta?.name || "toolverse-file";
@@ -1224,12 +2088,15 @@ export function P2pFileTransfer() {
                   }
                 }
 
+                const blobUrl = URL.createObjectURL(blob);
                 const a = document.createElement("a");
                 a.href = blobUrl;
                 a.download = fileName;
                 document.body.appendChild(a);
                 a.click();
                 a.remove();
+                setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+                setStatusMessage("Saved to your device");
                 return;
               }
             } catch {
@@ -1250,46 +2117,16 @@ export function P2pFileTransfer() {
           }
 
           if (chunkBuffer) {
+            if (parallelMode) {
+              handleParallelFrame(0, chunkBuffer);
+              return;
+            }
             rxBufferPartsRef.current.push(chunkBuffer);
             rxBufferBytesRef.current += chunkBuffer.byteLength;
             if (rxBufferBytesRef.current >= tuning.writeCoalesceBytes) {
               flushRxBuffer();
             }
-            receivedBytesRef.current += chunkBuffer.byteLength;
-            const total = incomingMetaRef.current?.size || 0;
-            const now = performance.now();
-            if (
-              now - lastRxUiUpdateRef.current >= UI_UPDATE_INTERVAL_MS ||
-              (total > 0 && receivedBytesRef.current >= total)
-            ) {
-              lastRxUiUpdateRef.current = now;
-              const sample = lastSpeedSampleRef.current;
-              const dt = (now - sample.time) / 1000;
-              let bps = sample.bps;
-              if (dt >= 0.35 || (total > 0 && receivedBytesRef.current >= total)) {
-                const instant = dt > 0 ? (receivedBytesRef.current - sample.bytes) / dt : 0;
-                bps = sample.bps > 0 ? sample.bps * 0.6 + instant * 0.4 : instant;
-                lastSpeedSampleRef.current = {
-                  time: now,
-                  bytes: receivedBytesRef.current,
-                  bps,
-                };
-              }
-              const elapsedSec = Math.max(0.05, (now - transferStartRef.current) / 1000);
-              const effectiveBps = bps > 0 ? bps : receivedBytesRef.current / elapsedSec;
-              setTransferredBytes(receivedBytesRef.current);
-              setSpeedBps(effectiveBps);
-              if (total > 0) {
-                setEtaSeconds(
-                  effectiveBps > 0
-                    ? Math.max(0, total - receivedBytesRef.current) / effectiveBps
-                    : 0,
-                );
-                setProgress(
-                  Math.min(100, Math.round((receivedBytesRef.current / total) * 100)),
-                );
-              }
-            }
+            updateRxUi(chunkBuffer.byteLength);
           }
         };
 
@@ -1371,10 +2208,6 @@ export function P2pFileTransfer() {
       }
 
       cleanupRtc(false);
-      if (receivedUrl) {
-        URL.revokeObjectURL(receivedUrl);
-        setReceivedUrl("");
-      }
       setPendingOfferRoom(null);
       setIncomingMeta(null);
       setError("");
@@ -1421,7 +2254,7 @@ export function P2pFileTransfer() {
         setError(err instanceof Error ? err.message : "Could not find server.");
       }
     },
-    [cleanupRtc, receivedUrl, startReceivingRoom],
+    [cleanupRtc, startReceivingRoom],
   );
 
   // Auto-preview Receive tab if ?room=... is in URL
@@ -1520,10 +2353,6 @@ export function P2pFileTransfer() {
     setQrDataUrl("");
     setPendingOfferRoom(null);
     setIncomingMeta(null);
-    if (receivedUrl) {
-      URL.revokeObjectURL(receivedUrl);
-      setReceivedUrl("");
-    }
     setProgress(0);
     setTransferredBytes(0);
     setSpeedBps(0);
@@ -2162,36 +2991,6 @@ export function P2pFileTransfer() {
                       )}
                     </div>
                   )}
-                </div>
-              )}
-
-              {receivedUrl && incomingMeta && (
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-slate-950/50 p-4 light:border-slate-200 light:bg-slate-50">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-white light:text-slate-900">
-                      {incomingMeta.name}
-                    </p>
-                    <p className="text-xs text-slate-400">
-                      {formatFileSize(incomingMeta.size)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <a
-                      href={receivedUrl}
-                      download={incomingMeta.name}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-medium text-slate-950 transition hover:bg-slate-200 light:bg-slate-900 light:text-white"
-                    >
-                      <ArrowDownToLine className="h-3.5 w-3.5" />
-                      Save
-                    </a>
-                    <button
-                      type="button"
-                      onClick={resetAll}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/5 light:border-slate-300 light:text-slate-700"
-                    >
-                      New
-                    </button>
-                  </div>
                 </div>
               )}
 

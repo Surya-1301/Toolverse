@@ -507,6 +507,7 @@ public class MainActivity extends BridgeActivity {
     protected void onCreate(Bundle savedInstanceState) {
         // Register custom native plugins BEFORE super.onCreate() so Capacitor's bridge loads them.
         registerPlugin(DownloadManagerPlugin.class);
+        registerPlugin(LanTransferPlugin.class);
         super.onCreate(savedInstanceState);
 
         hideStatusBar(this);
