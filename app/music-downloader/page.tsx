@@ -441,7 +441,7 @@ export default function MusicDownloaderPage() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && fetchInfo()}
-              placeholder="Paste YouTube, YouTube Music, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, Bandcamp, Mixcloud, or Audiomack URL..."
+              placeholder="Paste Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, Bandcamp, Mixcloud, or Audiomack URL..."
               className={inputClass}
               inputMode="url"
             />
@@ -660,7 +660,7 @@ export default function MusicDownloaderPage() {
         <div className="mt-5 border-t border-white/10 pt-4 light:border-slate-900/10">
           <p className="text-xs leading-relaxed text-slate-400 light:text-slate-600">
             <span className="font-semibold text-slate-300 light:text-slate-700">Supported sites: </span>
-            YouTube · YouTube Music · Spotify · Apple Music · Amazon Music · Tidal · Deezer · Shazam · Gaana · JioSaavn · SoundCloud · Bandcamp · Mixcloud · Audiomack
+            Spotify · Apple Music · Amazon Music · Tidal · Deezer · Shazam · Gaana · JioSaavn · SoundCloud · Bandcamp · Mixcloud · Audiomack
           </p>
         </div>
       </div>
@@ -673,7 +673,7 @@ export default function MusicDownloaderPage() {
             {
               title: "Find your track",
               description:
-                "Open YouTube, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, or another supported platform and find the track you want.",
+                "Open Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, or another supported platform and find the track you want.",
               icon: <Music className="h-5 w-5" />,
             },
             {

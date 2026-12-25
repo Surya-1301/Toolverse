@@ -1030,7 +1030,7 @@ export const toolSeo: Record<string, ToolSeo> = {
     slug: "music-downloader",
     title: "Audio & Music Downloader - Download MP3, FLAC, M4A, WAV & OPUS Online",
     description:
-      "Download high-quality MP3, FLAC, M4A, OGG, WAV, and OPUS audio with metadata, cover art, synced .lrc lyrics, and playlist support from YouTube, Spotify, Apple Music, and more.",
+      "Download high-quality MP3, FLAC, M4A, OGG, WAV, and OPUS audio with metadata, cover art, synced .lrc lyrics, and playlist support from Spotify, Apple Music, SoundCloud, and more.",
     faq: [
       {
         q: "How do I download music as MP3?",
@@ -1038,7 +1038,7 @@ export const toolSeo: Record<string, ToolSeo> = {
       },
       {
         q: "Which sites are supported?",
-        a: "YouTube, YouTube Music, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, Bandcamp, Mixcloud, and Audiomack are all supported.",
+        a: "Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, Bandcamp, Mixcloud, and Audiomack are all supported.",
       },
       {
         q: "What audio quality can I choose?",
