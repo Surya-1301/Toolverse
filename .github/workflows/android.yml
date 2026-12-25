@@ -142,23 +142,27 @@ jobs:
           echo "APK_PATH=android/$APK_PATH" >> $GITHUB_ENV
 
       - name: Rename APK
-        run: cp "$APK_PATH" "toolverse-${{ github.ref_name }}.apk"
+        run: |
+          VER="${{ github.ref_name }}"
+          VER="${VER#v}"
+          echo "APK_NAME=Toolverse-v${VER}.apk" >> $GITHUB_ENV
+          cp "$APK_PATH" "Toolverse-v${VER}.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: toolverse-apk
-          path: toolverse-*.apk
+          path: Toolverse-*.apk
 
       - name: Delete existing APK asset if present
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release delete-asset "${{ github.ref_name }}" "toolverse-${{ github.ref_name }}.apk" --yes || true
+          gh release delete-asset "${{ github.ref_name }}" "$APK_NAME" --yes || true
 
       - name: Attach APK to release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: toolverse-*.apk
+          files: Toolverse-*.apk

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { remuxWebmToMkv } from "./webmToMkv.ts";
+import { remuxWebmToMkv } from "./webmToMkv";
 
 const webmFile = new Uint8Array([
   0x1a, 0x45, 0xdf, 0xa3, 0x9f,

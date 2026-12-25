@@ -15,6 +15,27 @@ type ToolverseDownloadPlugin = {
   }): Promise<{ path: string; filename: string }>;
 };
 
+type ToolverseWindow = Window & {
+  Capacitor?: {
+    isNativePlatform?: () => boolean;
+    getPlatform?: () => string;
+  };
+  ToolverseBlobDownloader?: {
+    markDownloadIntent?: () => void;
+    processBlobData?: (base64: string, filename: string, mimeType: string) => void;
+    downloadDirectUrl?: (url: string, filename: string, mimeType: string) => void;
+  };
+  PDFVerseBlobDownloader?: {
+    markDownloadIntent?: () => void;
+    processBlobData?: (base64: string, filename: string, mimeType: string) => void;
+    downloadDirectUrl?: (url: string, filename: string, mimeType: string) => void;
+  };
+  ToolverseClipboard?: {
+    writeText?: (text: string) => boolean;
+    readText?: () => string;
+  };
+};
+
 const ToolverseDownload =
   registerPlugin<ToolverseDownloadPlugin>("ToolverseDownload");
 
@@ -22,7 +43,7 @@ export function isNative() {
   if (typeof window === "undefined") return false;
   try {
     if (Capacitor.isNativePlatform()) return true;
-    const win = window as any;
+    const win = window as ToolverseWindow;
     if (win?.Capacitor?.isNativePlatform?.()) return true;
     if (win?.Capacitor?.getPlatform?.() && win.Capacitor.getPlatform() !== "web") return true;
     if (win?.ToolverseBlobDownloader != null || win?.PDFVerseBlobDownloader != null) return true;
@@ -150,7 +171,7 @@ export async function copyTextNative(text: string): Promise<boolean> {
 
   // 2. Try Android WebView native interface
   if (typeof window !== "undefined") {
-    const win = window as any;
+    const win = window as ToolverseWindow;
     if (win?.ToolverseClipboard?.writeText) {
       try {
         const ok = win.ToolverseClipboard.writeText(text);
@@ -222,7 +243,7 @@ export async function readTextNative(): Promise<string | null> {
 
   // 2. Try native Android WebView ToolverseClipboard interface
   if (typeof window !== "undefined") {
-    const win = window as any;
+    const win = window as ToolverseWindow;
     if (win?.ToolverseClipboard?.readText) {
       try {
         const text = win.ToolverseClipboard.readText();
@@ -262,7 +283,7 @@ export async function apiFetch(url: string, options?: RequestInit): Promise<Resp
     try {
       const { CapacitorHttp } = await import("@capacitor/core");
       const method = (options?.method || "GET").toUpperCase();
-      let data: any = undefined;
+      let data: unknown = undefined;
       if (options?.body) {
         if (typeof options.body === "string") {
           try {
@@ -341,7 +362,7 @@ export async function saveBlobNative(blob: Blob, filename: string) {
   const safeName = sanitizeFilename(filename);
   const type = blob.type || guessMime(safeName);
 
-  const win = typeof window !== "undefined" ? (window as any) : null;
+  const win = typeof window !== "undefined" ? (window as ToolverseWindow) : null;
   const downloader = win?.ToolverseBlobDownloader || win?.PDFVerseBlobDownloader;
   if (downloader && typeof downloader.processBlobData === "function") {
     try {
@@ -474,7 +495,7 @@ export async function downloadFile(
 
   // 1. ToolverseDownload Capacitor plugin (native thread streaming to MediaStore Downloads with status bar progress)
   try {
-    const result = await ToolverseDownload.downloadUrl({
+    await ToolverseDownload.downloadUrl({
       url: fullUrl,
       filename: safeName,
       mimeType: guessMime(safeName),
@@ -486,7 +507,7 @@ export async function downloadFile(
   }
 
   // 2. Direct WebView Java interface downloadDirectUrl fallback
-  const win = typeof window !== "undefined" ? (window as any) : null;
+  const win = typeof window !== "undefined" ? (window as ToolverseWindow) : null;
   const downloader = win?.ToolverseBlobDownloader || win?.PDFVerseBlobDownloader;
   if (downloader?.downloadDirectUrl) {
     try {
@@ -538,3 +559,46 @@ type ToolverseLanTransferPlugin = {
 
 export const ToolverseLanTransfer =
   registerPlugin<ToolverseLanTransferPlugin>("ToolverseLanTransfer");
+
+export type SharedInboxFile = {
+  name: string;
+  size: number;
+  mimeType: string;
+  path: string;
+};
+
+type ToolverseShareTargetPlugin = {
+  getPendingFiles(): Promise<{ files: SharedInboxFile[] }>;
+  consumePendingFiles(): Promise<{ files: SharedInboxFile[] }>;
+  addListener(
+    eventName: "shareTargetReceived",
+    listenerFunc: (data: { count: number }) => void,
+  ): Promise<PluginListenerHandle>;
+};
+
+export const ToolverseShareTarget =
+  registerPlugin<ToolverseShareTargetPlugin>("ToolverseShareTarget");
+
+export async function consumeSharedInboxFiles(): Promise<File[]> {
+  if (!isNative()) return [];
+  try {
+    const { files } = await ToolverseShareTarget.consumePendingFiles();
+    if (!Array.isArray(files) || files.length === 0) return [];
+    const loaded: File[] = [];
+    for (const item of files) {
+      if (!item?.path) continue;
+      const src = Capacitor.convertFileSrc(item.path);
+      const res = await fetch(src);
+      if (!res.ok) continue;
+      const blob = await res.blob();
+      loaded.push(
+        new File([blob], item.name || "shared-file", {
+          type: item.mimeType || blob.type || "application/octet-stream",
+        }),
+      );
+    }
+    return loaded;
+  } catch {
+    return [];
+  }
+}
