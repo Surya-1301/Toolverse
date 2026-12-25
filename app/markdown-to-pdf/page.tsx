@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { isNative, saveBlobNative } from "@/lib/capacitor";
 
 function escapeHtml(value: string) {
@@ -208,6 +207,7 @@ export default function MarkdownToPdfPage() {
     setError("");
     setIsGenerating(true);
     try {
+      const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
       const pdf = await PDFDocument.create();
       const regular = await pdf.embedFont(StandardFonts.Helvetica);
       const bold = await pdf.embedFont(StandardFonts.HelveticaBold);

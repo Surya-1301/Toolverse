@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import QRCode from "qrcode";
 import {
   ArrowDownToLine,
@@ -25,10 +25,12 @@ import {
 import { formatFileSize } from "@/lib/formatFileSize";
 import type { PluginListenerHandle } from "@capacitor/core";
 import {
+  consumeSharedInboxFiles,
   copyTextNative,
   isNative,
   saveBlobNative,
   ToolverseLanTransfer,
+  ToolverseShareTarget,
   type LanReceiveServerInfo,
 } from "@/lib/capacitor";
 import { fetchApi } from "@/lib/apiBase";
@@ -284,17 +286,14 @@ export function P2pFileTransfer() {
   const [shareUrl, setShareUrl] = useState("");
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [copiedLink, setCopiedLink] = useState(false);
-  const [canNativeShare, setCanNativeShare] = useState(false);
+  const canNativeShare = useSyncExternalStore(
+    () => () => {},
+    () => typeof navigator !== "undefined" && typeof navigator.share === "function",
+    () => false,
+  );
 
   // Receiver state
   const [joinCode, setJoinCode] = useState("");
-  const [pendingOfferRoom, setPendingOfferRoom] = useState<{
-    roomId: string;
-    fileName: string;
-    fileSize: number;
-    offer: RTCSessionDescriptionInit;
-    senderIce: RTCIceCandidateInit[];
-  } | null>(null);
   const [incomingMeta, setIncomingMeta] = useState<{
     name: string;
     size: number;
@@ -474,12 +473,6 @@ export function P2pFileTransfer() {
     bps: 0,
   });
   const autoJoinedRef = useRef(false);
-
-  useEffect(() => {
-    setCanNativeShare(
-      typeof navigator !== "undefined" && typeof navigator.share === "function",
-    );
-  }, []);
 
   const clearIceCheckTimer = useCallback(() => {
     if (iceCheckTimerRef.current) {
@@ -1558,7 +1551,6 @@ export function P2pFileTransfer() {
             setProgress(100);
             setStatus("completed");
             setStatusMessage("Saved to Downloads (LAN)");
-            setPendingOfferRoom(null);
           }),
           ToolverseLanTransfer.addListener("lanError", () => {
             // Sender will automatically fall back to WebRTC on lan-fallback
@@ -1792,7 +1784,6 @@ export function P2pFileTransfer() {
               setProgress(100);
               setStatus("completed");
               setStatusMessage("Saved directly to your device");
-              setPendingOfferRoom(null);
             } catch (writeErr) {
               setStatus("error");
               setError(
@@ -1812,7 +1803,6 @@ export function P2pFileTransfer() {
           parallelBlobParts.length = 0;
           setProgress(100);
           setStatus("completed");
-          setPendingOfferRoom(null);
 
           const fileName = meta?.name || "toolverse-file";
           if (isNative()) {
@@ -2057,7 +2047,6 @@ export function P2pFileTransfer() {
                     setProgress(100);
                     setStatus("completed");
                     setStatusMessage("Saved directly to your device");
-                    setPendingOfferRoom(null);
                   } catch (writeErr) {
                     setStatus("error");
                     setError(
@@ -2075,7 +2064,6 @@ export function P2pFileTransfer() {
                 receivedChunksRef.current = [];
                 setProgress(100);
                 setStatus("completed");
-                setPendingOfferRoom(null);
 
                 const fileName = meta?.name || "toolverse-file";
                 if (isNative()) {
@@ -2208,7 +2196,6 @@ export function P2pFileTransfer() {
       }
 
       cleanupRtc(false);
-      setPendingOfferRoom(null);
       setIncomingMeta(null);
       setError("");
       setProgress(0);
@@ -2257,6 +2244,34 @@ export function P2pFileTransfer() {
     [cleanupRtc, startReceivingRoom],
   );
 
+  // Auto-load files shared into Toolverse from Android/iOS OS share sheet
+  useEffect(() => {
+    if (!isNative()) return;
+
+    const loadShared = async () => {
+      const files = await consumeSharedInboxFiles();
+      if (files.length > 0) {
+        setRole("send");
+        void sendFiles(files);
+      }
+    };
+
+    void loadShared();
+
+    let handle: PluginListenerHandle | null = null;
+    void ToolverseShareTarget.addListener("shareTargetReceived", () => {
+      void loadShared();
+    })
+      .then((h) => {
+        handle = h;
+      })
+      .catch(() => {});
+
+    return () => {
+      void handle?.remove().catch(() => {});
+    };
+  }, [sendFiles]);
+
   // Auto-preview Receive tab if ?room=... is in URL
   useEffect(() => {
     if (autoJoinedRef.current || typeof window === "undefined") return;
@@ -2264,9 +2279,11 @@ export function P2pFileTransfer() {
     const room = params.get("room");
     if (room) {
       autoJoinedRef.current = true;
-      setRole("receive");
-      setJoinCode(room);
-      void previewIncomingRoom(room);
+      queueMicrotask(() => {
+        setRole("receive");
+        setJoinCode(room);
+        void previewIncomingRoom(room);
+      });
     }
   }, [previewIncomingRoom]);
 
@@ -2351,7 +2368,6 @@ export function P2pFileTransfer() {
     setRoomCode("");
     setShareUrl("");
     setQrDataUrl("");
-    setPendingOfferRoom(null);
     setIncomingMeta(null);
     setProgress(0);
     setTransferredBytes(0);

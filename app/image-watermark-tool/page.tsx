@@ -16,8 +16,6 @@ import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
 import { UniversalPreview } from "@/components/UniversalPreview";
 // PDF support requires: npm install pdf-lib
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import JSZip from "jszip";
 import { saveBlobNative } from "@/lib/capacitor";
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -50,6 +48,7 @@ async function watermarkPdf(
   opacity: number,
 ) {
   const pdfBytes = await file.arrayBuffer();
+  const { PDFDocument, StandardFonts, rgb } = await import("pdf-lib");
   const pdfDoc = await PDFDocument.load(pdfBytes);
   const pages = pdfDoc.getPages();
 
@@ -349,7 +348,7 @@ export default function ImageWatermarkToolPage() {
         textHeight,
       );
 
-      let textX = textPosition.x;
+      const textX = textPosition.x;
       let textY = textPosition.y;
 
       // Keep the visible glyphs inside the canvas while the watermark
@@ -458,7 +457,9 @@ export default function ImageWatermarkToolPage() {
   }
 
   useEffect(() => {
-    generatePreview();
+    queueMicrotask(() => {
+      void generatePreview();
+    });
 
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
@@ -505,6 +506,7 @@ export default function ImageWatermarkToolPage() {
       }
 
       if (outputs.length > 1) {
+        const { default: JSZip } = await import("jszip");
         const zip = new JSZip();
 
         for (const output of outputs) {

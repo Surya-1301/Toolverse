@@ -3,7 +3,6 @@
 import { BackButton } from "@/components/BackButton";
 
 import { useRef, useState } from "react";
-import Link from "next/link";
 import {
   AudioLines,
   Check,
@@ -17,7 +16,6 @@ import {
   Loader2,
   Music,
 } from "lucide-react";
-import JSZip from "jszip";
 import { Container } from "@/components/Container";
 import { HowToUse } from "@/components/HowToUse";
 import {
@@ -329,6 +327,7 @@ export default function MusicDownloaderPage() {
 
   async function downloadPlaylistZip() {
     if (!playlist || playlist.tracks.length === 0) return;
+    const { default: JSZip } = await import("jszip");
     const zip = new JSZip();
     let successCount = 0;
     setError(null);

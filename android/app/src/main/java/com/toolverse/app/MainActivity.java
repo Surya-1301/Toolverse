@@ -508,7 +508,10 @@ public class MainActivity extends BridgeActivity {
         // Register custom native plugins BEFORE super.onCreate() so Capacitor's bridge loads them.
         registerPlugin(DownloadManagerPlugin.class);
         registerPlugin(LanTransferPlugin.class);
+        registerPlugin(ShareTargetPlugin.class);
         super.onCreate(savedInstanceState);
+
+        handleShareIntent(getIntent());
 
         hideStatusBar(this);
 
@@ -645,6 +648,105 @@ public class MainActivity extends BridgeActivity {
                 }
             });
         }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleShareIntent(intent);
+    }
+
+    private void handleShareIntent(Intent intent) {
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+            return;
+        }
+
+        final List<Uri> uris = new ArrayList<>();
+        if (Intent.ACTION_SEND.equals(action)) {
+            Uri uri = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri.class)
+                : intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (uri != null) uris.add(uri);
+        } else {
+            ArrayList<Uri> list = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                ? intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri.class)
+                : intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (list != null) uris.addAll(list);
+        }
+        if (uris.isEmpty()) return;
+
+        final Context ctx = getApplicationContext();
+        new Thread(() -> {
+            File inboxDir = new File(ctx.getCacheDir(), "shared_inbox");
+            if (!inboxDir.exists()) inboxDir.mkdirs();
+            // Clean up older shared files from previous share sessions
+            File[] oldFiles = inboxDir.listFiles();
+            if (oldFiles != null) {
+                for (File old : oldFiles) {
+                    //noinspection ResultOfMethodCallIgnored
+                    old.delete();
+                }
+            }
+
+            List<com.getcapacitor.JSObject> items = new ArrayList<>();
+            for (int i = 0; i < uris.size(); i++) {
+                Uri uri = uris.get(i);
+                try {
+                    String name = null;
+                    try (android.database.Cursor cursor = ctx.getContentResolver().query(
+                        uri,
+                        new String[]{android.provider.OpenableColumns.DISPLAY_NAME},
+                        null,
+                        null,
+                        null
+                    )) {
+                        if (cursor != null && cursor.moveToFirst()) {
+                            int idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                            if (idx >= 0) name = cursor.getString(idx);
+                        }
+                    } catch (Exception ignored) {}
+
+                    if (name == null || name.trim().isEmpty()) {
+                        name = "shared_file_" + (i + 1);
+                    }
+                    String safeName = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+                    if (safeName.isEmpty()) safeName = "shared_file_" + (i + 1);
+
+                    String mimeType = ctx.getContentResolver().getType(uri);
+                    if (mimeType == null || mimeType.isEmpty()) {
+                        mimeType = "application/octet-stream";
+                    }
+
+                    File dest = new File(inboxDir, System.currentTimeMillis() + "_" + i + "_" + safeName);
+                    long totalWritten = 0;
+                    try (InputStream is = ctx.getContentResolver().openInputStream(uri);
+                         OutputStream os = new FileOutputStream(dest)) {
+                        if (is == null) continue;
+                        byte[] buf = new byte[262144];
+                        int n;
+                        while ((n = is.read(buf)) != -1) {
+                            os.write(buf, 0, n);
+                            totalWritten += n;
+                        }
+                        os.flush();
+                    }
+
+                    com.getcapacitor.JSObject obj = new com.getcapacitor.JSObject();
+                    obj.put("name", safeName);
+                    obj.put("size", totalWritten);
+                    obj.put("mimeType", mimeType);
+                    obj.put("path", dest.getAbsolutePath());
+                    items.add(obj);
+                } catch (Exception ignored) {}
+            }
+
+            if (!items.isEmpty()) {
+                ShareTargetPlugin.enqueueFiles(items);
+            }
+        }, "ToolverseShareTargetCopy").start();
     }
 
     @Override

@@ -4,6 +4,7 @@ import Script from "next/script";
 import { Header } from "@/components/Header";
 import { FooterNav } from "@/components/FooterNav";
 import { BackButtonHandler } from "@/components/BackButtonHandler";
+import { ShareTargetHandler } from "@/components/ShareTargetHandler";
 import { DownloadInterceptor } from "@/components/DownloadInterceptor";
 import { StatusBarHandler } from "@/components/StatusBarHandler";
 import { CommandPalette } from "@/components/CommandPalette";
@@ -148,6 +149,7 @@ export default function RootLayout({
           <TelegramMiniAppInit />
           <CommandPalette />
           <BackButtonHandler />
+          <ShareTargetHandler />
           <DownloadInterceptor />
           <StatusBarHandler />
           <Header />
