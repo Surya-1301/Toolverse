@@ -30,6 +30,13 @@
 	<string>Toolverse needs permission to save converted and compressed files to your photos.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Toolverse needs camera access to scan QR codes and capture photos.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Toolverse uses your local Wi-Fi network for fast direct file sharing between nearby devices.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

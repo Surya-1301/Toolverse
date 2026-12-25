@@ -1,4 +1,4 @@
-import { Capacitor, registerPlugin } from "@capacitor/core";
+import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core";
 import { Filesystem, Directory } from "@capacitor/filesystem";
 import { LocalNotifications } from "@capacitor/local-notifications";
 
@@ -507,3 +507,34 @@ export async function downloadFile(
   onProgress?.(100);
   return out;
 }
+
+export type LanReceiveServerInfo = {
+  ip: string;
+  port: number;
+  token: string;
+  url: string;
+};
+
+type ToolverseLanTransferPlugin = {
+  startReceiveServer(options: {
+    fileName: string;
+    fileSize: number;
+    mimeType?: string;
+  }): Promise<LanReceiveServerInfo>;
+  stopReceiveServer(): Promise<{ stopped: boolean }>;
+  addListener(
+    eventName: "lanProgress",
+    listenerFunc: (data: { bytesReceived: number; totalBytes: number }) => void,
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: "lanComplete",
+    listenerFunc: (data: { fileName: string; bytesReceived: number; path: string }) => void,
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: "lanError",
+    listenerFunc: (data: { message: string }) => void,
+  ): Promise<PluginListenerHandle>;
+};
+
+export const ToolverseLanTransfer =
+  registerPlugin<ToolverseLanTransferPlugin>("ToolverseLanTransfer");
