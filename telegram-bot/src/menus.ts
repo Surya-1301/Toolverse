@@ -10,11 +10,35 @@ export function buildMainMenuKeyboard(): InlineKeyboard {
     kb.text(first.label, `cat:${first.id}`);
     if (second) {
       kb.text(second.label, `cat:${second.id}`);
+    } else {
+      kb.text("All Commands", "menu:all");
     }
     kb.row();
   }
 
+  if (TOOL_CATEGORIES.length % 2 === 0) {
+    kb.text("All Commands", "menu:all").row();
+  }
+
   return kb;
+}
+
+export function buildAllCommandsKeyboard(): InlineKeyboard {
+  return new InlineKeyboard().text("Back to Menu", "menu:main");
+}
+
+export function formatAllCommandsText(): string {
+  const sections = TOOL_CATEGORIES.map((category) => {
+    const items = category.tools.map((tool) => `• *${tool.name}* — \`${tool.usage}\``);
+    return `*${category.label}*\n${items.join("\n")}`;
+  });
+  return [
+    "*All Toolverse Bot Commands*",
+    "",
+    ...sections,
+    "",
+    "*Menu Commands:* `/start`, `/help`, `/tools`, `/commands`",
+  ].join("\n\n");
 }
 
 export function buildCategoryKeyboard(category: ToolCategory): InlineKeyboard {

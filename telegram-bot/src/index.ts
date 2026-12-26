@@ -4,8 +4,10 @@ import crypto from "node:crypto";
 import { Bot, Context, InlineKeyboard, InputFile, webhookCallback } from "grammy";
 import { assertBotToken, CONFIG, groupStats, saveGroupPolicy, saveGroupStats } from "./config.js";
 import {
+  buildAllCommandsKeyboard,
   buildCategoryKeyboard,
   buildMainMenuKeyboard,
+  formatAllCommandsText,
   formatCategoryText,
 } from "./menus.js";
 import { TOOL_CATEGORIES } from "./tools/catalog.js";
@@ -239,16 +241,18 @@ function buildWelcomeText(): string {
     "*Welcome to Toolverse Bot*",
     "All Toolverse utilities directly inside Telegram chat.",
     "",
-    "*Quick Commands:*",
+    "*All Commands:*",
+    "• `/start`, `/help`, `/tools`, `/commands` — Open menu & show all commands",
     "• `/short <url> [alias]` — Shorten a URL",
     "• `/paste <text>` — Create a shareable paste",
     "• `/qr <text>` — Generate a QR code",
-    "• `/dl <url>` / `/mp3 <url>` — Download video or MP3",
+    "• `/dl <url>`, `/yt <url>`, `/mp3 <url>` — Download video or MP3",
     "• `/tts <text>` — Text to speech MP3",
     "• `/ip <ip>`, `/ssl <domain>`, `/http <url>` — Network tools",
-    "• `/json`, `/jwt`, `/hash`, `/b64e`, `/b64d`, `/urlenc`, `/urldec`, `/regex`",
-    "• `/uuid`, `/pass`, `/ts`, `/count`, `/case`, `/dedup`, `/color`, `/lorem`",
-    "• `/status`, `/logs`, `/restart`, `/env`, `/sh <cmd>` — Azure server controls",
+    "• `/json`, `/jwt`, `/hash`, `/b64e`, `/b64d`, `/urlenc`, `/urldec`, `/regex` — Dev tools",
+    "• `/uuid`, `/pass`, `/ts`, `/count`, `/case`, `/dedup`, `/color`, `/lorem` — Text & generators",
+    "• `/myid`, `/stats`, `/groupallow`, `/groupcmds`, `/groupcooldown`, `/groupautodetect` — Group & ID tools",
+    "• `/status`, `/health`, `/logs`, `/restart`, `/proxies`, `/proxyusage`, `/env`, `/sh`, `/cmd` — Azure server controls",
     "",
     "*Tip:* Send any *photo*, *PDF/file*, or *URL* directly in chat for instant action buttons.",
   ].join("\n");
@@ -294,7 +298,7 @@ bot.use(async (ctx, next) => {
   return next();
 });
 
-bot.command(["start", "help", "tools"], async (ctx) => {
+bot.command(["start", "help", "tools", "commands"], async (ctx) => {
   await ctx.reply(buildWelcomeText(), {
     parse_mode: "Markdown",
     reply_markup: buildMainMenuKeyboard(),
@@ -885,6 +889,15 @@ bot.on("callback_query:data", async (ctx) => {
     await ctx.editMessageText(buildWelcomeText(), {
       parse_mode: "Markdown",
       reply_markup: buildMainMenuKeyboard(),
+    });
+    return;
+  }
+
+  if (data === "menu:all") {
+    await ctx.answerCallbackQuery();
+    await ctx.editMessageText(formatAllCommandsText(), {
+      parse_mode: "Markdown",
+      reply_markup: buildAllCommandsKeyboard(),
     });
     return;
   }
@@ -1777,25 +1790,10 @@ bot.catch((err) => {
 
 const ALL_BOT_COMMANDS = [
   { command: "start", description: "Open Toolverse tools menu" },
-  { command: "short", description: "Shorten a URL" },
-  { command: "paste", description: "Create a shareable paste" },
-  { command: "qr", description: "Generate a QR code" },
+  { command: "help", description: "Show all commands & help" },
   { command: "dl", description: "Download video from YouTube/IG/TikTok/X" },
   { command: "yt", description: "Download YouTube video" },
   { command: "mp3", description: "Download audio / MP3" },
-  { command: "tts", description: "Convert text to speech MP3" },
-  { command: "ip", description: "Look up IP geolocation & ASN" },
-  { command: "ssl", description: "Check SSL certificates for a domain" },
-  { command: "http", description: "Test an HTTP GET request" },
-  { command: "json", description: "Format & validate JSON" },
-  { command: "jwt", description: "Decode a JWT token" },
-  { command: "hash", description: "Generate MD5/SHA1/SHA256/SHA512" },
-  { command: "uuid", description: "Generate UUIDs" },
-  { command: "pass", description: "Generate a secure password" },
-  { command: "ts", description: "Convert Unix timestamp / ISO date" },
-  { command: "count", description: "Count words, characters, and lines" },
-  { command: "case", description: "Convert text case" },
-  { command: "color", description: "Convert HEX / RGB / HSL color" },
   { command: "myid", description: "Show your User ID and Group Chat ID" },
   { command: "stats", description: "Group usage & download stats (admin)" },
   { command: "status", description: "Azure server & container status" },
