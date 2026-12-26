@@ -9,8 +9,6 @@ import {
   ClipboardPaste,
   Download,
   Eraser,
-  FileText,
-  ImageDown,
   Link2,
   ListMusic,
   Loader2,
@@ -39,6 +37,7 @@ type MediaDetails = {
   title: string;
   thumbnail: string | null;
   duration: string | null;
+  artist: string | null;
   uploader: string | null;
 };
 
@@ -85,8 +84,6 @@ export default function MusicDownloaderPage() {
   const [playlist, setPlaylist] = useState<PlaylistDetails | null>(null);
   const [downloadingTrackIdx, setDownloadingTrackIdx] = useState<number | null>(null);
   const [zipProgress, setZipProgress] = useState<string | null>(null);
-  const [lyricsLoading, setLyricsLoading] = useState(false);
-  const [lyricsNotice, setLyricsNotice] = useState<string | null>(null);
   const [clipboardFeedback, setClipboardFeedback] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -121,7 +118,6 @@ export default function MusicDownloaderPage() {
     setError(null);
     setDetails(null);
     setPlaylist(null);
-    setLyricsNotice(null);
 
     const isYt = isYouTube(clean);
     const primaryBase = (isYt ? PRIVATE_YE_BACKEND : PRIVATE_YT_BACKEND).trim().replace(/\/+$/, "");
@@ -165,6 +161,7 @@ export default function MusicDownloaderPage() {
         title: data?.title || "audio",
         thumbnail: data?.thumbnail || null,
         duration: fmtDuration(data?.duration),
+        artist: data?.artist || null,
         uploader: data?.uploader || null,
       });
     } catch (e1) {
@@ -176,6 +173,7 @@ export default function MusicDownloaderPage() {
             title: data?.title || "audio",
             thumbnail: data?.thumbnail || null,
             duration: fmtDuration(data?.duration),
+            artist: data?.artist || null,
             uploader: data?.uploader || null,
           });
           return;
@@ -276,7 +274,6 @@ export default function MusicDownloaderPage() {
     setError(null);
     setDetails(null);
     setPlaylist(null);
-    setLyricsNotice(null);
     setLoading(false);
   }
 
@@ -379,40 +376,6 @@ export default function MusicDownloaderPage() {
       setError((err as Error).message || "Batch ZIP download failed.");
     } finally {
       setZipProgress(null);
-    }
-  }
-
-  async function fetchAndDownloadLyrics() {
-    if (!details) return;
-    setLyricsLoading(true);
-    setLyricsNotice(null);
-    try {
-      const q = [details.title, details.uploader].filter(Boolean).join(" ");
-      const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`);
-      if (!res.ok) throw new Error(`LRCLIB returned ${res.status}`);
-      const items = (await res.json()) as Array<{ syncedLyrics?: string; plainLyrics?: string }>;
-      const match = items.find((i) => i.syncedLyrics) || items.find((i) => i.plainLyrics);
-      const text = match?.syncedLyrics || match?.plainLyrics;
-      if (!text) {
-        setLyricsNotice("No synced lyrics found for this track.");
-        return;
-      }
-      const safeTitle = (details.title || "lyrics").replace(/[/\\?%*:|"<>#]/g, "-").slice(0, 80);
-      const ext = match?.syncedLyrics ? "lrc" : "txt";
-      const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
-      const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = blobUrl;
-      a.download = `${safeTitle}.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
-      setLyricsNotice(`Saved ${safeTitle}.${ext}`);
-    } catch {
-      setLyricsNotice("Could not fetch lyrics right now.");
-    } finally {
-      setLyricsLoading(false);
     }
   }
 
@@ -537,8 +500,19 @@ export default function MusicDownloaderPage() {
                   <Check className="h-4 w-4 shrink-0" />
                   <span className="truncate">{details.title}</span>
                 </p>
+                {details.artist ? (
+                  <p className="mt-0.5 truncate text-xs font-medium text-slate-200 light:text-slate-700">
+                    {details.artist}
+                  </p>
+                ) : null}
                 <p className="mt-1 text-xs text-slate-400">
-                  {[details.uploader, details.duration]
+                  {[
+                    details.uploader &&
+                    details.uploader.toLowerCase() !== details.artist?.toLowerCase()
+                      ? details.uploader
+                      : null,
+                    details.duration,
+                  ]
                     .filter(Boolean)
                     .join(" • ")}
                 </p>
@@ -562,32 +536,6 @@ export default function MusicDownloaderPage() {
                 </>
               )}
             </button>
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={fetchAndDownloadLyrics}
-                disabled={lyricsLoading}
-                className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-xs font-semibold text-slate-200 transition hover:bg-white/10 disabled:opacity-50 light:border-slate-900/15 light:text-slate-700"
-              >
-                {lyricsLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
-                <span>Download Synced Lyrics (.lrc)</span>
-              </button>
-              {details.thumbnail ? (
-                <a
-                  href={details.thumbnail}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  download
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 text-xs font-semibold text-slate-200 transition hover:bg-white/10 light:border-slate-900/15 light:text-slate-700"
-                >
-                  <ImageDown className="h-4 w-4" />
-                  <span>Cover Art</span>
-                </a>
-              ) : null}
-            </div>
-            {lyricsNotice ? (
-              <p className="mt-2 text-xs text-slate-300 light:text-slate-600">{lyricsNotice}</p>
-            ) : null}
           </div>
         ) : null}
 

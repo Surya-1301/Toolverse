@@ -2702,19 +2702,62 @@ async function resolveMusicStreamMeta(rawUrl) {
   let targetUrl = rawUrl;
 
   if (/open\.spotify\.com/i.test(targetUrl)) {
-    const oembedRes = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(targetUrl)}`);
-    if (oembedRes.ok) {
-      const oe = await oembedRes.json();
-      if (oe?.title) {
-        const title = decodeHtmlEntities(oe.title);
-        const artist = oe.author_name ? decodeHtmlEntities(oe.author_name) : null;
-        meta = {
-          title,
-          artist,
-          thumbnail: oe.thumbnail_url || null,
-          duration: null,
-          query: artist ? `${title} ${artist}` : title,
-        };
+    const spTrackMatch = targetUrl.match(/open\.spotify\.com\/track\/([A-Za-z0-9]+)/i);
+    if (spTrackMatch) {
+      try {
+        const embedRes = await fetch(`https://open.spotify.com/embed/track/${spTrackMatch[1]}`, {
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+          },
+        });
+        if (embedRes.ok) {
+          const html = await embedRes.text();
+          const nextMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i);
+          if (nextMatch) {
+            const nextJson = JSON.parse(nextMatch[1]);
+            const entity = nextJson?.props?.pageProps?.state?.data?.entity;
+            const title = entity?.name || entity?.title;
+            if (title) {
+              const artist =
+                Array.isArray(entity?.artists) && entity.artists.length > 0
+                  ? entity.artists.map((a) => a?.name).filter(Boolean).join(", ")
+                  : entity?.subtitle || null;
+              const coverSources = entity?.coverArt?.sources || [];
+              const thumbnail =
+                coverSources[0]?.url || coverSources[coverSources.length - 1]?.url || null;
+              const duration =
+                typeof entity?.duration === "number" ? Math.round(entity.duration / 1000) : null;
+              meta = {
+                title: decodeHtmlEntities(String(title)),
+                artist: artist ? decodeHtmlEntities(String(artist)) : null,
+                thumbnail,
+                duration,
+                query: artist ? `${title} ${artist}` : title,
+              };
+            }
+          }
+        }
+      } catch {
+        /* fall back to oembed */
+      }
+    }
+
+    if (!meta) {
+      const oembedRes = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(targetUrl)}`);
+      if (oembedRes.ok) {
+        const oe = await oembedRes.json();
+        if (oe?.title) {
+          const title = decodeHtmlEntities(oe.title);
+          const artist = oe.author_name ? decodeHtmlEntities(oe.author_name) : null;
+          meta = {
+            title,
+            artist,
+            thumbnail: oe.thumbnail_url || null,
+            duration: null,
+            query: artist ? `${title} ${artist}` : title,
+          };
+        }
       }
     }
   }
@@ -3105,7 +3148,8 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
       const first = archiveItem.tracks[0];
       const payload = {
         title: archiveItem.tracks.length === 1 ? first.title : archiveItem.title,
-        uploader: first.artist || archiveItem.artist || "Internet Archive",
+        artist: first.artist || archiveItem.artist || null,
+        uploader: "Internet Archive",
         thumbnail: archiveItem.thumbnail,
         duration: first.duration || null,
         resources: [
@@ -3245,7 +3289,8 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
       title: musicMeta?.title || info.title || "video",
       thumbnail: musicMeta?.thumbnail || info.thumbnail || null,
       duration: musicMeta?.duration || info.duration || null,
-      uploader: musicMeta?.artist || info.uploader || info.channel || null,
+      artist: musicMeta?.artist || info.artist || info.creator || null,
+      uploader: info.uploader || info.channel || null,
       isLive: !!info.is_live,
       resources,
       qualities: resources.filter((r) => !r.audioOnly).map((r) => r.quality),
@@ -3777,7 +3822,7 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
       (req.query.title && String(req.query.title).trim()) ||
       cachedEntry?.data?.title ||
       "";
-    let musicArtist = cachedEntry?.data?.uploader || "";
+    let musicArtist = cachedEntry?.data?.artist || cachedEntry?.data?.uploader || "";
     let musicThumbnail = cachedEntry?.data?.thumbnail || "";
     let dlTarget = key;
 
