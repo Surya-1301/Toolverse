@@ -260,7 +260,7 @@ function buildWelcomeText(): string {
     "• `/json`, `/jwt`, `/hash`, `/b64e`, `/b64d`, `/urlenc`, `/urldec`, `/regex` — Dev tools",
     "• `/uuid`, `/pass`, `/ts`, `/count`, `/case`, `/dedup`, `/color`, `/lorem` — Text & generators",
     "• `/myid`, `/gstat`, `/gallow`, `/gcmds`, `/gcooldown`, `/gautodetect` — Group & ID tools",
-    "• `/stat`, `/health`, `/logs`, `/restart`, `/proxies`, `/proxyusage`, `/env`, `/sh`, `/cmd` — Azure server controls",
+    "• `/stat`, `/health`, `/logs`, `/restart`, `/proxies`, `/proxycheck`, `/proxyusage`, `/env`, `/sh`, `/cmd` — Azure server controls",
     "",
     "*Tip:* Send any *photo*, *PDF/file*, or *URL* directly in chat for instant action buttons.",
   ].join("\n");
@@ -1697,6 +1697,71 @@ bot.command(["proxyusage", "proxies"], async (ctx) => {
   }
 });
 
+bot.command(["proxycheck", "checkproxies"], async (ctx) => {
+  if (!(await requireAdmin(ctx))) return;
+
+  const statusMsg = await ctx.reply("Testing all configured proxies against YouTube (yt-dlp)...");
+  try {
+    const checkScript = `
+const { spawn } = require("child_process");
+const ytRaw = (process.env.PROXY_URLS || process.env.PROXY_URL || "").split(/[,;\\r\\n]+/).map((s) => s.trim()).filter(Boolean);
+const igRaw = (process.env.IG_PROXY_URL || "").trim();
+const list = ytRaw.map((p, i) => ({ label: "YT #" + (i + 1), url: p }));
+if (igRaw) list.push({ label: "IG", url: igRaw });
+const mask = (u) => u.replace(/:\\/\\/([^:@]+):([^@]+)@/, "://***@");
+if (list.length === 0) {
+  console.log("No PROXY_URLS or IG_PROXY_URL configured in yt-backend.");
+  process.exit(0);
+}
+const testOne = (item) => new Promise((resolve) => {
+  const t0 = Date.now();
+  const proc = spawn("yt-dlp", [
+    "--dump-json", "--no-warnings", "--no-playlist",
+    "--socket-timeout", "10", "--retries", "0",
+    "--proxy", item.url,
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+  ], { timeout: 18000 });
+  let out = "", err = "";
+  proc.stdout.on("data", (d) => { out += d; });
+  proc.stderr.on("data", (d) => { err += d; });
+  proc.on("error", (e) => resolve({ label: item.label, masked: mask(item.url), ok: false, ms: Date.now() - t0, msg: e.message }));
+  proc.on("close", (code, sig) => {
+    const ms = Date.now() - t0;
+    if (code === 0 && out.includes('"id"')) {
+      resolve({ label: item.label, masked: mask(item.url), ok: true, ms });
+    } else {
+      const errLine = err.trim().split("\\n").find((l) => /^ERROR:/i.test(l.trim())) || err.trim().split("\\n").slice(-1)[0] || (sig === "SIGTERM" ? "Timed out (18s)" : "Exit " + code);
+      resolve({ label: item.label, masked: mask(item.url), ok: false, ms, msg: errLine.replace(/^ERROR:\\s*/i, "").slice(0, 110) });
+    }
+  });
+});
+Promise.all(list.map(testOne)).then((results) => {
+  const okCount = results.filter((r) => r.ok).length;
+  console.log("Proxy Check (" + okCount + "/" + results.length + " working)\\n");
+  for (const r of results) {
+    console.log((r.ok ? "✅" : "❌") + " " + r.label + " (" + r.masked + ") — " + (r.ok ? "OK (" + r.ms + "ms)" : r.msg + " (" + r.ms + "ms)"));
+  }
+});
+`.trim();
+    const b64 = Buffer.from(checkScript, "utf8").toString("base64");
+    const output = await runAzureSshCommand(
+      `docker exec toolverse-yt-backend node -e "eval(Buffer.from('${b64}','base64').toString('utf8'))"`,
+    );
+    const text = (output || "No output.").trim();
+    await ctx.api.editMessageText(
+      ctx.chat!.id,
+      statusMsg.message_id,
+      text.length > 3800 ? `${text.slice(0, 3800)}\n...` : text,
+    );
+  } catch (err) {
+    await ctx.api.editMessageText(
+      ctx.chat!.id,
+      statusMsg.message_id,
+      `Proxy check failed: ${(err as Error).message}`,
+    );
+  }
+});
+
 bot.command("env", async (ctx) => {
   if (!(await requireAdmin(ctx))) return;
 
@@ -1857,6 +1922,7 @@ const ALL_BOT_COMMANDS = [
   { command: "gautodetect", description: "Toggle group URL auto-detect (admin)" },
   { command: "stat", description: "Azure server & container status" },
   { command: "proxies", description: "Check Webshare proxy data usage (admin)" },
+  { command: "proxycheck", description: "Test all proxies against YouTube (admin)" },
   { command: "sh", description: "Run shell command on Azure VM" },
 ];
 
