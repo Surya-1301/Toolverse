@@ -150,10 +150,17 @@ static (HttpClient YeHttp, HttpClient RawHttp, string Label) CreateProxySlot(str
         rawHandler.UseProxy = true;
         label = rawProxyUrl.Split('@').LastOrDefault()?.Trim() ?? "proxy";
     }
-    var yeClient = new HttpClient(handler);
+    var yeClient = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
     yeClient.DefaultRequestHeaders.Add("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
-    return (yeClient, new HttpClient(rawHandler), label);
+    var rawClient = new HttpClient(rawHandler) { Timeout = TimeSpan.FromSeconds(10) };
+    return (yeClient, rawClient, label);
 }
+
+var fastProxyHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+{
+    "45.38.107.97:6014",
+    "64.137.10.153:5803",
+};
 
 var proxyEnv = Environment.GetEnvironmentVariable("PROXY_URLS");
 if (string.IsNullOrWhiteSpace(proxyEnv))
@@ -162,17 +169,22 @@ if (string.IsNullOrWhiteSpace(proxyEnv))
 var proxyList = (proxyEnv ?? "")
     .Split(new[] { ',', '\n', '\r', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
     .Where(p => !string.IsNullOrWhiteSpace(p))
+    .OrderByDescending(p =>
+    {
+        try { return fastProxyHosts.Contains(new Uri(p).Authority) ? 1 : 0; }
+        catch { return 0; }
+    })
     .ToList();
 
 var directSlot = CreateProxySlot(null);
 var proxySlots = proxyList.Count > 0
     ? proxyList.Select(p => CreateProxySlot(p)).ToArray()
-    : new[] { directSlot };
+    : Array.Empty<(HttpClient YeHttp, HttpClient RawHttp, string Label)>();
+var proxyCursor = 0;
 
-foreach (var slot in proxySlots)
-    Console.WriteLine($"[startup] ye-backend proxy slot: {slot.Label}");
+Console.WriteLine($"[startup] ye-backend loaded direct + {proxySlots.Length} proxy slot(s)");
 
-var customHttpClient = proxySlots[0].YeHttp;
+var customHttpClient = directSlot.YeHttp;
 
 var rawServerCookies = Environment.GetEnvironmentVariable("COOKIES_B64");
 if (string.IsNullOrWhiteSpace(rawServerCookies) && File.Exists("/app/cookies.txt"))
@@ -404,13 +416,25 @@ async Task<VideoData> GetVideoDataAsync(string url, CancellationToken ct, IReadO
     var videoId = VideoId.TryParse(url)
         ?? throw new ArgumentException($"Invalid YouTube video ID or URL '{url}'.");
 
-    const int startIdx = 0;
+    var attemptSlots = new List<(int SlotIdx, (HttpClient YeHttp, HttpClient RawHttp, string Label) Slot)>
+    {
+        (-1, directSlot),
+    };
+    if (proxySlots.Length > 0)
+    {
+        var maxProxyAttempts = Math.Min(2, proxySlots.Length);
+        for (int p = 0; p < maxProxyAttempts; p++)
+        {
+            var pIdx = (int)((uint)Interlocked.Increment(ref proxyCursor) % (uint)proxySlots.Length);
+            attemptSlots.Add((pIdx, proxySlots[pIdx]));
+        }
+    }
+
     string? lastCombinedError = null;
 
-    for (int offset = 0; offset < proxySlots.Length; offset++)
+    foreach (var (slotIdx, slot) in attemptSlots)
     {
-        var slotIdx = (startIdx + offset) % proxySlots.Length;
-        var slot = proxySlots[slotIdx];
+        if (ct.IsCancellationRequested) break;
 
         (PlayerMetadata Meta, List<IVideoStreamInfo> Video, List<IAudioStreamInfo> Audio, string ClientUsed)? raw = null;
         string? rawError = null;
@@ -424,13 +448,21 @@ async Task<VideoData> GetVideoDataAsync(string url, CancellationToken ct, IReadO
             Console.WriteLine($"[player] slot={slot.Label} raw player error: {ex.Message}");
         }
 
+        if (raw != null && Environment.GetEnvironmentVariable("FORCE_YE_MANIFEST") != "1")
+        {
+            var rawData = new VideoData(raw.Value.Meta, raw.Value.Video, raw.Value.Audio, "rawPlayer", raw.Value.ClientUsed, null, slotIdx);
+            if (visitorCookies == null || visitorCookies.Count == 0)
+                cache[url] = (DateTimeOffset.UtcNow.AddMinutes(cacheMinutes), rawData);
+            return rawData;
+        }
+
         StreamManifest? manifest = null;
         string? yeError = null;
         if (Environment.GetEnvironmentVariable("FORCE_RAW_FALLBACK") == "1")
         {
             Console.WriteLine("[fallback] FORCE_RAW_FALLBACK=1; using raw player streams");
         }
-        else
+        else if (raw == null)
         {
             // 1. Try with cookies if available
             if (vc.Count > 0)
