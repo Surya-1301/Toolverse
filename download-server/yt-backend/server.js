@@ -3728,7 +3728,7 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
       }
     }
 
-    const actualExt = path.extname(files[0]).slice(1);
+    const actualExt = path.extname(filePath).slice(1);
     const ext = audioOnly ? af : (actualExt || "mp4");
     const filename = `${sanitizeFilename(title)}.${ext}`;
     if (prepare === "1") {
