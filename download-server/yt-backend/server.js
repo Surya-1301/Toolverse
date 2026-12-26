@@ -476,7 +476,13 @@ async function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
           if (code === 0 || hasValidJsonStdout) {
             res({ stdout, stderr });
           } else {
-            const tail = stderr.trim().split("\n").slice(-3).join(" ").slice(0, 300);
+            const lines = stderr.trim().split("\n");
+            const errorLines = lines.filter((l) => /^ERROR:/i.test(l.trim()));
+            const tail = (
+              errorLines.length > 0
+                ? errorLines[errorLines.length - 1]
+                : lines.slice(-3).join(" ")
+            ).slice(0, 350);
             if (signal === "SIGTERM" || code === null) {
               rej(
                 new Error(
@@ -563,25 +569,24 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
     const dumpFastArgs = isDump ? ["--verbose", "--retries", "1", "--extractor-retries", "1"] : [];
     const attempts = (customCookiesPath || HAS_COOKIES)
       ? [
-          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
+          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,mweb"] },
           { isYt: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
-          // Fallback without cookies: android/ios clients skip formats when cookies are passed and don't need EJS
-          { isYt: true, timeoutMs: isDump ? 15000 : effectiveTimeout, noCookies: true, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios"] },
+          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, noCookies: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
         ]
       : [
           { isYt: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
-          { isYt: true, timeoutMs: isDump ? 20000 : effectiveTimeout, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios,web"] },
-          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
+          { isYt: true, timeoutMs: isDump ? 20000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
           { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
         ];
     let lastErr = null;
     for (let i = 0; i < attempts.length; i++) {
       const opts = attempts[i];
       const isLastAttempt = i === attempts.length - 1;
+      const directFallback = isLastAttempt && proxySwitches > 0;
       try {
         return await runYtDlp(args, opts.timeoutMs || effectiveTimeout, customCookiesPath, {
           ...opts,
-          ...(isLastAttempt && proxySwitches > 0 ? { noProxy: true } : { proxy: currentProxy }),
+          ...(directFallback ? { noProxy: true, noCookies: false } : { proxy: currentProxy }),
         });
       } catch (e) {
         lastErr = e;
