@@ -27,6 +27,34 @@ function isYouTube(u: string): boolean {
   return /(?:youtube\.com|youtu\.be)/i.test(u);
 }
 
+async function lookupArtistFallback(rawTitle: string): Promise<string | null> {
+  const cleaned = rawTitle
+    .replace(/\s*[\(\[][^\]\)]*(?:official|video|audio|lyrics|hd|4k|full song|mv)[^\]\)]*[\)\]]/gi, "")
+    .replace(/\s*\|.*$/, "")
+    .trim();
+  if (!cleaned || cleaned.length < 2) return null;
+  try {
+    const res = await fetch(
+      `https://itunes.apple.com/search?term=${encodeURIComponent(cleaned)}&media=music&entity=song&limit=3`,
+      { signal: AbortSignal.timeout(2500) },
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      results?: Array<{ trackName?: string; artistName?: string }>;
+    };
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const target = norm(cleaned);
+    const match = (json.results || []).find((r) => {
+      if (!r.trackName || !r.artistName) return false;
+      const tn = norm(r.trackName);
+      return tn === target || target.includes(tn) || tn.includes(target);
+    });
+    return match?.artistName || null;
+  } catch {
+    return null;
+  }
+}
+
 const inputClass =
   "min-h-12 w-full rounded-xl border border-white/10 bg-white/[0.03] px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-sky-500 light:border-slate-900/10 light:bg-white light:text-slate-900 light:placeholder:text-slate-400";
 
@@ -157,11 +185,12 @@ export default function MusicDownloaderPage() {
     try {
       setActiveServer(primaryBase);
       const data = await fetchViaServer(clean, primaryBase, controller.signal);
+      const artist = data?.artist || (await lookupArtistFallback(data?.title || ""));
       setDetails({
         title: data?.title || "audio",
         thumbnail: data?.thumbnail || null,
         duration: fmtDuration(data?.duration),
-        artist: data?.artist || null,
+        artist,
         uploader: data?.uploader || null,
       });
     } catch (e1) {
@@ -169,11 +198,12 @@ export default function MusicDownloaderPage() {
         try {
           setActiveServer(fallbackBase);
           const data = await fetchViaServer(clean, fallbackBase, controller.signal);
+          const artist = data?.artist || (await lookupArtistFallback(data?.title || ""));
           setDetails({
             title: data?.title || "audio",
             thumbnail: data?.thumbnail || null,
             duration: fmtDuration(data?.duration),
-            artist: data?.artist || null,
+            artist,
             uploader: data?.uploader || null,
           });
           return;
@@ -230,7 +260,8 @@ export default function MusicDownloaderPage() {
 
   async function handleDownload() {
     const safeTitle = (details?.title || "music").replace(/[/\\?%*:|"<>#]/g, "-").slice(0, 80);
-    const filename = `${safeTitle}.${format}`;
+    const fileExt = format === "alac" ? "m4a" : format;
+    const filename = `${safeTitle}.${fileExt}`;
     setDownloading(true);
     try {
       const ytBase = PRIVATE_YT_BACKEND.trim().replace(/\/+$/, "");
@@ -289,7 +320,8 @@ export default function MusicDownloaderPage() {
     const safeTitle = (track.artist ? `${track.artist} - ${track.title}` : track.title)
       .replace(/[/\\?%*:|"<>#]/g, "-")
       .slice(0, 80);
-    const filename = `${safeTitle}.${format}`;
+    const fileExt = format === "alac" ? "m4a" : format;
+    const filename = `${safeTitle}.${fileExt}`;
     setDownloadingTrackIdx(idx);
     try {
       if (isNative()) {
@@ -350,7 +382,8 @@ export default function MusicDownloaderPage() {
           const safeTitle = (track.artist ? `${track.artist} - ${track.title}` : track.title)
             .replace(/[/\\?%*:|"<>#]/g, "-")
             .slice(0, 80);
-          zip.file(`${String(i + 1).padStart(2, "0")} - ${safeTitle}.${format}`, blob);
+          const fileExt = format === "alac" ? "m4a" : format;
+          zip.file(`${String(i + 1).padStart(2, "0")} - ${safeTitle}.${fileExt}`, blob);
           successCount++;
         } catch {
           /* skip failed track and continue batch */

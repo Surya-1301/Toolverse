@@ -18,6 +18,7 @@ const YT_FETCH_PROXIES = (process.env.PROXY_URLS || process.env.PROXY_URL || "")
   .split(/[,;\r\n]+/)
   .map((s) => s.trim())
   .filter(Boolean);
+let ytProxyCursor = 0;
 let igProxyDispatcher = undefined;
 
 if (IG_PROXY_URL) {
@@ -491,10 +492,12 @@ async function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
 
     const proxyCandidates = options.noProxy
       ? [""]
+      : options.proxy
+      ? [options.proxy]
       : isIg
       ? [IG_PROXY_URL]
       : isYt && isFetchOnly && YT_FETCH_PROXIES.length > 0
-      ? YT_FETCH_PROXIES
+      ? [YT_FETCH_PROXIES[ytProxyCursor++ % YT_FETCH_PROXIES.length]]
       : [""];
 
     let lastErr;
@@ -552,19 +555,23 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
     : (timeoutMs || MAX_MS);
 
   if (isYt) {
+    const singleProxy =
+      isDump && YT_FETCH_PROXIES.length > 0
+        ? YT_FETCH_PROXIES[ytProxyCursor++ % YT_FETCH_PROXIES.length]
+        : undefined;
     const dumpFastArgs = isDump ? ["--verbose", "--retries", "1", "--extractor-retries", "1"] : [];
     const attempts = (customCookiesPath || HAS_COOKIES)
       ? [
-          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
-          { isYt: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
+          { isYt: true, proxy: singleProxy, timeoutMs: isDump ? 25000 : effectiveTimeout, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
+          { isYt: true, proxy: singleProxy, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
           // Fallback without cookies: android/ios clients skip formats when cookies are passed and don't need EJS
-          { isYt: true, timeoutMs: isDump ? 15000 : effectiveTimeout, noCookies: true, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios"] },
+          { isYt: true, proxy: singleProxy, timeoutMs: isDump ? 15000 : effectiveTimeout, noCookies: true, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios"] },
         ]
       : [
-          { isYt: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
-          { isYt: true, timeoutMs: isDump ? 20000 : effectiveTimeout, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios,web"] },
-          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
-          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
+          { isYt: true, proxy: singleProxy, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
+          { isYt: true, proxy: singleProxy, timeoutMs: isDump ? 20000 : effectiveTimeout, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios,web"] },
+          { isYt: true, proxy: singleProxy, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
+          { isYt: true, proxy: singleProxy, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
         ];
     let lastErr = null;
     for (const opts of attempts) {
@@ -572,11 +579,15 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
         return await runYtDlp(args, opts.timeoutMs || effectiveTimeout, customCookiesPath, opts);
       } catch (e) {
         lastErr = e;
+        const msg = String(e?.message || e);
         console.warn(
           `[yt-dlp yt attempt failed (noCookies=${Boolean(opts.noCookies)})]:`,
-          (e && e.message) || e,
+          msg,
         );
-        if (!isDump && String(e?.message || "").includes("timed out")) {
+        if (/Private video|Video unavailable|This video is not available|copyright|removed by the uploader|terminated/i.test(msg)) {
+          break;
+        }
+        if (!isDump && msg.includes("timed out")) {
           break;
         }
       }
@@ -2585,8 +2596,10 @@ async function downloadAndProcessDirectAudio(directUrl, srcExt, targetAf, id, dl
     ffArgs.push("-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3");
   } else if (targetAf === "alac") {
     ffArgs.push("-c:a", "alac");
-  } else if (targetAf === "ogg" || targetAf === "opus") {
-    ffArgs.push("-b:a", "320k");
+  } else if (targetAf === "ogg") {
+    ffArgs.push("-c:a", "libvorbis", "-b:a", "256k");
+  } else if (targetAf === "opus") {
+    ffArgs.push("-c:a", "libopus", "-b:a", "128k");
   }
   if (dlTitle) ffArgs.push("-metadata", `title=${dlTitle}`);
   if (musicArtist) ffArgs.push("-metadata", `artist=${musicArtist}`);
@@ -3907,7 +3920,8 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
       const saavn = await resolveJioSaavn320Audio(searchQ, dlTitle, musicArtist);
       if (saavn?.url) {
         const srcPath = path.join(TMPDIR, `tvdl-${id}-src.mp4`);
-        const directOutPath = path.join(TMPDIR, `tvdl-${id}.${af}`);
+        const outExt = af === "alac" ? "m4a" : af;
+        const directOutPath = path.join(TMPDIR, `tvdl-${id}.${outExt}`);
         const coverPath = path.join(TMPDIR, `tvdl-${id}-cover.jpg`);
         let hasCover = false;
         try {
@@ -3917,7 +3931,7 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
             if (audioBuf.length > 16384) {
               await fsp.writeFile(srcPath, audioBuf);
               const coverUrl = musicThumbnail || saavn.thumbnail;
-              if (coverUrl && (af === "mp3" || af === "m4a")) {
+              if (coverUrl && (af === "mp3" || af === "m4a" || af === "alac")) {
                 try {
                   const imgRes = await fetch(coverUrl, { signal: AbortSignal.timeout(5000) });
                   if (imgRes.ok) {
@@ -3940,10 +3954,14 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
               }
               if (af === "m4a") {
                 ffArgs.push("-c:a", "copy");
+              } else if (af === "alac") {
+                ffArgs.push("-c:a", "alac");
               } else if (af === "mp3") {
                 ffArgs.push("-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3");
-              } else if (af === "ogg" || af === "opus") {
-                ffArgs.push("-b:a", "320k");
+              } else if (af === "ogg") {
+                ffArgs.push("-c:a", "libvorbis", "-b:a", "256k");
+              } else if (af === "opus") {
+                ffArgs.push("-c:a", "libopus", "-b:a", "128k");
               }
               ffArgs.push("-map_metadata", "-1");
               const finalTitle = dlTitle || saavn.title;
@@ -4006,10 +4024,11 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
 
       // Strip any source/YouTube tags and embed clean platform title, artist, and square cover art
       if (audioOnly && isMusicSearchPlatform) {
-        const cleanOutPath = path.join(TMPDIR, `tvdl-${id}-clean.${af}`);
+        const cleanExt = af === "alac" ? "m4a" : af;
+        const cleanOutPath = path.join(TMPDIR, `tvdl-${id}-clean.${cleanExt}`);
         const coverPath = path.join(TMPDIR, `tvdl-${id}-cover.jpg`);
         let hasCover = false;
-        if (musicThumbnail && (af === "mp3" || af === "m4a")) {
+        if (musicThumbnail && (af === "mp3" || af === "m4a" || af === "alac")) {
           try {
             const imgRes = await fetch(musicThumbnail);
             if (imgRes.ok) {

@@ -864,42 +864,40 @@ export default function YoutubeDownloaderPage() {
             <div className="flex items-center justify-between gap-2">
               <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-300 light:text-slate-700">
                 <ImageIcon className="h-4 w-4 text-red-400" />
-                <span>Thumbnails</span>
+                <span>Thumbnail</span>
               </p>
             </div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+            <div className="mt-3 w-full">
               {[
                 { variant: "maxresdefault" as const, label: "4K", sub: "1280×720+" },
-                { variant: "sddefault" as const, label: "HD", sub: "640×480" },
-                { variant: "hqdefault" as const, label: "HQ", sub: "480×360" },
               ].map((t) => (
                 <div
                   key={t.variant}
-                  className="overflow-hidden rounded-xl border border-white/10 bg-slate-950/40 light:border-slate-900/10 light:bg-white"
+                  className="overflow-hidden rounded-xl border border-white/10 bg-slate-950/40 sm:flex sm:items-center light:border-slate-900/10 light:bg-white"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={`https://i.ytimg.com/vi/${videoId}/${t.variant}.jpg`}
                     alt={`${t.label} thumbnail`}
-                    className="aspect-video w-full object-cover"
+                    className="aspect-video w-full shrink-0 object-cover sm:w-44"
                   />
-                  <div className="flex items-center justify-between gap-2 px-3 py-2">
+                  <div className="flex flex-1 items-center justify-between gap-3 px-3 py-2.5 sm:px-4">
                     <div>
-                      <p className="text-xs font-bold text-white light:text-slate-900">
+                      <p className="text-xs font-bold text-white sm:text-sm light:text-slate-900">
                         {t.label}
                       </p>
-                      <p className="text-[10px] text-slate-400">{t.sub}</p>
+                      <p className="text-[11px] text-slate-400">{t.sub}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleThumbnailDownload(t.variant, t.label)}
                       disabled={thumbDownloading === t.variant}
-                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-60"
                     >
                       {thumbDownloading === t.variant ? (
-                        <Loader2 className="h-3 w-3 animate-spin" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
-                        <Download className="h-3 w-3" />
+                        <Download className="h-3.5 w-3.5" />
                       )}
                       <span>Save</span>
                     </button>
