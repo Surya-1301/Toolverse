@@ -239,7 +239,7 @@ async function downloadTelegramFile(fileId: string): Promise<Buffer> {
 }
 
 const SOCIAL_MEDIA_URL_RE =
-  /^https?:\/\/(?:www\.|m\.|vm\.|vt\.)?(?:youtube\.com|youtu\.be|instagram\.com|instagr\.am|facebook\.com|fb\.watch|tiktok\.com|twitter\.com|x\.com|pinterest\.com|pin\.it)\/\S+/i;
+  /^https?:\/\/(?:www\.|m\.|vm\.|vt\.)?(?:youtube\.com|youtu\.be|instagram\.com|instagr\.am|facebook\.com|fb\.watch|tiktok\.com|twitter\.com|x\.com|pinterest\.com|pin\.it|archive\.org)\/\S+/i;
 
 const GENERIC_URL_RE = /^https?:\/\/\S+$/i;
 const JWT_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
@@ -541,7 +541,7 @@ const SUPPORTED_DL_SITES =
   "YouTube, Instagram, Facebook, TikTok, X (Twitter), LinkedIn, Pinterest, Threads, Twitch, Vimeo, Dailymotion, Snapchat, ShareChat, Moj";
 const SUPPORTED_YT_SITES = "YouTube, YouTube Shorts, YouTube Music";
 const SUPPORTED_MP3_SITES =
-  "YouTube, YouTube Music, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, Bandcamp, Mixcloud, Audiomack";
+  "YouTube, YouTube Music, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, Bandcamp, Internet Archive, Mixcloud, Audiomack";
 
 bot.command("dl", async (ctx) => {
   const arg = getCommandArg(ctx);
@@ -579,9 +579,13 @@ async function showAudioOptions(ctx: Context, url: string) {
     const kb = new InlineKeyboard()
       .text("🎵 MP3", `mp3opt:${key}:mp3`)
       .text("💿 FLAC", `mp3opt:${key}:flac`)
+      .text("🍎 ALAC", `mp3opt:${key}:alac`)
       .row()
       .text("🎧 M4A", `mp3opt:${key}:m4a`)
       .text("🔊 WAV", `mp3opt:${key}:wav`)
+      .row()
+      .text("🎼 OGG", `mp3opt:${key}:ogg`)
+      .text("🎙️ OPUS", `mp3opt:${key}:opus`)
       .row()
       .text("📝 Lyrics (.lrc)", `mp3opt:${key}:lrc`);
 
