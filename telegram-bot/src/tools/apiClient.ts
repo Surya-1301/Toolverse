@@ -100,30 +100,6 @@ export async function checkSsl(domain: string) {
   }>(res);
 }
 
-export async function uploadImageToHost(
-  buffer: Buffer,
-  filename: string,
-  mimeType: string,
-) {
-  const form = new FormData();
-  form.append("file", new Blob([new Uint8Array(buffer)], { type: mimeType }), filename);
-  form.append("expiry", "never");
-  const res = await fetch(`${CONFIG.apiBase}/api/image/upload`, {
-    method: "POST",
-    body: form,
-  });
-  const data = await parseJsonOrThrow<{
-    id: string;
-    url: string;
-    directUrl: string;
-  }>(res);
-  return {
-    ...data,
-    viewUrl: `${CONFIG.webUrl}/i/?id=${encodeURIComponent(data.id)}`,
-    fullDirectUrl: `${CONFIG.apiBase}${data.directUrl}`,
-  };
-}
-
 export async function uploadFileToShare(
   buffer: Buffer,
   filename: string,

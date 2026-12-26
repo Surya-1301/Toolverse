@@ -15,11 +15,10 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
   {
     id: "sharing",
     label: "Share & Host",
-    description: "Shorten links, share pastes, host images, and upload files.",
+    description: "Shorten links, share pastes, and upload files.",
     tools: [
       { id: "short", name: "URL Shortener", usage: "/short <url> [alias]" },
       { id: "paste", name: "Paste Share", usage: "/paste <text> (or reply to a message)" },
-      { id: "hostimg", name: "Image Host", usage: "Send any photo and tap 'Host Image'" },
       { id: "sharefile", name: "File Share", usage: "Send any file/document and tap 'Share File'" },
       { id: "qr", name: "QR Generator", usage: "/qr <text or URL>" },
     ],
@@ -85,7 +84,7 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
     label: "Azure Server",
     description: "Manage your Azure VM & Docker containers directly from chat.",
     tools: [
-      { id: "status", name: "Server Status", usage: "/status (or /health)" },
+      { id: "stat", name: "Server Status", usage: "/stat (or /health)" },
       { id: "logs", name: "Container Logs", usage: "/logs <yt-backend|image-backend|caddy|telegram-bot>" },
       { id: "restart", name: "Restart Service", usage: "/restart <yt-backend|image-backend|caddy|telegram-bot>" },
       { id: "proxies", name: "Proxy Usage", usage: "/proxies (or /proxyusage)" },
@@ -96,14 +95,14 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
   {
     id: "group",
     label: "Group & Admin",
-    description: "Inspect IDs, view stats, and configure group access policies.",
+    description: "Inspect IDs, view attached groups & stats, and configure group policies.",
     tools: [
       { id: "myid", name: "My ID / Chat ID", usage: "/myid" },
-      { id: "stats", name: "Group Stats", usage: "/stats" },
-      { id: "groupallow", name: "Allow Groups", usage: "/groupallow <add|rm|list> [chat_id]" },
-      { id: "groupcmds", name: "Group Commands", usage: "/groupcmds <list|all|cmd1,cmd2>" },
-      { id: "groupcooldown", name: "Group Cooldown", usage: "/groupcooldown <seconds>" },
-      { id: "groupautodetect", name: "Group Auto-Detect", usage: "/groupautodetect <on|off>" },
+      { id: "gstat", name: "Group Stats & Attached", usage: "/gstat" },
+      { id: "gallow", name: "Allow Groups", usage: "/gallow <add|rm|list> [chat_id]" },
+      { id: "gcmds", name: "Group Commands", usage: "/gcmds <list|set|add|rm|clear>" },
+      { id: "gcooldown", name: "Group Cooldown", usage: "/gcooldown <seconds>" },
+      { id: "gautodetect", name: "Group Auto-Detect", usage: "/gautodetect <on|off>" },
     ],
   },
 ];

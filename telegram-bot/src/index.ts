@@ -30,7 +30,6 @@ import {
   shortenUrl,
   synthesizeTts,
   uploadFileToShare,
-  uploadImageToHost,
 } from "./tools/apiClient.js";
 import {
   blurImageBuffer,
@@ -67,7 +66,16 @@ bot.use(async (ctx, next) => {
       return next();
     }
     if (
-      (cmd === "groupallow" || cmd === "groupcmds" || cmd === "groupautodetect" || cmd === "groupcooldown") &&
+      (cmd === "gallow" ||
+        cmd === "gcmds" ||
+        cmd === "gautodetect" ||
+        cmd === "gcooldown" ||
+        cmd === "gstat" ||
+        cmd === "groupallow" ||
+        cmd === "groupcmds" ||
+        cmd === "groupautodetect" ||
+        cmd === "groupcooldown" ||
+        cmd === "stats") &&
       ctx.from?.id &&
       CONFIG.adminIds.has(ctx.from.id)
     ) {
@@ -251,8 +259,8 @@ function buildWelcomeText(): string {
     "• `/ip <ip>`, `/ssl <domain>`, `/http <url>` — Network tools",
     "• `/json`, `/jwt`, `/hash`, `/b64e`, `/b64d`, `/urlenc`, `/urldec`, `/regex` — Dev tools",
     "• `/uuid`, `/pass`, `/ts`, `/count`, `/case`, `/dedup`, `/color`, `/lorem` — Text & generators",
-    "• `/myid`, `/stats`, `/groupallow`, `/groupcmds`, `/groupcooldown`, `/groupautodetect` — Group & ID tools",
-    "• `/status`, `/health`, `/logs`, `/restart`, `/proxies`, `/proxyusage`, `/env`, `/sh`, `/cmd` — Azure server controls",
+    "• `/myid`, `/gstat`, `/gallow`, `/gcmds`, `/gcooldown`, `/gautodetect` — Group & ID tools",
+    "• `/stat`, `/health`, `/logs`, `/restart`, `/proxies`, `/proxyusage`, `/env`, `/sh`, `/cmd` — Azure server controls",
     "",
     "*Tip:* Send any *photo*, *PDF/file*, or *URL* directly in chat for instant action buttons.",
   ].join("\n");
@@ -1041,12 +1049,7 @@ bot.on("callback_query:data", async (ctx) => {
     try {
       const buffer = await downloadTelegramFile(item.fileId);
 
-      if (action === "hostimg") {
-        const res = await uploadImageToHost(buffer, item.filename, item.mimeType);
-        await ctx.reply(
-          `Image hosted on Toolverse:\nView: ${res.viewUrl}\nDirect: ${res.fullDirectUrl}`,
-        );
-      } else if (action === "sharefile") {
+      if (action === "sharefile") {
         const res = await uploadFileToShare(buffer, item.filename, item.mimeType);
         await ctx.reply(
           `File uploaded to Toolverse:\nShare: ${res.shareUrl}\nDownload: ${res.fullDownloadUrl}`,
@@ -1122,7 +1125,6 @@ bot.on("message:photo", async (ctx) => {
   });
 
   const kb = new InlineKeyboard()
-    .text("Host Image (Link)", `file:hostimg:${key}`)
     .text("Compress Image", `file:compressimg:${key}`)
     .row()
     .text("To PNG", `file:topng:${key}`)
@@ -1156,8 +1158,7 @@ bot.on("message:document", async (ctx) => {
 
   const kb = new InlineKeyboard().text("Share File (Link)", `file:sharefile:${key}`);
   if (isImage) {
-    kb.text("Host Image", `file:hostimg:${key}`)
-      .row()
+    kb.row()
       .text("Compress", `file:compressimg:${key}`)
       .text("To PNG", `file:topng:${key}`)
       .text("To WebP", `file:towebp:${key}`);
@@ -1231,7 +1232,7 @@ function formatGroupPolicyStatus(): string {
   );
 }
 
-bot.command("groupallow", async (ctx) => {
+bot.command(["gallow", "groupallow"], async (ctx) => {
   if (!(await requireAdmin(ctx))) return;
   const parts = (ctx.match || "").trim().split(/\s+/).filter(Boolean);
   const action = (parts[0] || "").toLowerCase();
@@ -1239,9 +1240,9 @@ bot.command("groupallow", async (ctx) => {
   if (!action || action === "list") {
     await ctx.reply(
       `${formatGroupPolicyStatus()}\n\nUsage:\n` +
-        `• \`/groupallow add\` (current group) or \`/groupallow add -1001234567890\`\n` +
-        `• \`/groupallow remove -1001234567890\`\n` +
-        `• \`/groupallow clear\``,
+        `• \`/gallow add\` (current group) or \`/gallow add -1001234567890\`\n` +
+        `• \`/gallow remove -1001234567890\`\n` +
+        `• \`/gallow clear\``,
       { parse_mode: "Markdown" },
     );
     return;
@@ -1262,7 +1263,7 @@ bot.command("groupallow", async (ctx) => {
     rawIds.push(ctx.chat.id);
   }
   if (rawIds.length === 0) {
-    await ctx.reply("Provide a numeric group ID (e.g. `/groupallow add -1001234567890`) or run inside the group.", {
+    await ctx.reply("Provide a numeric group ID (e.g. `/gallow add -1001234567890`) or run inside the group.", {
       parse_mode: "Markdown",
     });
     return;
@@ -1287,7 +1288,7 @@ bot.command("groupallow", async (ctx) => {
   await ctx.reply("Unknown action. Use `add`, `remove`, `clear`, or `list`.", { parse_mode: "Markdown" });
 });
 
-bot.command("groupcmds", async (ctx) => {
+bot.command(["gcmds", "groupcmds"], async (ctx) => {
   if (!(await requireAdmin(ctx))) return;
   const parts = (ctx.match || "").trim().split(/\s+/).filter(Boolean);
   const action = (parts[0] || "").toLowerCase();
@@ -1295,11 +1296,11 @@ bot.command("groupcmds", async (ctx) => {
   if (!action || action === "list") {
     await ctx.reply(
       `${formatGroupPolicyStatus()}\n\nUsage:\n` +
-        `• \`/groupcmds set dl,yt,mp3,short,qr,myid\` (default)\n` +
-        `• \`/groupcmds group -1001234567890 dl,yt,mp3\` (per-group)\n` +
-        `• \`/groupcmds group -1001234567890 clear\`\n` +
-        `• \`/groupcmds add paste\` / \`/groupcmds remove qr\`\n` +
-        `• \`/groupcmds clear\``,
+        `• \`/gcmds set dl,yt,mp3,short,qr,myid\` (default)\n` +
+        `• \`/gcmds group -1001234567890 dl,yt,mp3\` (per-group)\n` +
+        `• \`/gcmds group -1001234567890 clear\`\n` +
+        `• \`/gcmds add paste\` / \`/gcmds remove qr\`\n` +
+        `• \`/gcmds clear\``,
       { parse_mode: "Markdown" },
     );
     return;
@@ -1308,7 +1309,7 @@ bot.command("groupcmds", async (ctx) => {
   if (action === "group") {
     const gid = Number(parts[1]);
     if (!Number.isInteger(gid) || gid === 0) {
-      await ctx.reply("Usage: `/groupcmds group <groupId> <cmd1,cmd2|clear>`", { parse_mode: "Markdown" });
+      await ctx.reply("Usage: `/gcmds group <groupId> <cmd1,cmd2|clear>`", { parse_mode: "Markdown" });
       return;
     }
     const rest = parts.slice(2).join(",").trim().toLowerCase();
@@ -1343,7 +1344,7 @@ bot.command("groupcmds", async (ctx) => {
     .filter(Boolean);
 
   if (cmds.length === 0) {
-    await ctx.reply("Provide comma-separated commands, e.g. `/groupcmds set dl,yt,mp3,short,qr,myid`.", {
+    await ctx.reply("Provide comma-separated commands, e.g. `/gcmds set dl,yt,mp3,short,qr,myid`.", {
       parse_mode: "Markdown",
     });
     return;
@@ -1377,7 +1378,7 @@ bot.command("groupcmds", async (ctx) => {
   await ctx.reply("Unknown action. Use `set`, `add`, `remove`, `clear`, or `list`.", { parse_mode: "Markdown" });
 });
 
-bot.command("stats", async (ctx) => {
+bot.command(["gstat", "stats"], async (ctx) => {
   if (!(await requireAdmin(ctx))) return;
   const arg = (ctx.match || "").trim().toLowerCase();
   if (arg === "reset") {
@@ -1387,39 +1388,89 @@ bot.command("stats", async (ctx) => {
     return;
   }
 
-  if (groupStats.size === 0) {
-    await ctx.reply("No group usage stats recorded yet.");
-    return;
-  }
+  const allGroupIds = new Set<number>([
+    ...CONFIG.allowedGroupIds,
+    ...CONFIG.perGroupCommands.keys(),
+    ...groupStats.keys(),
+  ]);
 
   let totalCmds = 0;
   let totalDls = 0;
   const lines: string[] = [];
-  for (const [gid, entry] of groupStats.entries()) {
-    totalCmds += entry.totalCommands;
-    totalDls += entry.downloads;
-    const top = Object.entries(entry.commands)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 4)
-      .map(([c, n]) => `/${c}: ${n}`)
-      .join(", ");
-    const name = (entry.title || `Group ${gid}`).replace(/[*_`[\]]/g, "");
+
+  for (const gid of allGroupIds) {
+    const entry = groupStats.get(gid);
+    if (entry) {
+      totalCmds += entry.totalCommands;
+      totalDls += entry.downloads;
+    }
+
+    let rawTitle = entry?.title;
+    if (!rawTitle) {
+      try {
+        const chat = await bot.api.getChat(gid);
+        if ("title" in chat && chat.title) {
+          rawTitle = chat.title;
+        }
+      } catch {
+        // Ignore if bot is no longer in group or chat lookup fails
+      }
+    }
+
+    const name = (rawTitle || `Group ${gid}`).replace(/[*_`[\]]/g, "");
+    const isAllowed =
+      CONFIG.allowedGroupIds.size === 0 || CONFIG.allowedGroupIds.has(gid);
+    const cmdSet =
+      CONFIG.perGroupCommands.get(gid) ?? CONFIG.groupAllowedCommands;
+    const cmdsText =
+      cmdSet.size > 0
+        ? [...cmdSet].map((c) => `/${c}`).join(", ")
+        : "_all commands_";
+
+    const top = entry
+      ? Object.entries(entry.commands)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 4)
+          .map(([c, n]) => `/${c}: ${n}`)
+          .join(", ")
+      : "";
+
     lines.push(
-      `• *${name}* (\`${gid}\`)\n  Commands: ${entry.totalCommands} | Downloads: ${entry.downloads}${top ? `\n  Top: ${top}` : ""}`,
+      `• *${name}* (\`${gid}\`) ${isAllowed ? "✅" : "⛔"}\n` +
+        `  Allowed cmds: ${cmdsText}\n` +
+        `  Commands: ${entry?.totalCommands ?? 0} | Downloads: ${entry?.downloads ?? 0}` +
+        (top ? `\n  Top: ${top}` : ""),
     );
   }
 
+  const defaultCmds =
+    CONFIG.groupAllowedCommands.size > 0
+      ? [...CONFIG.groupAllowedCommands].map((c) => `/${c}`).join(", ")
+      : "_all commands_";
+
+  const header =
+    `*Group Stats & Attached Groups*\n` +
+    `Attached / Known Groups: ${allGroupIds.size} | Commands: ${totalCmds} | Downloads: ${totalDls}\n` +
+    `Group Mode: ${CONFIG.allowedGroupIds.size > 0 ? `Allowlist (${CONFIG.allowedGroupIds.size})` : "Open (any group)"}\n` +
+    `Default Cmds: ${defaultCmds}\n` +
+    `Cooldown: \`${CONFIG.groupCooldownSec}s\` | Auto-detect: \`${CONFIG.groupAutoDetect}\``;
+
+  const body =
+    lines.length > 0
+      ? `\n\n${lines.join("\n\n")}`
+      : "\n\n_No groups attached or recorded yet. Run `/gallow add` inside a group to attach it._";
+
   await ctx.reply(
-    `*Group Usage Stats*\nTotal Groups: ${groupStats.size} | Commands: ${totalCmds} | Downloads: ${totalDls}\n\n${lines.join("\n\n")}\n\n_Use \`/stats reset\` to clear._`,
+    `${header}${body}\n\n_Use \`/gstat reset\` to clear usage stats._`,
     { parse_mode: "Markdown" },
   );
 });
 
-bot.command("groupcooldown", async (ctx) => {
+bot.command(["gcooldown", "groupcooldown"], async (ctx) => {
   if (!(await requireAdmin(ctx))) return;
   const sec = Number((ctx.match || "").trim());
   if (!Number.isFinite(sec) || sec < 0) {
-    await ctx.reply(`Current group cooldown: \`${CONFIG.groupCooldownSec}s\`\nUsage: \`/groupcooldown 15\` (0 to disable)`, {
+    await ctx.reply(`Current group cooldown: \`${CONFIG.groupCooldownSec}s\`\nUsage: \`/gcooldown 15\` (0 to disable)`, {
       parse_mode: "Markdown",
     });
     return;
@@ -1429,7 +1480,7 @@ bot.command("groupcooldown", async (ctx) => {
   await ctx.reply(`Updated.\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
 });
 
-bot.command("groupautodetect", async (ctx) => {
+bot.command(["gautodetect", "groupautodetect"], async (ctx) => {
   if (!(await requireAdmin(ctx))) return;
   const arg = (ctx.match || "").trim().toLowerCase();
   if (arg === "on" || arg === "true") {
@@ -1439,7 +1490,7 @@ bot.command("groupautodetect", async (ctx) => {
     CONFIG.groupAutoDetect = false;
     saveGroupPolicy();
   } else {
-    await ctx.reply(`Current \`groupAutoDetect\`: \`${CONFIG.groupAutoDetect}\`\nUse \`/groupautodetect on\` or \`/groupautodetect off\`.`, {
+    await ctx.reply(`Current \`groupAutoDetect\`: \`${CONFIG.groupAutoDetect}\`\nUse \`/gautodetect on\` or \`/gautodetect off\`.`, {
       parse_mode: "Markdown",
     });
     return;
@@ -1447,7 +1498,7 @@ bot.command("groupautodetect", async (ctx) => {
   await ctx.reply(`Updated.\n\n${formatGroupPolicyStatus()}`, { parse_mode: "Markdown" });
 });
 
-bot.command(["status", "health"], async (ctx) => {
+bot.command(["stat", "status", "health"], async (ctx) => {
   if (!(await requireAdmin(ctx))) return;
 
   const [ytStatus, imgStatus, apiStatus] = await Promise.all([
@@ -1795,8 +1846,12 @@ const ALL_BOT_COMMANDS = [
   { command: "yt", description: "Download YouTube video" },
   { command: "mp3", description: "Download audio / MP3" },
   { command: "myid", description: "Show your User ID and Group Chat ID" },
-  { command: "stats", description: "Group usage & download stats (admin)" },
-  { command: "status", description: "Azure server & container status" },
+  { command: "gstat", description: "Attached groups, commands & stats (admin)" },
+  { command: "gallow", description: "Allow or remove a group (admin)" },
+  { command: "gcmds", description: "Manage allowed group commands (admin)" },
+  { command: "gcooldown", description: "Set group media cooldown (admin)" },
+  { command: "gautodetect", description: "Toggle group URL auto-detect (admin)" },
+  { command: "stat", description: "Azure server & container status" },
   { command: "proxies", description: "Check Webshare proxy data usage (admin)" },
   { command: "sh", description: "Run shell command on Azure VM" },
 ];
