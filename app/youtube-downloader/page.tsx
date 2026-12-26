@@ -207,11 +207,37 @@ export default function YoutubeDownloaderPage() {
           : detail,
       );
     }
+    let title = data?.title || "video";
+    let thumbnail = data?.thumbnail || null;
+    let uploader = data?.uploader || null;
+    const vid = getVideoId(videoUrl);
+    if (vid && (!thumbnail || !title || title === "YouTube Video" || title === "video")) {
+      try {
+        const oeRes = await fetch(
+          `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${vid}`)}&format=json`,
+          { signal: AbortSignal.timeout(2500) },
+        );
+        if (oeRes.ok) {
+          const oe = (await oeRes.json()) as {
+            title?: string;
+            author_name?: string;
+            thumbnail_url?: string;
+          };
+          if (!title || title === "YouTube Video" || title === "video") {
+            title = oe.title || title;
+          }
+          if (!uploader && oe.author_name) uploader = oe.author_name;
+          if (!thumbnail) thumbnail = oe.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+        }
+      } catch {
+        if (!thumbnail) thumbnail = `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+      }
+    }
     setDetails({
-      title: data?.title || "video",
-      thumbnail: data?.thumbnail || null,
+      title,
+      thumbnail,
       duration: fmtDuration(data?.duration),
-      uploader: data?.uploader || null,
+      uploader,
     });
     setServerResources(data?.resources || []);
   }
@@ -341,7 +367,7 @@ export default function YoutubeDownloaderPage() {
         finalHref = `${baseUrl}/api/download?prepared=${encodeURIComponent(prepData.prepared)}`;
       }
     } catch (prepErr) {
-      if (prepErr instanceof Error && /Download failed|Rate limited|expired|bot|sign in|403/i.test(prepErr.message)) {
+      if (prepErr instanceof Error) {
         throw prepErr;
       }
     }
