@@ -53,6 +53,8 @@ export async function runAzureSshCommand(command: string): Promise<string> {
     "-o",
     "StrictHostKeyChecking=accept-new",
     "-o",
+    "LogLevel=ERROR",
+    "-o",
     "BatchMode=yes",
     "-o",
     "ConnectTimeout=10",
