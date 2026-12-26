@@ -1717,10 +1717,12 @@ const testOne = (item) => new Promise((resolve) => {
   const t0 = Date.now();
   const proc = spawn("yt-dlp", [
     "--dump-json", "--no-warnings", "--no-playlist",
+    "--js-runtimes", "deno", "--js-runtimes", "node",
+    "--extractor-args", "youtube:player-client=web",
     "--socket-timeout", "10", "--retries", "0",
     "--proxy", item.url,
     "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-  ], { timeout: 18000 });
+  ], { timeout: 25000 });
   let out = "", err = "";
   proc.stdout.on("data", (d) => { out += d; });
   proc.stderr.on("data", (d) => { err += d; });
