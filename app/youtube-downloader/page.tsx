@@ -26,7 +26,6 @@ import {
   PRIVATE_YT_KEY,
 } from "@/lib/downloadServers";
 import { apiFetch, downloadFile, isNative, readTextNative, saveBlobNative } from "@/lib/capacitor";
-import { extractYoutubeNative } from "@/lib/youtubeNative";
 
 const inputClass =
   "min-h-12 w-full rounded-xl border border-white/10 bg-white/[0.03] px-4 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-red-500 light:border-slate-900/10 light:bg-white light:text-slate-900 light:placeholder:text-slate-400";
@@ -277,7 +276,6 @@ export default function YoutubeDownloaderPage() {
     const normalizedUrl = `https://www.youtube.com/watch?v=${vid}`;
     const yeBase = PRIVATE_YE_BACKEND.trim().replace(/\/+$/, "");
     const ytBase = PRIVATE_YT_BACKEND.trim().replace(/\/+$/, "");
-    const hasClip = Boolean(clipStart.trim() || clipEnd.trim());
     const base = ytBase || yeBase;
     const fallbackBase = base === ytBase ? yeBase : ytBase;
     abortRef.current?.abort();
@@ -289,26 +287,6 @@ export default function YoutubeDownloaderPage() {
     setServerResources(null);
 
     try {
-      if (isNative() && !hasClip) {
-        try {
-          const nativeData = await extractYoutubeNative(
-            vid,
-            cookiesText,
-            controller.signal,
-          );
-          setDetails({
-            title: nativeData.details.title,
-            thumbnail: nativeData.details.thumbnail,
-            duration: fmtDuration(nativeData.details.duration),
-            uploader: nativeData.details.uploader,
-          });
-          setServerResources(nativeData.resources);
-          return;
-        } catch (nativeErr) {
-          if ((nativeErr as Error).name === "AbortError") throw nativeErr;
-          // Fall back to server extraction if on-device extraction fails
-        }
-      }
       setActiveServer(base);
       await fetchViaServer(normalizedUrl, base);
     } catch (e1) {
@@ -351,7 +329,7 @@ export default function YoutubeDownloaderPage() {
     const hasClip = Boolean(clipStart.trim() || clipEnd.trim());
     const ytBase = PRIVATE_YT_BACKEND.trim().replace(/\/+$/, "");
     const curBase = (forceBase || activeServer).trim().replace(/\/+$/, "");
-    const useYtBackend = Boolean(forceBase && curBase === ytBase) || (hasClip && curBase !== ytBase);
+    const useYtBackend = curBase === ytBase || (hasClip && curBase !== ytBase);
     const downloadBase = useYtBackend ? ytBase : curBase;
     const params = new URLSearchParams({
       url: targetUrl,
@@ -359,8 +337,10 @@ export default function YoutubeDownloaderPage() {
     });
     if (useYtBackend) {
       if (!r.audioOnly && r.quality) params.set("quality", String(r.quality));
-    } else {
+    } else if (r.id && !r.id.startsWith("native-")) {
       params.set("format_id", r.id);
+    } else if (!r.audioOnly && r.quality) {
+      params.set("quality", String(r.quality));
     }
     if (details?.title) params.set("title", details.title);
     if (clipStart.trim()) params.set("start", clipStart.trim());
@@ -410,12 +390,19 @@ export default function YoutubeDownloaderPage() {
     setDownloadingId(r.id);
 
     try {
-      if (r.directUrl) {
-        await downloadFile(r.directUrl, filename);
-        return;
-      }
       const ytBase = PRIVATE_YT_BACKEND.trim().replace(/\/+$/, "");
       const curBase = activeServer.trim().replace(/\/+$/, "");
+      if (r.directUrl && (r.hasAudio || r.audioOnly)) {
+        try {
+          await downloadFile(r.directUrl, filename);
+          return;
+        } catch {
+          // Direct YouTube URLs can expire or return HTTP 403; fall back to backend download.
+          const fallbackHref = serverDownloadHref(r, ytBase);
+          await triggerServerDownload(fallbackHref, filename);
+          return;
+        }
+      }
       const primaryHref = serverDownloadHref(r);
       try {
         await triggerServerDownload(primaryHref, filename);
@@ -812,11 +799,6 @@ export default function YoutubeDownloaderPage() {
                         <p className="text-xs text-slate-300 light:text-slate-600 font-medium">
                           {[
                             v.sizeLabel,
-                            v.hasAudio
-                              ? "with audio"
-                              : v.directUrl
-                              ? "video only (no audio)"
-                              : null,
                             v.fps ? `${v.fps}fps` : null,
                           ]
                             .filter(Boolean)
