@@ -555,28 +555,32 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
     : (timeoutMs || MAX_MS);
 
   if (isYt) {
-    const singleProxy =
+    let currentProxy =
       isDump && YT_FETCH_PROXIES.length > 0
         ? YT_FETCH_PROXIES[ytProxyCursor++ % YT_FETCH_PROXIES.length]
         : undefined;
+    let proxySwitches = 0;
     const dumpFastArgs = isDump ? ["--verbose", "--retries", "1", "--extractor-retries", "1"] : [];
     const attempts = (customCookiesPath || HAS_COOKIES)
       ? [
-          { isYt: true, proxy: singleProxy, timeoutMs: isDump ? 25000 : effectiveTimeout, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
-          { isYt: true, proxy: singleProxy, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
+          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
+          { isYt: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
           // Fallback without cookies: android/ios clients skip formats when cookies are passed and don't need EJS
-          { isYt: true, proxy: singleProxy, timeoutMs: isDump ? 15000 : effectiveTimeout, noCookies: true, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios"] },
+          { isYt: true, timeoutMs: isDump ? 15000 : effectiveTimeout, noCookies: true, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios"] },
         ]
       : [
-          { isYt: true, proxy: singleProxy, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
-          { isYt: true, proxy: singleProxy, timeoutMs: isDump ? 20000 : effectiveTimeout, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios,web"] },
-          { isYt: true, proxy: singleProxy, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
-          { isYt: true, proxy: singleProxy, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
+          { isYt: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
+          { isYt: true, timeoutMs: isDump ? 20000 : effectiveTimeout, noRemoteComponents: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=android,ios,web"] },
+          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
+          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
         ];
     let lastErr = null;
     for (const opts of attempts) {
       try {
-        return await runYtDlp(args, opts.timeoutMs || effectiveTimeout, customCookiesPath, opts);
+        return await runYtDlp(args, opts.timeoutMs || effectiveTimeout, customCookiesPath, {
+          ...opts,
+          proxy: currentProxy,
+        });
       } catch (e) {
         lastErr = e;
         const msg = String(e?.message || e);
@@ -589,6 +593,16 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
         }
         if (!isDump && msg.includes("timed out")) {
           break;
+        }
+        const isProxyOrTimeout = /timed out|ProxyError|Tunnel connection failed|Unable to connect to proxy|ECONNREFUSED|ECONNRESET|ETIMEDOUT/i.test(msg);
+        if (
+          isDump &&
+          isProxyOrTimeout &&
+          YT_FETCH_PROXIES.length > 1 &&
+          proxySwitches < Math.min(2, YT_FETCH_PROXIES.length - 1)
+        ) {
+          currentProxy = YT_FETCH_PROXIES[ytProxyCursor++ % YT_FETCH_PROXIES.length];
+          proxySwitches++;
         }
       }
     }

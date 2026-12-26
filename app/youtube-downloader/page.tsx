@@ -261,17 +261,23 @@ export default function YoutubeDownloaderPage() {
       setActiveServer(base);
       await fetchViaServer(normalizedUrl, base);
     } catch (e1) {
+      let errMsg = (e1 as Error).message || "Lookup failed.";
       if (fallbackBase && fallbackBase !== base && (e1 as Error).name !== "AbortError") {
         try {
           setActiveServer(fallbackBase);
           await fetchViaServer(normalizedUrl, fallbackBase);
           return;
-        } catch {
-          /* fallback also errored, surface primary error */
+        } catch (e2) {
+          if ((e2 as Error).name !== "AbortError") {
+            const msg2 = (e2 as Error).message;
+            if (msg2 && msg2 !== errMsg) {
+              errMsg = `${errMsg} | Fallback (${fallbackBase === ytBase ? "YT" : "YE"}): ${msg2}`;
+            }
+          }
         }
       }
       if ((e1 as Error).name !== "AbortError") {
-        setError((e1 as Error).message || "Lookup failed.");
+        setError(errMsg);
       }
     } finally {
       setLoading(false);
