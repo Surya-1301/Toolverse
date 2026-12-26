@@ -60,7 +60,8 @@ function isPlaylistOrAlbumUrl(u: string): boolean {
   return (
     /open\.spotify\.com\/(playlist|album)\//i.test(u) ||
     /[?&]list=/i.test(u) ||
-    /soundcloud\.com\/[^/]+\/sets\//i.test(u)
+    /soundcloud\.com\/[^/]+\/sets\//i.test(u) ||
+    /archive\.org\/details\//i.test(u)
   );
 }
 
@@ -440,7 +441,7 @@ export default function MusicDownloaderPage() {
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && fetchInfo()}
-              placeholder="Paste Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, Bandcamp, Mixcloud, or Audiomack URL..."
+              placeholder="Paste Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, Bandcamp, Internet Archive, Mixcloud, or Audiomack URL..."
               className={inputClass}
               inputMode="url"
             />
@@ -477,6 +478,7 @@ export default function MusicDownloaderPage() {
             >
               <option value="mp3">MP3 — universal</option>
               <option value="flac">FLAC — lossless</option>
+              <option value="alac">ALAC — Apple lossless</option>
               <option value="m4a">M4A — AAC</option>
               <option value="ogg">OGG — open</option>
               <option value="opus">OPUS — efficient</option>
@@ -659,7 +661,7 @@ export default function MusicDownloaderPage() {
         <div className="mt-5 border-t border-white/10 pt-4 light:border-slate-900/10">
           <p className="text-xs leading-relaxed text-slate-400 light:text-slate-600">
             <span className="font-semibold text-slate-300 light:text-slate-700">Supported sites: </span>
-            Spotify · Apple Music · Amazon Music · Tidal · Deezer · Shazam · Gaana · JioSaavn · SoundCloud · Bandcamp · Mixcloud · Audiomack
+            Youtube · Spotify · Apple Music · Amazon Music · Tidal · Deezer · Shazam · Gaana · JioSaavn · SoundCloud · Bandcamp · Internet Archive · Mixcloud · Audiomack
           </p>
         </div>
       </div>
@@ -672,7 +674,7 @@ export default function MusicDownloaderPage() {
             {
               title: "Find your track",
               description:
-                "Open Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, or another supported platform and find the track you want.",
+                "Open Youtube, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, or another supported platform and find the track you want.",
               icon: <Music className="h-5 w-5" />,
             },
             {

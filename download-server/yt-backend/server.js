@@ -2396,6 +2396,214 @@ function decodeHtmlEntities(str) {
     .trim();
 }
 
+const ARCHIVE_EXT_RANK = {
+  flac: 7,
+  wav: 6,
+  alac: 5,
+  m4a: 4,
+  mp3: 3,
+  ogg: 2,
+  opus: 1,
+};
+
+function isArchiveOrgUrl(rawUrl) {
+  try {
+    const host = new URL(rawUrl).hostname;
+    return /(?:^|\.)archive\.org$/i.test(host);
+  } catch {
+    return false;
+  }
+}
+
+async function resolveArchiveOrgItem(rawUrl) {
+  const u = new URL(rawUrl);
+  const m = u.pathname.match(/^\/(?:details|download)\/([^/]+)(?:\/(.+))?$/i);
+  if (!m) return null;
+  const identifier = decodeURIComponent(m[1]);
+  const specificFile = m[2] ? decodeURIComponent(m[2]) : null;
+
+  const metaRes = await fetch(`https://archive.org/metadata/${encodeURIComponent(identifier)}`, {
+    headers: { "User-Agent": "Toolverse/1.0" },
+  });
+  if (!metaRes.ok) {
+    throw new Error(`Archive.org metadata HTTP ${metaRes.status}`);
+  }
+  const data = await metaRes.json();
+  const files = Array.isArray(data?.files) ? data.files : [];
+  const meta = data?.metadata || {};
+  const itemTitle = (Array.isArray(meta.title) ? meta.title[0] : meta.title) || identifier;
+  const artist = (Array.isArray(meta.creator) ? meta.creator[0] : meta.creator) ||
+    (Array.isArray(meta.artist) ? meta.artist[0] : meta.artist) ||
+    null;
+  const thumbnail = `https://archive.org/services/img/${encodeURIComponent(identifier)}`;
+
+  const byBase = new Map();
+  for (const f of files) {
+    if (!f?.name || typeof f.name !== "string") continue;
+    if (specificFile && f.name !== specificFile) continue;
+    const extMatch = f.name.match(/\.([a-z0-9]+)$/i);
+    if (!extMatch) continue;
+    const ext = extMatch[1].toLowerCase();
+    const rank = ARCHIVE_EXT_RANK[ext];
+    if (!rank) continue;
+
+    const base = f.name.slice(0, -extMatch[0].length);
+    const existing = byBase.get(base);
+    if (!existing || rank > existing.rank) {
+      const encodedPath = f.name.split("/").map(encodeURIComponent).join("/");
+      const directUrl = `https://archive.org/download/${encodeURIComponent(identifier)}/${encodedPath}`;
+      const trackTitle = (f.title && String(f.title).trim()) ||
+        path.posix.basename(base).replace(/[_-]+/g, " ").trim() ||
+        itemTitle;
+      const dur = Number(f.length);
+      byBase.set(base, {
+        rank,
+        ext,
+        title: trackTitle,
+        artist: (f.artist && String(f.artist).trim()) || artist,
+        duration: Number.isFinite(dur) && dur > 0 ? Math.round(dur) : null,
+        size: f.size ? Number(f.size) : null,
+        directUrl,
+        url: directUrl,
+        query: trackTitle,
+      });
+    }
+  }
+
+  const tracks = [...byBase.values()].map(({ rank: _r, ...rest }) => rest);
+  return {
+    identifier,
+    title: itemTitle,
+    artist,
+    thumbnail,
+    tracks,
+  };
+}
+
+const LOSSLESS_FORMATS = new Set(["flac", "wav", "alac"]);
+
+async function resolveBandcampFreeLossless(query) {
+  try {
+    if (!query || !query.trim()) return null;
+    const searchUrl = `https://bandcamp.com/search?q=${encodeURIComponent(query.trim())}&item_type=t`;
+    const sRes = await fetch(searchUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+      },
+    });
+    if (!sRes.ok) return null;
+    const sHtml = await sRes.text();
+    const trackMatches = [...sHtml.matchAll(/https:\/\/[a-z0-9-]+\.bandcamp\.com\/track\/[a-z0-9-]+/gi)];
+    const seen = new Set();
+    for (const m of trackMatches) {
+      const trackUrl = m[0];
+      if (seen.has(trackUrl)) continue;
+      seen.add(trackUrl);
+      if (seen.size > 2) break;
+
+      const tRes = await fetch(trackUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+        },
+      });
+      if (!tRes.ok) continue;
+      const tHtml = await tRes.text();
+      const freeMatch = tHtml.match(/["']freeDownloadPage["']\s*:\s*["'](https?:[^"']+)["']/i) ||
+        tHtml.match(/freeDownloadPage&quot;:&quot;(https?:[^&]+)&quot;/i);
+      if (!freeMatch) continue;
+      const dlPageUrl = freeMatch[1].replace(/\\\//g, "/");
+      const dRes = await fetch(dlPageUrl, {
+        headers: {
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
+        },
+      });
+      if (!dRes.ok) continue;
+      const dHtml = await dRes.text();
+      for (const fmt of ["flac", "wav", "alac"]) {
+        const fmtRe = new RegExp(`"${fmt}"\\s*:\\s*\\{[^}]*"url"\\s*:\\s*"(https?:[^"]+)"`, "i");
+        const uMatch = dHtml.match(fmtRe);
+        if (uMatch) {
+          return {
+            directUrl: uMatch[1].replace(/\\\//g, "/"),
+            ext: fmt,
+          };
+        }
+      }
+    }
+  } catch {
+    /* ignore and fall through */
+  }
+  return null;
+}
+
+async function searchArchiveOrgLossless(query) {
+  try {
+    const cleanQ = String(query || "").replace(/[^\p{L}\p{N}\s]/gu, " ").trim();
+    if (!cleanQ) return null;
+    const searchUrl = `https://archive.org/advancedsearch.php?q=${encodeURIComponent(cleanQ)}+AND+mediatype:audio&fl[]=identifier,title,creator&rows=4&output=json`;
+    const sRes = await fetch(searchUrl, { headers: { "User-Agent": "Toolverse/1.0" } });
+    if (!sRes.ok) return null;
+    const sJson = await sRes.json();
+    const docs = sJson?.response?.docs || [];
+    for (const doc of docs) {
+      if (!doc?.identifier) continue;
+      const item = await resolveArchiveOrgItem(`https://archive.org/details/${encodeURIComponent(doc.identifier)}`);
+      if (!item || !item.tracks.length) continue;
+      const losslessTrack = item.tracks.find((t) => LOSSLESS_FORMATS.has(t.ext));
+      if (losslessTrack) {
+        return {
+          directUrl: losslessTrack.directUrl,
+          ext: losslessTrack.ext,
+          title: losslessTrack.title || item.title,
+          artist: losslessTrack.artist || item.artist || "",
+        };
+      }
+    }
+  } catch {
+    /* ignore and fall through */
+  }
+  return null;
+}
+
+async function downloadAndProcessDirectAudio(directUrl, srcExt, targetAf, id, dlTitle, musicArtist) {
+  const srcPath = path.join(TMPDIR, `tvdl-${id}-src.${srcExt}`);
+  const audioRes = await fetch(directUrl, { headers: { "User-Agent": "Toolverse/1.0" } });
+  if (!audioRes.ok) {
+    throw new Error(`Direct audio fetch failed (${audioRes.status})`);
+  }
+  const audioBuf = Buffer.from(await audioRes.arrayBuffer());
+  await fsp.writeFile(srcPath, audioBuf);
+
+  if (srcExt === targetAf || (srcExt === "alac" && targetAf === "alac")) {
+    return srcPath;
+  }
+
+  const outExt = targetAf === "alac" ? "m4a" : targetAf;
+  const directOutPath = path.join(TMPDIR, `tvdl-${id}.${outExt}`);
+  const ffArgs = ["-y", "-i", srcPath, "-map", "0:a"];
+  if (targetAf === "mp3") {
+    ffArgs.push("-c:a", "libmp3lame", "-b:a", "320k", "-id3v2_version", "3");
+  } else if (targetAf === "alac") {
+    ffArgs.push("-c:a", "alac");
+  } else if (targetAf === "ogg" || targetAf === "opus") {
+    ffArgs.push("-b:a", "320k");
+  }
+  if (dlTitle) ffArgs.push("-metadata", `title=${dlTitle}`);
+  if (musicArtist) ffArgs.push("-metadata", `artist=${musicArtist}`);
+  ffArgs.push(directOutPath);
+
+  try {
+    await new Promise((res, rej) => {
+      const ff = spawn("ffmpeg", ffArgs, { stdio: "ignore" });
+      ff.on("error", rej);
+      ff.on("close", (code) => (code === 0 ? res() : rej(new Error(`ffmpeg exited ${code}`))));
+    });
+    return directOutPath;
+  } finally {
+    await fsp.unlink(srcPath).catch(() => {});
+  }
+}
+
 function isMusicStreamUrl(rawUrl) {
   try {
     const host = new URL(rawUrl).hostname;
@@ -2882,6 +3090,42 @@ app.post("/api/info", rateLimit(30), async (req, res) => {
       }
     } catch (ttErr) {
       console.error("[tiktok] direct lookup failed, falling back to yt-dlp:", ttErr.message);
+    }
+  }
+
+  // Internet Archive (archive.org) direct lossless/audio items
+  if (isArchiveOrgUrl(key)) {
+    try {
+      const archiveItem = await resolveArchiveOrgItem(key);
+      if (!archiveItem || archiveItem.tracks.length === 0) {
+        return res.status(422).json({
+          error: "No audio files found in this Internet Archive item.",
+        });
+      }
+      const first = archiveItem.tracks[0];
+      const payload = {
+        title: archiveItem.tracks.length === 1 ? first.title : archiveItem.title,
+        uploader: first.artist || archiveItem.artist || "Internet Archive",
+        thumbnail: archiveItem.thumbnail,
+        duration: first.duration || null,
+        resources: [
+          {
+            id: "audio",
+            quality: `${first.ext.toUpperCase()} (Original)`,
+            ext: first.ext,
+            audioOnly: true,
+            directUrl: first.directUrl,
+            filesize: first.size || null,
+          },
+        ],
+      };
+      parseCache.set(key, { data: payload, expires: Date.now() + CACHE_MS });
+      return res.json(payload);
+    } catch (archiveErr) {
+      return res.status(502).json({
+        error: "Failed to read Internet Archive item.",
+        detail: archiveErr.message,
+      });
     }
   }
 
@@ -3474,7 +3718,7 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
   let af = "mp3";
   let args;
   if (audioOnly) {
-    af = ["mp3", "flac", "ogg", "opus", "wav", "m4a"].includes(String(audio_format))
+    af = ["mp3", "flac", "ogg", "opus", "wav", "m4a", "alac"].includes(String(audio_format))
       ? String(audio_format)
       : "mp3";
     args = ["-f", "ba/ba*/b/best", "-x", "--audio-format", af, "--audio-quality", "0"];
@@ -3536,7 +3780,59 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
     let musicArtist = cachedEntry?.data?.uploader || "";
     let musicThumbnail = cachedEntry?.data?.thumbnail || "";
     let dlTarget = key;
-    if (audioOnly && isMusicSearchPlatform) {
+    if (audioOnly && isArchiveOrgUrl(key)) {
+      const archiveItem = await resolveArchiveOrgItem(key);
+      if (!archiveItem || archiveItem.tracks.length === 0) {
+        throw new Error("No audio files found in this Internet Archive item.");
+      }
+      const track = archiveItem.tracks[0];
+      if (!dlTitle) dlTitle = track.title || archiveItem.title;
+      if (!musicArtist) musicArtist = track.artist || archiveItem.artist || "";
+      filePath = await downloadAndProcessDirectAudio(
+        track.directUrl,
+        track.ext,
+        af,
+        id,
+        dlTitle,
+        musicArtist,
+      );
+      usedDirect320 = true;
+    }
+
+    // For lossless formats (flac/wav/alac) on music links: Bandcamp -> Archive.org -> JioSaavn -> yt-dlp
+    if (audioOnly && !usedDirect320 && isMusicSearchPlatform && LOSSLESS_FORMATS.has(af)) {
+      const searchQ = cachedEntry?.searchQuery || (musicArtist ? `${dlTitle} ${musicArtist}` : dlTitle);
+      try {
+        const bc = await resolveBandcampFreeLossless(searchQ);
+        if (bc?.directUrl) {
+          filePath = await downloadAndProcessDirectAudio(bc.directUrl, bc.ext, af, id, dlTitle, musicArtist);
+          usedDirect320 = true;
+        }
+      } catch {
+        usedDirect320 = false;
+      }
+
+      if (!usedDirect320) {
+        try {
+          const arc = await searchArchiveOrgLossless(searchQ);
+          if (arc?.directUrl) {
+            filePath = await downloadAndProcessDirectAudio(
+              arc.directUrl,
+              arc.ext,
+              af,
+              id,
+              dlTitle || arc.title,
+              musicArtist || arc.artist,
+            );
+            usedDirect320 = true;
+          }
+        } catch {
+          usedDirect320 = false;
+        }
+      }
+    }
+
+    if (audioOnly && !usedDirect320 && isMusicSearchPlatform) {
       if (cachedEntry?.resolvedYtUrl) {
         dlTarget = cachedEntry.resolvedYtUrl;
       } else if (cachedEntry?.searchQuery) {
@@ -3560,7 +3856,59 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
     let filePath = "";
     let usedDirect320 = false;
 
-    if (audioOnly && isMusicSearchPlatform) {
+    if (audioOnly && isArchiveOrgUrl(key)) {
+      const archiveItem = await resolveArchiveOrgItem(key);
+      if (!archiveItem || archiveItem.tracks.length === 0) {
+        throw new Error("No audio files found in this Internet Archive item.");
+      }
+      const track = archiveItem.tracks[0];
+      if (!dlTitle) dlTitle = track.title || archiveItem.title;
+      if (!musicArtist) musicArtist = track.artist || archiveItem.artist || "";
+      filePath = await downloadAndProcessDirectAudio(
+        track.directUrl,
+        track.ext,
+        af,
+        id,
+        dlTitle,
+        musicArtist,
+      );
+      usedDirect320 = true;
+    }
+
+    // For lossless formats (flac/wav/alac) on music links: Bandcamp -> Archive.org -> JioSaavn -> yt-dlp
+    if (audioOnly && !usedDirect320 && isMusicSearchPlatform && LOSSLESS_FORMATS.has(af)) {
+      const searchQ = cachedEntry?.searchQuery || (musicArtist ? `${dlTitle} ${musicArtist}` : dlTitle);
+      try {
+        const bc = await resolveBandcampFreeLossless(searchQ);
+        if (bc?.directUrl) {
+          filePath = await downloadAndProcessDirectAudio(bc.directUrl, bc.ext, af, id, dlTitle, musicArtist);
+          usedDirect320 = true;
+        }
+      } catch {
+        usedDirect320 = false;
+      }
+
+      if (!usedDirect320) {
+        try {
+          const arc = await searchArchiveOrgLossless(searchQ);
+          if (arc?.directUrl) {
+            filePath = await downloadAndProcessDirectAudio(
+              arc.directUrl,
+              arc.ext,
+              af,
+              id,
+              dlTitle || arc.title,
+              musicArtist || arc.artist,
+            );
+            usedDirect320 = true;
+          }
+        } catch {
+          usedDirect320 = false;
+        }
+      }
+    }
+
+    if (audioOnly && !usedDirect320 && isMusicSearchPlatform) {
       const searchQ = cachedEntry?.searchQuery || (musicArtist ? `${dlTitle} ${musicArtist}` : dlTitle);
       const saavn = await resolveJioSaavn320Audio(searchQ, dlTitle, musicArtist);
       if (saavn?.url) {
@@ -3663,7 +4011,59 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
       filePath = path.join(TMPDIR, files[0]);
 
       // Strip any source/YouTube tags and embed clean platform title, artist, and square cover art
-      if (audioOnly && isMusicSearchPlatform) {
+      if (audioOnly && isArchiveOrgUrl(key)) {
+      const archiveItem = await resolveArchiveOrgItem(key);
+      if (!archiveItem || archiveItem.tracks.length === 0) {
+        throw new Error("No audio files found in this Internet Archive item.");
+      }
+      const track = archiveItem.tracks[0];
+      if (!dlTitle) dlTitle = track.title || archiveItem.title;
+      if (!musicArtist) musicArtist = track.artist || archiveItem.artist || "";
+      filePath = await downloadAndProcessDirectAudio(
+        track.directUrl,
+        track.ext,
+        af,
+        id,
+        dlTitle,
+        musicArtist,
+      );
+      usedDirect320 = true;
+    }
+
+    // For lossless formats (flac/wav/alac) on music links: Bandcamp -> Archive.org -> JioSaavn -> yt-dlp
+    if (audioOnly && !usedDirect320 && isMusicSearchPlatform && LOSSLESS_FORMATS.has(af)) {
+      const searchQ = cachedEntry?.searchQuery || (musicArtist ? `${dlTitle} ${musicArtist}` : dlTitle);
+      try {
+        const bc = await resolveBandcampFreeLossless(searchQ);
+        if (bc?.directUrl) {
+          filePath = await downloadAndProcessDirectAudio(bc.directUrl, bc.ext, af, id, dlTitle, musicArtist);
+          usedDirect320 = true;
+        }
+      } catch {
+        usedDirect320 = false;
+      }
+
+      if (!usedDirect320) {
+        try {
+          const arc = await searchArchiveOrgLossless(searchQ);
+          if (arc?.directUrl) {
+            filePath = await downloadAndProcessDirectAudio(
+              arc.directUrl,
+              arc.ext,
+              af,
+              id,
+              dlTitle || arc.title,
+              musicArtist || arc.artist,
+            );
+            usedDirect320 = true;
+          }
+        } catch {
+          usedDirect320 = false;
+        }
+      }
+    }
+
+    if (audioOnly && !usedDirect320 && isMusicSearchPlatform) {
         const cleanOutPath = path.join(TMPDIR, `tvdl-${id}-clean.${af}`);
         const coverPath = path.join(TMPDIR, `tvdl-${id}-cover.jpg`);
         let hasCover = false;
@@ -3729,7 +4129,7 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
     }
 
     const actualExt = path.extname(filePath).slice(1);
-    const ext = audioOnly ? af : (actualExt || "mp4");
+    const ext = audioOnly ? (af === "alac" ? "m4a" : af) : (actualExt || "mp4");
     const filename = `${sanitizeFilename(title)}.${ext}`;
     if (prepare === "1") {
       if (tempCookiePath) fsp.unlink(tempCookiePath).catch(() => {});
@@ -4034,6 +4434,18 @@ app.post("/api/playlist", rateLimit(20), async (req, res) => {
   const key = normalizeUrl(url);
 
   try {
+    // 0. Internet Archive (archive.org) items with multiple tracks
+    if (isArchiveOrgUrl(key)) {
+      const archiveItem = await resolveArchiveOrgItem(key);
+      if (archiveItem && archiveItem.tracks.length > 0) {
+        return res.json({
+          title: archiveItem.title,
+          thumbnail: archiveItem.thumbnail,
+          tracks: archiveItem.tracks.slice(0, 50),
+        });
+      }
+    }
+
     // 1. Spotify album/playlist via embed page
     const spMatch = key.match(/open\.spotify\.com\/(playlist|album)\/([A-Za-z0-9]+)/i);
     if (spMatch) {
