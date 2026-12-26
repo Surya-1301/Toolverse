@@ -1745,7 +1745,7 @@ Promise.all(list.map(testOne)).then((results) => {
 `.trim();
     const b64 = Buffer.from(checkScript, "utf8").toString("base64");
     const output = await runAzureSshCommand(
-      `docker exec toolverse-yt-backend node -e "eval(Buffer.from('${b64}','base64').toString('utf8'))"`,
+      `echo '${b64}' | base64 -d | docker exec -i toolverse-yt-backend node`,
     );
     const text = (output || "No output.").trim();
     await ctx.api.editMessageText(
