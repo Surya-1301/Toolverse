@@ -6,6 +6,7 @@ import { FooterNav } from "@/components/FooterNav";
 import { BackButtonHandler } from "@/components/BackButtonHandler";
 import { ShareTargetHandler } from "@/components/ShareTargetHandler";
 import { DownloadInterceptor } from "@/components/DownloadInterceptor";
+import { AppUpdateChecker } from "@/components/AppUpdateChecker";
 import { StatusBarHandler } from "@/components/StatusBarHandler";
 import { CommandPalette } from "@/components/CommandPalette";
 import { PwaRegister } from "@/components/PwaRegister";
@@ -151,6 +152,7 @@ export default function RootLayout({
           <BackButtonHandler />
           <ShareTargetHandler />
           <DownloadInterceptor />
+          <AppUpdateChecker />
           <StatusBarHandler />
           <Header />
 

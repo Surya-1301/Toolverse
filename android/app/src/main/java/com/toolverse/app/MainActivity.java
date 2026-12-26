@@ -509,6 +509,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(DownloadManagerPlugin.class);
         registerPlugin(LanTransferPlugin.class);
         registerPlugin(ShareTargetPlugin.class);
+        registerPlugin(AppUpdaterPlugin.class);
         super.onCreate(savedInstanceState);
 
         handleShareIntent(getIntent());
