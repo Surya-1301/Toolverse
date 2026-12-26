@@ -85,8 +85,8 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
     description: "Manage your Azure VM & Docker containers directly from chat.",
     tools: [
       { id: "stat", name: "Server Status", usage: "/stat (or /health)" },
-      { id: "logs", name: "Container Logs", usage: "/logs <yt-backend|image-backend|caddy|telegram-bot>" },
-      { id: "restart", name: "Restart Service", usage: "/restart <yt-backend|image-backend|caddy|telegram-bot>" },
+      { id: "logs", name: "Container Logs", usage: "/logs <yt-backend|ye-backend|image-backend|caddy|telegram-bot>" },
+      { id: "restart", name: "Restart Service", usage: "/restart <yt-backend|ye-backend|image-backend|caddy|telegram-bot>" },
       { id: "proxies", name: "Proxy Usage", usage: "/proxies (or /proxyusage)" },
       { id: "env", name: "Manage Server Env", usage: "/env <list|set KEY=VAL|rm KEY>" },
       { id: "sh", name: "Run Shell Command", usage: "/sh <command> (or /cmd)" },
