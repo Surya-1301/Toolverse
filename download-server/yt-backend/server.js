@@ -3780,59 +3780,8 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
     let musicArtist = cachedEntry?.data?.uploader || "";
     let musicThumbnail = cachedEntry?.data?.thumbnail || "";
     let dlTarget = key;
-    if (audioOnly && isArchiveOrgUrl(key)) {
-      const archiveItem = await resolveArchiveOrgItem(key);
-      if (!archiveItem || archiveItem.tracks.length === 0) {
-        throw new Error("No audio files found in this Internet Archive item.");
-      }
-      const track = archiveItem.tracks[0];
-      if (!dlTitle) dlTitle = track.title || archiveItem.title;
-      if (!musicArtist) musicArtist = track.artist || archiveItem.artist || "";
-      filePath = await downloadAndProcessDirectAudio(
-        track.directUrl,
-        track.ext,
-        af,
-        id,
-        dlTitle,
-        musicArtist,
-      );
-      usedDirect320 = true;
-    }
 
-    // For lossless formats (flac/wav/alac) on music links: Bandcamp -> Archive.org -> JioSaavn -> yt-dlp
-    if (audioOnly && !usedDirect320 && isMusicSearchPlatform && LOSSLESS_FORMATS.has(af)) {
-      const searchQ = cachedEntry?.searchQuery || (musicArtist ? `${dlTitle} ${musicArtist}` : dlTitle);
-      try {
-        const bc = await resolveBandcampFreeLossless(searchQ);
-        if (bc?.directUrl) {
-          filePath = await downloadAndProcessDirectAudio(bc.directUrl, bc.ext, af, id, dlTitle, musicArtist);
-          usedDirect320 = true;
-        }
-      } catch {
-        usedDirect320 = false;
-      }
-
-      if (!usedDirect320) {
-        try {
-          const arc = await searchArchiveOrgLossless(searchQ);
-          if (arc?.directUrl) {
-            filePath = await downloadAndProcessDirectAudio(
-              arc.directUrl,
-              arc.ext,
-              af,
-              id,
-              dlTitle || arc.title,
-              musicArtist || arc.artist,
-            );
-            usedDirect320 = true;
-          }
-        } catch {
-          usedDirect320 = false;
-        }
-      }
-    }
-
-    if (audioOnly && !usedDirect320 && isMusicSearchPlatform) {
+    if (audioOnly && isMusicSearchPlatform) {
       if (cachedEntry?.resolvedYtUrl) {
         dlTarget = cachedEntry.resolvedYtUrl;
       } else if (cachedEntry?.searchQuery) {
@@ -4011,59 +3960,7 @@ app.get("/api/download", rateLimit(20), async (req, res) => {
       filePath = path.join(TMPDIR, files[0]);
 
       // Strip any source/YouTube tags and embed clean platform title, artist, and square cover art
-      if (audioOnly && isArchiveOrgUrl(key)) {
-      const archiveItem = await resolveArchiveOrgItem(key);
-      if (!archiveItem || archiveItem.tracks.length === 0) {
-        throw new Error("No audio files found in this Internet Archive item.");
-      }
-      const track = archiveItem.tracks[0];
-      if (!dlTitle) dlTitle = track.title || archiveItem.title;
-      if (!musicArtist) musicArtist = track.artist || archiveItem.artist || "";
-      filePath = await downloadAndProcessDirectAudio(
-        track.directUrl,
-        track.ext,
-        af,
-        id,
-        dlTitle,
-        musicArtist,
-      );
-      usedDirect320 = true;
-    }
-
-    // For lossless formats (flac/wav/alac) on music links: Bandcamp -> Archive.org -> JioSaavn -> yt-dlp
-    if (audioOnly && !usedDirect320 && isMusicSearchPlatform && LOSSLESS_FORMATS.has(af)) {
-      const searchQ = cachedEntry?.searchQuery || (musicArtist ? `${dlTitle} ${musicArtist}` : dlTitle);
-      try {
-        const bc = await resolveBandcampFreeLossless(searchQ);
-        if (bc?.directUrl) {
-          filePath = await downloadAndProcessDirectAudio(bc.directUrl, bc.ext, af, id, dlTitle, musicArtist);
-          usedDirect320 = true;
-        }
-      } catch {
-        usedDirect320 = false;
-      }
-
-      if (!usedDirect320) {
-        try {
-          const arc = await searchArchiveOrgLossless(searchQ);
-          if (arc?.directUrl) {
-            filePath = await downloadAndProcessDirectAudio(
-              arc.directUrl,
-              arc.ext,
-              af,
-              id,
-              dlTitle || arc.title,
-              musicArtist || arc.artist,
-            );
-            usedDirect320 = true;
-          }
-        } catch {
-          usedDirect320 = false;
-        }
-      }
-    }
-
-    if (audioOnly && !usedDirect320 && isMusicSearchPlatform) {
+      if (audioOnly && isMusicSearchPlatform) {
         const cleanOutPath = path.join(TMPDIR, `tvdl-${id}-clean.${af}`);
         const coverPath = path.join(TMPDIR, `tvdl-${id}-cover.jpg`);
         let hasCover = false;
