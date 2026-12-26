@@ -10,6 +10,11 @@ const GITHUB_LATEST_RELEASE_API =
   "https://api.github.com/repos/Surya-1301/Toolverse/releases/latest";
 
 type ToolverseUpdaterPlugin = {
+  getInstallInfo(): Promise<{
+    versionName: string;
+    versionCode: number;
+    lastUpdateTime: number;
+  }>;
   downloadAndInstallApk(options: { url: string }): Promise<{
     needsPermission?: boolean;
     started?: boolean;
@@ -33,8 +38,34 @@ type ReleaseInfo = {
   apkUrl: string;
   apkName: string;
   apkSize: number;
+  updatedAt: string;
   notes: string;
 };
+
+function compareVersions(latest: string, current: string): number {
+  const a = parseVersionParts(latest);
+  const b = parseVersionParts(current);
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    const x = a[i] || 0;
+    const y = b[i] || 0;
+    if (x > y) return 1;
+    if (x < y) return -1;
+  }
+  return 0;
+}
+
+function formatUpdatedAt(iso: string): string {
+  if (!iso) return "";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "";
+  return new Date(ms).toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 function parseVersionParts(raw: string): number[] {
   return raw
@@ -49,16 +80,7 @@ function parseVersionParts(raw: string): number[] {
 }
 
 function isNewerVersion(latest: string, current: string): boolean {
-  const a = parseVersionParts(latest);
-  const b = parseVersionParts(current);
-  const len = Math.max(a.length, b.length);
-  for (let i = 0; i < len; i++) {
-    const x = a[i] || 0;
-    const y = b[i] || 0;
-    if (x > y) return true;
-    if (x < y) return false;
-  }
-  return false;
+  return compareVersions(latest, current) > 0;
 }
 
 function formatMb(bytes: number): string {
@@ -82,7 +104,17 @@ export function AppUpdateChecker() {
     (async () => {
       try {
         const appInfo = await App.getInfo();
-        const currentVersion = appInfo.version || "0.1.0";
+        let currentVersion = appInfo.version || "0.1.0";
+        let installedAtMs = 0;
+        try {
+          const installInfo = await ToolverseUpdater.getInstallInfo();
+          if (installInfo?.versionName) currentVersion = installInfo.versionName;
+          if (typeof installInfo?.lastUpdateTime === "number") {
+            installedAtMs = installInfo.lastUpdateTime;
+          }
+        } catch {
+          // Older APKs without getInstallInfo() fall back to version comparison only.
+        }
 
         const res = await fetch(GITHUB_LATEST_RELEASE_API, {
           headers: { Accept: "application/vnd.github+json" },
@@ -96,12 +128,13 @@ export function AppUpdateChecker() {
           assets?: Array<{
             name?: string;
             size?: number;
+            updated_at?: string;
             browser_download_url?: string;
           }>;
         };
 
         const tag = (data.tag_name || "").trim();
-        if (!tag || !isNewerVersion(tag, currentVersion)) return;
+        if (!tag) return;
 
         const apkAsset = (data.assets || []).find(
           (a) =>
@@ -110,12 +143,26 @@ export function AppUpdateChecker() {
         );
         if (!apkAsset?.browser_download_url || cancelled) return;
 
+        const cmp = compareVersions(tag, currentVersion);
+        const assetUpdatedAt = (apkAsset.updated_at || "").trim();
+        const assetUpdatedAtMs = assetUpdatedAt ? Date.parse(assetUpdatedAt) : 0;
+        const isSameVersionNewerAsset =
+          cmp === 0 &&
+          installedAtMs > 0 &&
+          Number.isFinite(assetUpdatedAtMs) &&
+          assetUpdatedAtMs > installedAtMs;
+
+        if (!isNewerVersion(tag, currentVersion) && !isSameVersionNewerAsset) {
+          return;
+        }
+
         setRelease({
           version: tag.replace(/^v/i, ""),
           currentVersion,
           apkUrl: apkAsset.browser_download_url,
           apkName: apkAsset.name || `toolverse-${tag}.apk`,
           apkSize: apkAsset.size || 0,
+          updatedAt: assetUpdatedAt,
           notes: (data.body || "").trim(),
         });
       } catch {
@@ -187,6 +234,9 @@ export function AppUpdateChecker() {
               <p className="text-xs text-slate-400 light:text-slate-600">
                 Current: v{release.currentVersion}
                 {release.apkSize ? ` • ${formatMb(release.apkSize)}` : ""}
+                {release.updatedAt && formatUpdatedAt(release.updatedAt)
+                  ? ` • Updated ${formatUpdatedAt(release.updatedAt)}`
+                  : ""}
               </p>
             </div>
           </div>

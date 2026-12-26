@@ -2,6 +2,8 @@ package com.toolverse.app;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -26,6 +28,26 @@ import java.net.URL;
  */
 @CapacitorPlugin(name = "ToolverseUpdater")
 public class AppUpdaterPlugin extends Plugin {
+
+  @PluginMethod
+  public void getInstallInfo(PluginCall call) {
+    try {
+      Context ctx = getContext();
+      PackageManager pm = ctx.getPackageManager();
+      PackageInfo info = pm.getPackageInfo(ctx.getPackageName(), 0);
+      long versionCode = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+          ? info.getLongVersionCode()
+          : info.versionCode;
+
+      JSObject ret = new JSObject();
+      ret.put("versionName", info.versionName != null ? info.versionName : "0.1.0");
+      ret.put("versionCode", versionCode);
+      ret.put("lastUpdateTime", info.lastUpdateTime);
+      call.resolve(ret);
+    } catch (Exception e) {
+      call.reject("Failed to read install info: " + e.getMessage());
+    }
+  }
 
   @PluginMethod
   public void downloadAndInstallApk(PluginCall call) {
