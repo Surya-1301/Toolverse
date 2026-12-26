@@ -30,6 +30,7 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
     description: "Download videos, reels, shorts, music, and synthesize speech.",
     tools: [
       { id: "dl", name: "Video Downloader", usage: "/dl <YouTube/IG/TikTok/X/FB/Pinterest URL>" },
+      { id: "yt", name: "YouTube Downloader", usage: "/yt <YouTube URL>" },
       { id: "mp3", name: "Audio / MP3", usage: "/mp3 <URL>" },
       { id: "tts", name: "Text to Speech", usage: "/tts <text>" },
     ],
@@ -84,11 +85,25 @@ export const TOOL_CATEGORIES: ToolCategory[] = [
     label: "Azure Server",
     description: "Manage your Azure VM & Docker containers directly from chat.",
     tools: [
-      { id: "status", name: "Server Status", usage: "/status" },
+      { id: "status", name: "Server Status", usage: "/status (or /health)" },
       { id: "logs", name: "Container Logs", usage: "/logs <yt-backend|image-backend|caddy|telegram-bot>" },
       { id: "restart", name: "Restart Service", usage: "/restart <yt-backend|image-backend|caddy|telegram-bot>" },
+      { id: "proxies", name: "Proxy Usage", usage: "/proxies (or /proxyusage)" },
       { id: "env", name: "Manage Server Env", usage: "/env <list|set KEY=VAL|rm KEY>" },
-      { id: "sh", name: "Run Shell Command", usage: "/sh <command>" },
+      { id: "sh", name: "Run Shell Command", usage: "/sh <command> (or /cmd)" },
+    ],
+  },
+  {
+    id: "group",
+    label: "Group & Admin",
+    description: "Inspect IDs, view stats, and configure group access policies.",
+    tools: [
+      { id: "myid", name: "My ID / Chat ID", usage: "/myid" },
+      { id: "stats", name: "Group Stats", usage: "/stats" },
+      { id: "groupallow", name: "Allow Groups", usage: "/groupallow <add|rm|list> [chat_id]" },
+      { id: "groupcmds", name: "Group Commands", usage: "/groupcmds <list|all|cmd1,cmd2>" },
+      { id: "groupcooldown", name: "Group Cooldown", usage: "/groupcooldown <seconds>" },
+      { id: "groupautodetect", name: "Group Auto-Detect", usage: "/groupautodetect <on|off>" },
     ],
   },
 ];
