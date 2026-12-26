@@ -459,12 +459,24 @@ async function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
           ...args,
         ];
         const proc = spawn("yt-dlp", fullArgs, {
-          timeout: timeoutMs,
+          detached: true,
           env: {
             ...process.env,
             PATH: `/usr/local/bin:/usr/bin:/bin:${process.env.PATH || ""}`,
           },
         });
+        let timedOut = false;
+        const killGroup = () => {
+          try {
+            if (proc.pid) process.kill(-proc.pid, "SIGKILL");
+          } catch {
+            try { proc.kill("SIGKILL"); } catch {}
+          }
+        };
+        const timer = setTimeout(() => {
+          timedOut = true;
+          killGroup();
+        }, timeoutMs);
         let stdout = "";
         let stderr = "";
         proc.stdout.on("data", (d) => {
@@ -473,8 +485,13 @@ async function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
         proc.stderr.on("data", (d) => {
           stderr += d;
         });
-        proc.on("error", rej);
+        proc.on("error", (err) => {
+          clearTimeout(timer);
+          rej(err);
+        });
         proc.on("close", (code, signal) => {
+          clearTimeout(timer);
+          killGroup();
           const hasValidJsonStdout =
             Boolean(stdout && stdout.trim().length > 0) &&
             /"id":|"thumbnail":|"formats":|"entries":|"display_url":/.test(stdout);
@@ -488,7 +505,7 @@ async function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
                 ? errorLines[errorLines.length - 1]
                 : lines.slice(-3).join(" ")
             ).slice(0, 350);
-            if (signal === "SIGTERM" || code === null) {
+            if (timedOut || signal === "SIGTERM" || signal === "SIGKILL" || code === null) {
               rej(
                 new Error(
                   `yt-dlp timed out after ${Math.round(timeoutMs / 1000)}s${tail ? `: ${tail}` : ""}`
