@@ -569,11 +569,11 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
     const dumpFastArgs = isDump ? ["--verbose", "--retries", "1", "--extractor-retries", "1"] : [];
     const attempts = (customCookiesPath || HAS_COOKIES)
       ? [
-          { isYt: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web,mweb"] },
-          { isYt: true, noProxy: true, timeoutMs: isDump ? 40000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web"] },
+          { isYt: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb"] },
+          { isYt: true, noProxy: true, timeoutMs: isDump ? 40000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb"] },
         ]
       : [
-          { isYt: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web,mweb"] },
+          { isYt: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb"] },
           { isYt: true, noProxy: true, timeoutMs: isDump ? 40000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
         ];
     let lastErr = null;
