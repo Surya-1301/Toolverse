@@ -570,11 +570,11 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
     const attempts = (customCookiesPath || HAS_COOKIES)
       ? [
           { isYt: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
-          { isYt: true, noProxy: true, timeoutMs: isDump ? 40000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
+          { isYt: true, noProxy: true, timeoutMs: isDump ? 40000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
         ]
       : [
           { isYt: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
-          { isYt: true, noProxy: true, timeoutMs: isDump ? 40000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
+          { isYt: true, noProxy: true, timeoutMs: isDump ? 40000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
         ];
     let lastErr = null;
     for (let i = 0; i < attempts.length; i++) {
