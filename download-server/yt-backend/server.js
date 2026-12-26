@@ -445,9 +445,9 @@ async function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
         const fullArgs = [
           "--force-ipv4",
           "--js-runtimes",
-          "deno",
-          "--js-runtimes",
           "node",
+          "--js-runtimes",
+          "deno",
           ...(options.noRemoteComponents || (isYt && isFetchOnly) ? [] : ["--remote-components", "ejs:github"]),
           ...(effectiveProxy ? ["--proxy", effectiveProxy] : []),
           ...(cookiesToUse ? ["--cookies", cookiesToUse] : []),
@@ -570,12 +570,12 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
     const dumpFastArgs = isDump ? ["--verbose", "--retries", "1", "--extractor-retries", "1"] : [];
     const attempts = (customCookiesPath || HAS_COOKIES)
       ? [
-          { isYt: true, noProxy: true, timeoutMs: isDump ? 15000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web"] },
-          { isYt: true, timeoutMs: isDump ? 20000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb"] },
+          { isYt: true, noProxy: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web"] },
+          { isYt: true, timeoutMs: isDump ? 40000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb"] },
         ]
       : [
-          { isYt: true, noProxy: true, timeoutMs: isDump ? 15000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web"] },
-          { isYt: true, timeoutMs: isDump ? 20000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
+          { isYt: true, noProxy: true, timeoutMs: isDump ? 30000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web"] },
+          { isYt: true, timeoutMs: isDump ? 40000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
         ];
     let lastErr = null;
     for (let i = 0; i < attempts.length; i++) {
