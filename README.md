@@ -21,7 +21,7 @@ No sign-up. Most tools run entirely on your device, so your input never leaves y
 
 ---
 
-## Mobile apps
+## Android App
 ![Toolverse Download](public/app.png)
 
 Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 58 tools with offline-first client processing and native system integrations.
@@ -32,6 +32,7 @@ Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 5
 - **Offline Capable**: Most formatters, converters, and generators run 100% locally on your device with zero data leaving your phone.
 - **Native Integrations**: Capacitor plugins for native sharing, local notifications, file system access, and dynamic status bar styling.
 - **Automated Builds**: APKs are built with Capacitor + GitHub Actions and attached to each release tag.
+- **In-App Auto-Updates**: Checks GitHub Releases on launch and downloads & opens the APK installer automatically when a new release is available.
 
 > The APK is debug-signed, so Android will show an "unknown developer" warning during sideloading. This is expected for apps installed outside the Play Store.
 
@@ -50,7 +51,7 @@ Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 5
 | YouTube Downloader | Download YouTube videos up to 4K, MP3 audio, 4K thumbnails, and SRT/VTT/TXT subtitles |
 | FB & IG Downloader | Download Facebook & Instagram Reels, videos, posts, carousels, and stories in HD |
 | All-in-One Video Downloader | Download videos and images from TikTok, X, LinkedIn, Pinterest, Threads, Twitch, Vimeo, Dailymotion, Snapchat, ShareChat, and Moj |
-| Audio Downloader | Download MP3, WAV, OGG, and OPUS audio from YouTube, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, and more |
+| Audio Downloader | Download MP3, FLAC, ALAC, M4A, WAV, OGG, and OPUS audio from YouTube, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, Bandcamp, Internet Archive, and more |
 | Audio Converter | Convert audio or extract MP3, WAV, and WebM from local video files right in your browser |
 
 </div>
@@ -64,8 +65,6 @@ Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 5
 | Paste | Share text & code with a link, viewer included |
 | URL Shortener | Short links with redirect tracking & expiry |
 | File Sharing (P2P) | Direct browser-to-browser LocalSend-style WebRTC transfers with QR pairing, multi-file zipping & TURN fallback |
-| Owner Dashboard | Manage your uploaded files & images |
-| Encrypted Uploads | Client-side encryption for shared uploads |
 
 </div>
 
@@ -240,7 +239,7 @@ Toolverse/
 │  ├─ video-downloader/          # All-in-One Video Downloader (TikTok, X, LinkedIn, Pinterest, Threads, Twitch, etc.)
 │  ├─ music-downloader/          # Audio Downloader (YouTube, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, etc.)
 │  ├─ paste/, paste-view/        # Paste creation & viewing
-│  ├─ file/, file-share/         # Hosted & P2P WebRTC file sharing
+│  ├─ file-share/                # P2P WebRTC file sharing
 │  ├─ downloads/                 # Extension download manager UI
 │  ├─ image-*/                   # Image processing tools (including OCR & local AI background remover)
 │  ├─ invoice-generator/         # Client-side PDF invoice & receipt generator
