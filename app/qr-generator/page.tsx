@@ -122,10 +122,7 @@ function QrGeneratorContent() {
       formData.append("file", file);
       formData.append("expiry", uploadExpiry);
 
-      const isImage = file.type.startsWith("image/");
-      const endpoint = isImage ? "/api/image/upload" : "/api/file/upload";
-
-      const response = await fetchApi(endpoint, {
+      const response = await fetchApi("/api/file/upload", {
         method: "POST",
         body: formData,
       });
@@ -154,9 +151,7 @@ function QrGeneratorContent() {
       }
 
       const apiBase = getApiBaseUrl();
-      const fullUrl = isImage
-        ? `${apiBase}/i/${data.id}`
-        : `${apiBase}/f/${data.id}`;
+      const fullUrl = `${apiBase}/f/${data.id}`;
 
       setText(fullUrl);
     } catch (caughtError) {
