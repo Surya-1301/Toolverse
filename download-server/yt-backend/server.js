@@ -575,11 +575,13 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
           { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=tv,web"] },
         ];
     let lastErr = null;
-    for (const opts of attempts) {
+    for (let i = 0; i < attempts.length; i++) {
+      const opts = attempts[i];
+      const isLastAttempt = i === attempts.length - 1;
       try {
         return await runYtDlp(args, opts.timeoutMs || effectiveTimeout, customCookiesPath, {
           ...opts,
-          proxy: currentProxy,
+          ...(isLastAttempt && proxySwitches > 0 ? { noProxy: true } : { proxy: currentProxy }),
         });
       } catch (e) {
         lastErr = e;
