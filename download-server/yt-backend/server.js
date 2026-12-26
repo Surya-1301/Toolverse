@@ -567,36 +567,33 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
     : (timeoutMs || MAX_MS);
 
   if (isYt) {
-    let currentProxy =
-      isDump && YT_FETCH_PROXIES.length > 0
-        ? YT_FETCH_PROXIES[ytProxyCursor++ % YT_FETCH_PROXIES.length]
-        : undefined;
-    let proxySwitches = 0;
     const dumpFastArgs = isDump ? ["--verbose", "--retries", "1", "--extractor-retries", "1"] : [];
     const attempts = (customCookiesPath || HAS_COOKIES)
       ? [
-          { isYt: true, timeoutMs: isDump ? 20000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web"] },
+          { isYt: true, noProxy: true, timeoutMs: isDump ? 15000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web"] },
           { isYt: true, timeoutMs: isDump ? 20000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb"] },
         ]
       : [
-          { isYt: true, timeoutMs: isDump ? 20000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web"] },
+          { isYt: true, noProxy: true, timeoutMs: isDump ? 15000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web"] },
           { isYt: true, timeoutMs: isDump ? 20000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
         ];
     let lastErr = null;
     for (let i = 0; i < attempts.length; i++) {
       const opts = attempts[i];
-      const isLastAttempt = i === attempts.length - 1;
-      const directFallback = isLastAttempt && proxySwitches > 0;
+      const useProxy = !opts.noProxy && isDump && YT_FETCH_PROXIES.length > 0;
+      const proxy = useProxy
+        ? YT_FETCH_PROXIES[ytProxyCursor++ % YT_FETCH_PROXIES.length]
+        : undefined;
       try {
         return await runYtDlp(args, opts.timeoutMs || effectiveTimeout, customCookiesPath, {
           ...opts,
-          ...(directFallback ? { noProxy: true, noCookies: false } : { proxy: currentProxy }),
+          ...(proxy ? { proxy } : { noProxy: true }),
         });
       } catch (e) {
         lastErr = e;
         const msg = String(e?.message || e);
         console.warn(
-          `[yt-dlp yt attempt failed (noCookies=${Boolean(opts.noCookies)})]:`,
+          `[yt-dlp yt attempt failed (noCookies=${Boolean(opts.noCookies)}, proxy=${Boolean(proxy)})]:`,
           msg,
         );
         if (/Private video|Video unavailable|This video is not available|copyright|removed by the uploader|terminated/i.test(msg)) {
@@ -607,16 +604,6 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
         }
         if (!isDump && msg.includes("timed out")) {
           break;
-        }
-        const isProxyOrTimeout = /timed out|ProxyError|Tunnel connection failed|Unable to connect to proxy|ECONNREFUSED|ECONNRESET|ETIMEDOUT/i.test(msg);
-        if (
-          isDump &&
-          isProxyOrTimeout &&
-          YT_FETCH_PROXIES.length > 1 &&
-          proxySwitches < Math.min(2, YT_FETCH_PROXIES.length - 1)
-        ) {
-          currentProxy = YT_FETCH_PROXIES[ytProxyCursor++ % YT_FETCH_PROXIES.length];
-          proxySwitches++;
         }
       }
     }
