@@ -667,14 +667,38 @@ document.addEventListener("DOMContentLoaded", () => {
   function renderVideoCard(data, sourceUrl) {
     if (actionButtonsEl) actionButtonsEl.classList.remove("hidden");
     if (sectionTitleEl) sectionTitleEl.textContent = "Quick Downloads:";
+    const ytThumbId = getYouTubeVideoId(sourceUrl);
     titleEl.textContent = data.title || "Video";
-    thumbEl.src = data.thumbnail || "https://toolversee.site/icon.png";
+    thumbEl.src =
+      data.thumbnail ||
+      (ytThumbId ? `https://i.ytimg.com/vi/${ytThumbId}/hqdefault.jpg` : "https://toolversee.site/icon.png");
     metaEl.textContent = [
       data.uploader,
       data.duration ? `${Math.floor(data.duration / 60)}:${String(Math.round(data.duration % 60)).padStart(2, "0")}` : null,
     ]
       .filter(Boolean)
       .join(" • ") || "Ready to download";
+
+    if (ytThumbId && (!data.thumbnail || !data.title || data.title === "YouTube Video" || data.title === "video")) {
+      fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${ytThumbId}`)}&format=json`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((oe) => {
+          if (!oe) return;
+          if (!data.title || data.title === "YouTube Video" || data.title === "video") {
+            if (oe.title) titleEl.textContent = oe.title;
+          }
+          if (!data.thumbnail && oe.thumbnail_url) {
+            thumbEl.src = oe.thumbnail_url;
+          }
+          if (!data.uploader && oe.author_name) {
+            const dur = data.duration
+              ? `${Math.floor(data.duration / 60)}:${String(Math.round(data.duration % 60)).padStart(2, "0")}`
+              : null;
+            metaEl.textContent = [oe.author_name, dur].filter(Boolean).join(" • ");
+          }
+        })
+        .catch(() => {});
+    }
 
     qualitiesListEl.innerHTML = "";
 
