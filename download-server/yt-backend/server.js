@@ -444,6 +444,7 @@ async function runYtDlp(args, timeoutMs, customCookiesPath, options = {}) {
       new Promise((res, rej) => {
         const fullArgs = [
           "--force-ipv4",
+          "--no-js-runtimes",
           "--js-runtimes",
           "node",
           ...(options.noRemoteComponents || (isYt && isFetchOnly) ? [] : ["--remote-components", "ejs:github"]),
