@@ -5,6 +5,7 @@ const DOCKER_SOCKET = "/var/run/docker.sock";
 
 export const ALLOWED_SERVICES: Record<string, string> = {
   "yt-backend": "toolverse-yt-backend",
+  "ye-backend": "toolverse-ye-backend",
   "image-backend": "toolverse-image-backend",
   caddy: "toolverse-caddy",
   "telegram-bot": "toolverse-telegram-bot",
