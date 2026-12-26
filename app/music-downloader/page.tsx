@@ -147,9 +147,10 @@ export default function MusicDownloaderPage() {
     setDetails(null);
     setPlaylist(null);
 
-    const isYt = isYouTube(clean);
-    const primaryBase = (isYt ? PRIVATE_YE_BACKEND : PRIVATE_YT_BACKEND).trim().replace(/\/+$/, "");
-    const fallbackBase = (isYt ? PRIVATE_YT_BACKEND : PRIVATE_YE_BACKEND).trim().replace(/\/+$/, "");
+    const ytBase = PRIVATE_YT_BACKEND.trim().replace(/\/+$/, "");
+    const yeBase = PRIVATE_YE_BACKEND.trim().replace(/\/+$/, "");
+    const primaryBase = ytBase || yeBase;
+    const fallbackBase = primaryBase === ytBase ? yeBase : ytBase;
 
     if (isPlaylistOrAlbumUrl(clean)) {
       try {

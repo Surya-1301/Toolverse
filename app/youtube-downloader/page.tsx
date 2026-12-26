@@ -278,8 +278,8 @@ export default function YoutubeDownloaderPage() {
     const yeBase = PRIVATE_YE_BACKEND.trim().replace(/\/+$/, "");
     const ytBase = PRIVATE_YT_BACKEND.trim().replace(/\/+$/, "");
     const hasClip = Boolean(clipStart.trim() || clipEnd.trim());
-    const base = hasClip ? ytBase : (yeBase || ytBase);
-    const fallbackBase = hasClip ? yeBase : ytBase;
+    const base = ytBase || yeBase;
+    const fallbackBase = base === ytBase ? yeBase : ytBase;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
