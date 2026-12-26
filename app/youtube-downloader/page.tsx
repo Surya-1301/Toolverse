@@ -179,15 +179,40 @@ export default function YoutubeDownloaderPage() {
         /* storage unavailable */
       }
     }
-    const res = await apiFetch(`${base}/api/info`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        url: videoUrl,
-        ...(cookies ? { cookies } : {}),
-      }),
-      signal: abortRef.current?.signal,
-    });
+    const yeBase = PRIVATE_YE_BACKEND.trim().replace(/\/+$/, "");
+    const isYe = Boolean(yeBase && base === yeBase);
+    const localCtrl = new AbortController();
+    const userSignal = abortRef.current?.signal;
+    const onUserAbort = () => localCtrl.abort();
+    userSignal?.addEventListener("abort", onUserAbort, { once: true });
+    let timedOut = false;
+    const timer = isYe
+      ? setTimeout(() => {
+          timedOut = true;
+          localCtrl.abort();
+        }, 15000)
+      : null;
+
+    let res: Response;
+    try {
+      res = await apiFetch(`${base}/api/info`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          url: videoUrl,
+          ...(cookies ? { cookies } : {}),
+        }),
+        signal: localCtrl.signal,
+      });
+    } catch (fetchErr) {
+      if (timedOut) {
+        throw new Error("YE backend timed out after 15s");
+      }
+      throw fetchErr;
+    } finally {
+      if (timer) clearTimeout(timer);
+      userSignal?.removeEventListener("abort", onUserAbort);
+    }
     const data = await res.json();
     if (!res.ok) {
       const detail =

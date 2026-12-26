@@ -14,10 +14,16 @@ if (dns.setDefaultResultOrder) {
 }
 
 const IG_PROXY_URL = (process.env.IG_PROXY_URL || "").trim();
+const FAST_PROXY_HOSTS = new Set(["45.38.107.97:6014", "64.137.10.153:5803"]);
 const YT_FETCH_PROXIES = (process.env.PROXY_URLS || process.env.PROXY_URL || "")
   .split(/[,;\r\n]+/)
   .map((s) => s.trim())
-  .filter(Boolean);
+  .filter(Boolean)
+  .sort((a, b) => {
+    const hostA = (() => { try { return new URL(a).host; } catch { return ""; } })();
+    const hostB = (() => { try { return new URL(b).host; } catch { return ""; } })();
+    return (FAST_PROXY_HOSTS.has(hostB) ? 1 : 0) - (FAST_PROXY_HOSTS.has(hostA) ? 1 : 0);
+  });
 let ytProxyCursor = 0;
 let igProxyDispatcher = undefined;
 
@@ -569,14 +575,12 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
     const dumpFastArgs = isDump ? ["--verbose", "--retries", "1", "--extractor-retries", "1"] : [];
     const attempts = (customCookiesPath || HAS_COOKIES)
       ? [
-          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web"] },
-          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb"] },
-          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, noCookies: true, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web_safari"] },
+          { isYt: true, timeoutMs: isDump ? 20000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web"] },
+          { isYt: true, timeoutMs: isDump ? 20000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb"] },
         ]
       : [
-          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web"] },
-          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
-          { isYt: true, timeoutMs: isDump ? 25000 : effectiveTimeout, extraArgs: [...dumpFastArgs] },
+          { isYt: true, timeoutMs: isDump ? 20000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=web"] },
+          { isYt: true, timeoutMs: isDump ? 20000 : effectiveTimeout, extraArgs: [...dumpFastArgs, "--extractor-args", "youtube:player-client=mweb,web_safari"] },
         ];
     let lastErr = null;
     for (let i = 0; i < attempts.length; i++) {
@@ -596,6 +600,9 @@ async function runYtDlpWithFallback(args, timeoutMs, customCookiesPath, urlHint 
           msg,
         );
         if (/Private video|Video unavailable|This video is not available|copyright|removed by the uploader|terminated/i.test(msg)) {
+          break;
+        }
+        if (/Sign in to confirm/i.test(msg) && i >= 1) {
           break;
         }
         if (!isDump && msg.includes("timed out")) {
