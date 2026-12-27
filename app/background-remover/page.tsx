@@ -132,7 +132,7 @@ export default function BackgroundRemoverPage() {
   const [outputPreview, setOutputPreview] = useState("");
   const [resultBlob, setResultBlob] = useState<Blob | null>(null);
 
-  const [mode, setMode] = useState<EngineMode>("auto");
+  const [mode, setMode] = useState<EngineMode>("local");
   const [webGpuReady, setWebGpuReady] = useState<boolean | null>(null);
   const [usedEngine, setUsedEngine] = useState<UsedEngine | null>(null);
   const [fallbackNote, setFallbackNote] = useState("");
@@ -150,10 +150,7 @@ export default function BackgroundRemoverPage() {
     queueMicrotask(() => {
       if (cancelled) return;
       try {
-        const saved = localStorage.getItem(MODE_STORAGE_KEY);
-        if (saved === "auto" || saved === "local" || saved === "cloud") {
-          setMode(saved);
-        }
+        localStorage.setItem(MODE_STORAGE_KEY, "local");
       } catch {
         // ignore storage errors
       }

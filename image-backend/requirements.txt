@@ -3,5 +3,3 @@ uvicorn[standard]==0.32.1
 python-multipart==0.0.20
 pillow>=12.1.0,<13.0.0
 requests==2.32.3
-rembg[cpu]>=2.0.60
-onnxruntime>=1.19.0

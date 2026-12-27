@@ -1,15 +1,12 @@
-import io
 import os
 import shutil
 import subprocess
 import tempfile
-import threading
 import uuid
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
-from PIL import Image
 
 
 app = FastAPI(
@@ -76,22 +73,6 @@ def healthz():
     }
 
 
-_rembg_session = None
-_rembg_lock = threading.Lock()
-
-
-def _get_rembg_session():
-    global _rembg_session
-    if _rembg_session is None:
-        with _rembg_lock:
-            if _rembg_session is None:
-                from rembg import new_session
-
-                model_name = os.getenv("REMBG_MODEL", "u2netp")
-                _rembg_session = new_session(model_name)
-    return _rembg_session
-
-
 @app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     return {
@@ -99,60 +80,14 @@ def health():
         "status": "healthy",
         "service": "Toolverse Image API",
         "version": "1.0.0",
-        "engine": "rembg",
-        "model": os.getenv("REMBG_MODEL", "u2netp"),
     }
 
 
 @app.post("/api/image/remove-background")
 async def remove_background(file: UploadFile = File(...)):
-    if not file:
-        raise HTTPException(status_code=400, detail="No image file uploaded.")
-
-    if file.content_type not in ALLOWED_CONTENT_TYPES:
-        raise HTTPException(
-            status_code=400,
-            detail="Unsupported image type. Please upload PNG, JPG, JPEG, or WebP.",
-        )
-
-    file_bytes = await file.read()
-
-    if not file_bytes:
-        raise HTTPException(status_code=400, detail="Uploaded image is empty.")
-
-    if len(file_bytes) > MAX_FILE_SIZE:
-        raise HTTPException(
-            status_code=413,
-            detail="Image is too large. Maximum allowed size is 25 MB.",
-        )
-
-    try:
-        from rembg import remove
-
-        session = _get_rembg_session()
-        output_bytes = remove(file_bytes, session=session)
-        # Ensure clean PNG output
-        with Image.open(io.BytesIO(output_bytes)) as img:
-            buf = io.BytesIO()
-            img.save(buf, format="PNG")
-            png_bytes = buf.getvalue()
-    except Exception as error:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Background removal failed on server: {str(error)}",
-        )
-
-    original_name = file.filename or f"image-{uuid.uuid4()}.png"
-    safe_name = os.path.splitext(original_name)[0]
-    output_name = f"{safe_name}-no-bg.png"
-
-    return Response(
-        content=png_bytes,
-        media_type="image/png",
-        headers={
-            "Content-Disposition": f'attachment; filename="{output_name}"',
-            "Cache-Control": "no-store",
-        },
+    raise HTTPException(
+        status_code=501,
+        detail="Server-side background removal is disabled to keep the VM lightweight. Background removal runs on-device.",
     )
 
 
