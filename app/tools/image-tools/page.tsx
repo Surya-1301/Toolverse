@@ -4,6 +4,7 @@ import { BackButton } from "@/components/BackButton";
 
 import {
   ArrowRight,
+  FileImage,
   ImageDown,
   ImagePlus,
   RectangleHorizontal,
@@ -84,6 +85,13 @@ const tools = [
       "Extract editable text from photos, screenshots, and camera scans locally in 15 languages.",
     href: "/ocr/",
     icon: <ScanText className="h-6 w-6" />,
+  },
+  {
+    title: "Image to Base64 Converter",
+    description:
+      "Convert images to Base64 strings and decode them back instantly.",
+    href: "/image-to-base64/",
+    icon: <FileImage className="h-6 w-6" />,
   },
 ];
 

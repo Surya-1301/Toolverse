@@ -13,8 +13,8 @@ const TOOL_CATEGORY: Record<string, { parent: string; parentUrl: string }> = {
   "typescript-formatter": { parent: "Formatter & Minifier Tools", parentUrl: "/tools/formatter-tools" },
 
   // -- Conversion tools
-  "markdown-to-pdf": { parent: "Conversion Tools", parentUrl: "/tools/conversion-tools" },
-  "markdown-to-html": { parent: "Conversion Tools", parentUrl: "/tools/conversion-tools" },
+  "pdf-markdown-converter": { parent: "Conversion Tools", parentUrl: "/tools/conversion-tools" },
+  "html-markdown-converter": { parent: "Conversion Tools", parentUrl: "/tools/conversion-tools" },
   "yaml-json-converter": { parent: "Conversion Tools", parentUrl: "/tools/conversion-tools" },
   "csv-json-converter": { parent: "Conversion Tools", parentUrl: "/tools/conversion-tools" },
   "excel-csv-converter": { parent: "Conversion Tools", parentUrl: "/tools/conversion-tools" },

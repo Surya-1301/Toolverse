@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import SeoFaq from "@/components/SeoFaq";
 import { toolSeo } from "@/lib/seoTools";
 
-const seo = toolSeo["markdown-to-pdf"];
+const seo = toolSeo["html-markdown-converter"];
 
 export const metadata: Metadata = {
   title: seo.title,
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   },
 };
 
-export default function MarkdownToPdfLayout({
+export default function MarkdownToHtmlLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
@@ -25,7 +25,7 @@ export default function MarkdownToPdfLayout({
   return (
     <>
       {children}
-      <SeoFaq faq={seo.faq} pageUrl="https://toolversee.site/markdown-to-pdf/" />
+      <SeoFaq faq={seo.faq} pageUrl="https://toolversee.site/html-markdown-converter/" />
     </>
   );
 }

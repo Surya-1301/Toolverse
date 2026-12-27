@@ -368,18 +368,18 @@ export const COMMAND_ITEMS: CommandItem[] = [
 
   // --- Conversion Tools ---
   {
-    id: "markdown-to-html",
+    id: "html-markdown-converter",
     title: "Markdown to HTML Converter",
     description: "Convert Markdown to clean HTML with live preview and code highlighting.",
-    href: "/markdown-to-html/",
+    href: "/html-markdown-converter/",
     category: "Conversion",
     keywords: ["markdown", "md to html", "convert markdown", "html parser"],
   },
   {
-    id: "markdown-to-pdf",
+    id: "pdf-markdown-converter",
     title: "Markdown to PDF Converter",
     description: "Turn Markdown documents into formatted, printable PDF files.",
-    href: "/markdown-to-pdf/",
+    href: "/pdf-markdown-converter/",
     category: "Conversion",
     keywords: ["markdown to pdf", "export md to pdf", "print markdown"],
   },

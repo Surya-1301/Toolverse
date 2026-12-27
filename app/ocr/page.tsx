@@ -758,11 +758,6 @@ export default function OcrPage() {
                     PNG, JPG, WebP, GIF, BMP, or HEIC/HEIF
                   </p>
                 </div>
-
-                <div className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] text-slate-400 light:border-slate-900/10 light:bg-white light:text-slate-600">
-                  <ClipboardPaste className="h-3.5 w-3.5" />
-                  Tip: press Ctrl/Cmd + V anywhere to paste a screenshot
-                </div>
               </div>
             ) : (
               <div
@@ -823,31 +818,19 @@ export default function OcrPage() {
                   >
                     <RotateCw className="h-3.5 w-3.5" />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setEnhance((prev) => !prev)}
-                    className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition ${
-                      enhance
-                        ? "border-violet-400/50 bg-violet-500/20 text-violet-200 light:border-violet-600/40 light:text-violet-700"
-                        : "border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/10 light:border-slate-900/10 light:bg-white light:text-slate-700"
-                    }`}
-                  >
-                    <Contrast className="h-3.5 w-3.5" />
-                    Enhance
-                  </button>
                 </div>
               </div>
             ) : null}
 
             {/* Language + Auto-extract controls */}
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-4 light:border-slate-900/10">
-              <div className="flex items-center gap-2">
-                <Languages className="h-4 w-4 text-slate-400 light:text-slate-500" />
+            <div className="mt-4 flex flex-nowrap items-center justify-between gap-2 border-t border-white/[0.08] pt-4 sm:gap-3 light:border-slate-900/10">
+              <div className="order-2 flex min-w-0 items-center gap-1.5 sm:order-1 sm:gap-2">
+                <Languages className="h-4 w-4 shrink-0 text-slate-400 light:text-slate-500" />
                 <select
                   value={lang}
                   onChange={(e) => handleLanguageChange(e.target.value)}
                   aria-label="OCR language"
-                  className="rounded-xl border border-white/10 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 outline-none transition focus:border-sky-400 light:border-slate-900/15 light:bg-white light:text-slate-800"
+                  className="max-w-[140px] rounded-xl border border-white/10 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-200 outline-none transition focus:border-sky-400 sm:max-w-none sm:px-3 light:border-slate-900/15 light:bg-white light:text-slate-800"
                 >
                   {OCR_LANGUAGES.map((l) => (
                     <option key={l.code} value={l.code}>
@@ -857,14 +840,15 @@ export default function OcrPage() {
                 </select>
               </div>
 
-              <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-400 select-none light:text-slate-600">
+              <label className="order-1 inline-flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap text-xs text-slate-400 select-none sm:order-2 light:text-slate-600">
                 <input
                   type="checkbox"
                   checked={autoExtract}
                   onChange={(e) => setAutoExtract(e.target.checked)}
                   className="h-3.5 w-3.5 rounded border-white/20 accent-sky-500"
                 />
-                Auto-extract on upload
+                <span className="sm:hidden">Auto-extract</span>
+                <span className="hidden sm:inline">Auto-extract on upload</span>
               </label>
             </div>
           </div>
@@ -895,7 +879,7 @@ export default function OcrPage() {
                   type="button"
                   onClick={() => void handleCopy()}
                   disabled={!text}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition hover:bg-sky-500 disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10 disabled:opacity-40 light:border-slate-900/15 light:bg-white light:text-slate-700 light:hover:bg-slate-100"
                 >
                   {copied ? (
                     <Check className="h-3.5 w-3.5" />
@@ -903,16 +887,6 @@ export default function OcrPage() {
                     <Copy className="h-3.5 w-3.5" />
                   )}
                   {copied ? "Copied" : "Copy"}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleDownloadTxt}
-                  disabled={!text}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10 disabled:opacity-40 light:border-slate-900/15 light:bg-white light:text-slate-700 light:hover:bg-slate-100"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  .txt
                 </button>
               </div>
             </div>
@@ -963,13 +937,6 @@ export default function OcrPage() {
                 <span>{stats.chars} chars</span>
                 <span>{stats.lines} lines</span>
               </div>
-
-              <Link
-                href="/image-to-base64/"
-                className="text-sky-400 hover:text-sky-300 light:text-sky-600 light:hover:text-sky-700"
-              >
-                Need Base64? →
-              </Link>
             </div>
           </div>
         </div>
@@ -988,7 +955,7 @@ export default function OcrPage() {
       ) : null}
 
       {/* Primary Action Buttons */}
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
         {loading ? (
           <button
             type="button"
@@ -1012,16 +979,6 @@ export default function OcrPage() {
 
         <button
           type="button"
-          onClick={() => void handleCopy()}
-          disabled={!text}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-500 disabled:opacity-40"
-        >
-          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-          {copied ? "Copied" : "Copy Text"}
-        </button>
-
-        <button
-          type="button"
           onClick={handleDownloadTxt}
           disabled={!text}
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:opacity-40"
@@ -1033,7 +990,7 @@ export default function OcrPage() {
         <button
           type="button"
           onClick={() => void handleClear()}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-500"
+          className="col-span-2 inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-500 sm:col-span-1"
         >
           <Eraser className="h-4 w-4" />
           Clear
@@ -1096,7 +1053,7 @@ export default function OcrPage() {
 
       <HowToUse
         title="How to use Image to Text (OCR)"
-        subtitle="Extract text from any image, screenshot, or camera photo privately in your browser."
+        subtitle=""
         steps={howToUseSteps}
       />
     </Container>

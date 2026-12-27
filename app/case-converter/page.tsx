@@ -358,11 +358,27 @@ export default function CaseConverterPage() {
           {/* Output */}
 
           <div>
-            <label
-              className="mb-3 block text-sm font-semibold text-slate-300 light:text-slate-700"
-            >
-              Output · {mode}
-            </label>
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <label
+                className="block text-sm font-semibold text-slate-300 light:text-slate-700"
+              >
+                Output · {mode}
+              </label>
+
+              <button
+                type="button"
+                onClick={copyOutput}
+                disabled={!output}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10 disabled:opacity-40 light:border-slate-900/15 light:bg-white light:text-slate-700 light:hover:bg-slate-100"
+              >
+                {copied ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <Clipboard className="h-3.5 w-3.5" />
+                )}
+                {copied ? "Copied" : "Copy"}
+              </button>
+            </div>
 
             <textarea
               value={output}
@@ -378,7 +394,7 @@ export default function CaseConverterPage() {
         ================================================================ */}
 
         <div
-          className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3"
+          className="mt-5 grid grid-cols-2 gap-3"
         >
           {/* Convert */}
 
@@ -392,29 +408,12 @@ export default function CaseConverterPage() {
             Convert text
           </button>
 
-          {/* Copy */}
-
-          <button
-            type="button"
-            onClick={copyOutput}
-            disabled={!output}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-emerald-600 text-white font-semibold shadow-sm hover:bg-emerald-500 px-4 py-2.5 text-sm transition disabled:cursor-not-allowed disabled:border-white/10 disabled:text-slate-600"
-          >
-            {copied ? (
-              <Check className="h-4 w-4" />
-            ) : (
-              <Clipboard className="h-4 w-4" />
-            )}
-
-            {copied ? "Copied" : "Copy output"}
-          </button>
-
           {/* Clear */}
 
           <button
             type="button"
             onClick={clear}
-            className="col-span-2 inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-red-600 text-white font-semibold shadow-sm hover:bg-red-500 px-4 py-2.5 text-sm transition sm:col-span-1"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-red-600 text-white font-semibold shadow-sm hover:bg-red-500 px-4 py-2.5 text-sm transition"
           >
             <Eraser className="h-4 w-4" />
             Clear

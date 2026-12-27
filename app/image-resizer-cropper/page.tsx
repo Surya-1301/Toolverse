@@ -447,22 +447,25 @@ export default function ImageResizerCropperPage() {
           {fileTag ? (
             <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950 p-4 text-sm text-slate-400 light:border-slate-900/10 light:bg-white light:text-slate-600">
               <p>
-                <span className="font-semibold text-slate-300 light:text-slate-700">Selected:</span>{" "}
+                <span className="font-semibold text-slate-300 light:text-slate-700">
+                  Selected:
+                </span>{" "}
                 {fileTag.name}
               </p>
 
-              {mode === "resize" ? (
-                <p className="mt-1">
-                  <span className="font-semibold text-slate-300 light:text-slate-700">Size:</span>{" "}
-                  {width || "Original"} ×{" "}
-                  {keepAspectRatio ? "auto" : height || "Original"}
-                </p>
-              ) : (
-                <p className="mt-1">
-                  <span className="font-semibold text-slate-300 light:text-slate-700">Crop:</span> X{" "}
-                  {x}, Y {y}, {width} × {height}
-                </p>
-              )}
+              <p className="mt-1">
+                <span className="font-semibold text-slate-300 light:text-slate-700">
+                  Type:
+                </span>{" "}
+                {fileTag.type || "Unknown"}
+              </p>
+
+              <p className="mt-1">
+                <span className="font-semibold text-slate-300 light:text-slate-700">
+                  Size:
+                </span>{" "}
+                {(fileTag.size / 1024).toFixed(1)} KB
+              </p>
             </div>
           ) : null}
 
@@ -656,17 +659,26 @@ export default function ImageResizerCropperPage() {
           {resultBlob && file ? (
             <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950 p-4 text-sm text-slate-400 light:border-slate-900/10 light:bg-white light:text-slate-600">
               <p>
-                <span className="font-semibold text-slate-300 light:text-slate-700">Output:</span>{" "}
+                <span className="font-semibold text-slate-300 light:text-slate-700">
+                  Output:
+                </span>{" "}
                 {baseName(file)}-{outputName}.
                 {mode === "resize" ? getImageExtension(file) : "png"}
               </p>
 
-              {mode === "crop" ? (
-                <p className="mt-1">
-                  <span className="font-semibold text-slate-300 light:text-slate-700">Crop:</span> X{" "}
-                  {x}, Y {y}, {width} × {height}
-                </p>
-              ) : null}
+              <p className="mt-1">
+                <span className="font-semibold text-slate-300 light:text-slate-700">
+                  Format:
+                </span>{" "}
+                {(mode === "resize" ? getImageExtension(file) : "png").toUpperCase()}
+              </p>
+
+              <p className="mt-1">
+                <span className="font-semibold text-slate-300 light:text-slate-700">
+                  Size:
+                </span>{" "}
+                {(resultBlob.size / 1024).toFixed(1)} KB
+              </p>
             </div>
           ) : null}
 
@@ -676,7 +688,7 @@ export default function ImageResizerCropperPage() {
               className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 text-white font-semibold shadow-sm hover:bg-emerald-500 px-4 py-2.5 text-sm transition"
             >
               <Download className="h-4 w-4" />
-              Download {outputName} image
+              Download image
             </button>
           ) : null}
         </div>

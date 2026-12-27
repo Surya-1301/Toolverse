@@ -30,7 +30,7 @@ Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 5
 
 - **Apple Fluid Design**: Clean frosted glassmorphism interface with custom dark/light theme support, responsive floating overlays, and touch-optimized ergonomics.
 - **Offline Capable**: Most formatters, converters, and generators run 100% locally on your device with zero data leaving your phone.
-- **Native Integrations**: Capacitor plugins for native sharing, local notifications, file system access, and dynamic status bar styling.
+- **Native Integrations**: Capacitor plugins for native sharing, local notifications, file system access, dynamic status bar styling, and a native Android **Screen Recorder** (`MediaProjection` foreground service with notification Stop controls and direct MP4 saving).
 - **Automated Builds**: APKs are built with Capacitor + GitHub Actions and attached to each release tag.
 - **In-App Auto-Updates**: Checks GitHub Releases on launch and downloads & opens the APK installer automatically when a new release is available.
 
@@ -53,6 +53,7 @@ Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 5
 | All-in-One Video Downloader | Download videos and images from TikTok, X, LinkedIn, Pinterest, Threads, Twitch, Vimeo, Dailymotion, Snapchat, ShareChat, and Moj |
 | Audio Downloader | Download MP3, FLAC, ALAC, M4A, WAV, OGG, and OPUS audio from YouTube, Spotify, Apple Music, Amazon Music, Tidal, Deezer, Shazam, Gaana, JioSaavn, SoundCloud, Bandcamp, Internet Archive, and more |
 | Audio Converter | Convert audio or extract MP3, WAV, and WebM from local video files right in your browser |
+| Screen Recorder | Record your screen with optional microphone audio (WebM/MKV on web, native MP4 via `MediaProjection` on Android) |
 
 </div>
 
@@ -74,15 +75,14 @@ Toolverse is available as a native mobile app wrapped with Capacitor 8 — all 5
 
 | Tool | What it does |
 |---|---|
-| Markdown to PDF | Convert Markdown documents to PDF |
-| Markdown to HTML | Convert Markdown to HTML |
-| YAML ↔ JSON | Convert between YAML and JSON |
-| CSV ↔ JSON | Convert between CSV and JSON |
-| Excel ↔ CSV | Convert between spreadsheets and CSV |
+| Markdown ↔ PDF | Convert Markdown to PDF with live preview, or upload a PDF to extract editable Markdown (`/pdf-markdown-converter/`) |
+| Markdown ↔ HTML | Auto-convert Markdown to clean HTML or HTML back to Markdown (`/html-markdown-converter/`) |
+| YAML ↔ JSON | Auto-convert between YAML and JSON with file upload & validation errors |
+| CSV ↔ JSON | Auto-convert between CSV and JSON with file upload & download |
+| Excel ↔ CSV | Auto-convert between spreadsheets and CSV with file upload & download |
 | Color Converter | Convert between RGB, HEX, and HSL |
 | Regex Tester | Test regular expressions live |
-| JSON ↔ XML | Convert between JSON and XML |
-| Image to Base64 | Encode images as Base64 data URLs |
+| JSON ↔ XML | Auto-convert between JSON and XML with file upload & validation errors |
 
 </div>
 
@@ -100,12 +100,13 @@ HTML Formatter · CSS Formatter · JavaScript Formatter · TypeScript Formatter 
 | Image Compressor | Shrink images to a target file size |
 | Image Resizer & Cropper | Resize and crop with live preview |
 | Image Blur | Blur all or part of an image |
-| Image Watermark | Add text watermarks to images |
-| Background Remover | Remove image backgrounds locally via AI (WebGPU/WASM) with optional server fallback |
+| Image Watermark | Add text or logo watermarks to images and PDFs with live preview |
+| Background Remover | Remove image backgrounds via self-hosted `rembg` on the Azure image API with automatic local WebGPU/WASM fallback |
 | Image to Text (OCR) | Extract text from images directly in your browser |
+| Image to Base64 | Encode images as Base64 data URLs |
 | Favicon Generator | Generate favicons in every size |
 | OG Image Generator | Generate Open Graph social images |
-| Image Upscaler | Enlarge images |
+| Image Upscaler | Enlarge images with Gaussian unsharp-mask sharpening |
 | Image Placeholder | Generate placeholder images |
 
 </div>
@@ -174,7 +175,7 @@ Conversion Tools category.
 
 **Download backend.** Media downloaders (YouTube 4K/1080p, Facebook & Instagram Reels, Pinterest, TikTok/X/LinkedIn, MP3 audio) are handled by a dedicated Node.js + `yt-dlp` + `ffmpeg` microservice running in Docker on an Azure Linux VM, terminated with automated Let's Encrypt HTTPS via Caddy.
 
-**Image processing & backend.** OCR and AI background removal run locally on-device (WebGPU/WASM). Optional server-side background removal and PDF compression run on the Toolverse image API (FastAPI + remove.bg + Ghostscript).
+**Image processing & backend.** OCR runs locally in the browser. Background removal and PDF compression run on the Toolverse image API (FastAPI + self-hosted `rembg`/`onnxruntime` + Ghostscript), deployed on Azure with automatic local WebGPU/WASM fallback for background removal.
 
 **Chrome Extension.** A Manifest V3 companion extension injects download controls directly into video platforms, connects to Toolverse for rapid media conversion, and syncs with the `/downloads` manager (pause, resume, cancel, and speed/ETA tracking).
 
@@ -220,10 +221,10 @@ Deployed in Docker on an Azure Linux VM with Caddy reverse proxy:
 
 ### Image Backend (`image-backend/`)
 
-Deployed separately on Render (Docker).
+Deployed via Docker on Azure.
 
 - **Python + FastAPI + Uvicorn** — API
-- **Pillow**, `python-multipart`, `requests` — image handling & remove.bg
+- **`rembg` + `onnxruntime` + Pillow** — self-hosted AI background removal (configurable via `REMBG_MODEL`, defaults to `u2netp`)
 - **Ghostscript** — PDF compression
 
 ---
@@ -241,7 +242,10 @@ Toolverse/
 │  ├─ paste/, paste-view/        # Paste creation & viewing
 │  ├─ file-share/                # P2P WebRTC file sharing
 │  ├─ downloads/                 # Extension download manager UI
-│  ├─ image-*/                   # Image processing tools (including OCR & local AI background remover)
+│  ├─ pdf-markdown-converter/    # Bidirectional Markdown ↔ PDF converter
+│  ├─ html-markdown-converter/   # Bidirectional Markdown ↔ HTML converter
+│  ├─ screen-recorder/           # Screen Recorder (web + native Android MediaProjection plugin)
+│  ├─ image-*/                   # Image processing tools (including OCR & background remover)
 │  ├─ invoice-generator/         # Client-side PDF invoice & receipt generator
 │  └─ *-formatter/               # Code & data formatters
 ├─ components/                   # Shared React components & UI primitives

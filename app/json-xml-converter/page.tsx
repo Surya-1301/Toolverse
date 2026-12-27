@@ -13,6 +13,7 @@ import {
   FileJson,
   FileType2,
   RefreshCw,
+  Upload,
   Wand2,
 } from "lucide-react";
 import { Container } from "@/components/Container";
@@ -221,51 +222,49 @@ const howToUseSteps = [
 export default function JsonXmlConverterPage() {
   const [input, setInput] = useState("");
   const [output, setOutput] = useState("");
+  const [outputKind, setOutputKind] = useState<"xml" | "json">("xml");
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
 
-  function handleJsonToXml() {
-    try {
-      setError("");
-
-      if (!input.trim()) {
-        setOutput("");
-        setError("Please enter JSON first.");
-        return;
-      }
-
-      const parsed = JSON.parse(input) as JsonValue;
-      const xml = jsonToXml(parsed)
-        .split("\n")
-        .map((line) => line.trim())
-        .filter(Boolean)
-        .join("\n");
-
-      setOutput(`<?xml version="1.0" encoding="UTF-8"?>\n<root>\n${"  " + xml.split("\n").join("\n  ")}\n</root>`);
-    } catch {
+  function updateConversion(value: string, forcedSource?: "json" | "xml") {
+    setInput(value);
+    if (!value.trim()) {
       setOutput("");
-      setError("Invalid JSON. Please check your syntax.");
+      setError("");
+      setOutputKind("xml");
+      return;
     }
-  }
 
-  function xmlToJson() {
+    const trimmed = value.trim();
+    const isXml =
+      forcedSource === "xml" ||
+      (forcedSource === undefined && trimmed.startsWith("<"));
+
     try {
       setError("");
-
-      if (!input.trim()) {
-        setOutput("");
-        setError("Please enter XML first.");
-        return;
+      if (isXml) {
+        const converted = parseXmlToJson(trimmed);
+        setOutput(JSON.stringify(converted, null, 2));
+        setOutputKind("json");
+      } else {
+        const parsed = JSON.parse(trimmed) as JsonValue;
+        const xml = jsonToXml(parsed)
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .join("\n");
+        setOutput(`<?xml version="1.0" encoding="UTF-8"?>\n<root>\n${"  " + xml.split("\n").join("\n  ")}\n</root>`);
+        setOutputKind("xml");
       }
-
-      const converted = parseXmlToJson(input);
-      setOutput(JSON.stringify(converted, null, 2));
     } catch (caughtError) {
       setOutput("");
       setError(
         caughtError instanceof Error
           ? caughtError.message
-          : "Invalid XML input.",
+          : isXml
+            ? "Invalid XML input."
+            : "Invalid JSON. Please check your syntax.",
       );
     }
   }
@@ -284,16 +283,21 @@ export default function JsonXmlConverterPage() {
   async function downloadOutput() {
     if (!output) return;
 
-    const blob = new Blob([output], { type: "text/plain" });
+    const isXml = outputKind === "xml";
+    const base = (uploadedFile?.name || "converted").replace(/\.(json|xml)$/i, "");
+    const filename = `${base}.${isXml ? "xml" : "json"}`;
+    const blob = new Blob([output], {
+      type: isXml ? "application/xml" : "application/json",
+    });
     if (isNative()) {
-      await saveBlobNative(blob, "converted.txt");
+      await saveBlobNative(blob, filename);
       return;
     }
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
 
     link.href = url;
-    link.download = "converted.txt";
+    link.download = filename;
 
     document.body.appendChild(link);
     link.click();
@@ -305,8 +309,21 @@ export default function JsonXmlConverterPage() {
   function clearAll() {
     setInput("");
     setOutput("");
+    setOutputKind("xml");
+    setUploadedFile(null);
     setError("");
     setCopied(false);
+  }
+
+  async function handleFileUpload(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const text = await file.text();
+    const isXmlFile =
+      file.type.includes("xml") || file.name.toLowerCase().endsWith(".xml");
+    setUploadedFile(file);
+    updateConversion(text, isXmlFile ? "xml" : "json");
   }
 
   return (
@@ -332,11 +349,36 @@ export default function JsonXmlConverterPage() {
             Input
           </label>
 
+          <label className="mb-4 flex min-h-[150px] cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-white/[0.015] p-6 text-center transition hover:border-sky-400/60 hover:bg-white/[0.04] light:border-slate-900/15 light:bg-white light:hover:bg-slate-50">
+            <Upload className="mb-3 h-8 w-8 text-sky-400" />
+            <span className="font-semibold text-white light:text-slate-900">
+              Click to choose file
+            </span>
+            <span className="mt-2 text-sm text-slate-500">
+              Allowed: JSON or XML.
+            </span>
+            <input
+              type="file"
+              accept=".json,.xml,application/json,application/xml,text/xml,text/plain"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+          </label>
+
+          {uploadedFile ? (
+            <div className="mb-3 rounded-2xl border border-white/10 bg-slate-950 p-3 text-xs text-slate-400 light:border-slate-900/10 light:bg-white light:text-slate-600">
+              <span className="font-semibold text-slate-300 light:text-slate-700">
+                Selected:
+              </span>{" "}
+              {uploadedFile.name} · {(uploadedFile.size / 1024).toFixed(1)} KB
+            </div>
+          ) : null}
+
           <textarea
             value={input}
-            onChange={(event) => setInput(event.target.value)}
+            onChange={(event) => updateConversion(event.target.value)}
             placeholder={'{"name": "John", "age": 30, "tags": ["a", "b"]}'}
-            className="min-h-[480px] w-full rounded-2xl border border-white/10 bg-slate-950 p-4 font-mono text-sm leading-6 text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-sky-500 light:border-slate-900/10 light:bg-white light:text-slate-900 light:placeholder:text-slate-400"
+            className="min-h-[310px] w-full rounded-2xl border border-white/10 bg-slate-950 p-4 font-mono text-sm leading-6 text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-sky-500 light:border-slate-900/10 light:bg-white light:text-slate-900 light:placeholder:text-slate-400"
           />
         </div>
 
@@ -347,8 +389,10 @@ export default function JsonXmlConverterPage() {
             </label>
 
             <button
+              type="button"
               onClick={copyOutput}
-              className="inline-flex items-center gap-2 rounded-xl bg-sky-600 text-white font-semibold shadow-sm hover:bg-sky-500 px-3 py-2 text-xs transition"
+              disabled={!output}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10 disabled:opacity-40 light:border-slate-900/15 light:bg-white light:text-slate-700 light:hover:bg-slate-100"
             >
               {copied ? (
                 <Check className="h-4 w-4" />
@@ -374,34 +418,19 @@ export default function JsonXmlConverterPage() {
         </p>
       ) : null}
 
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <button
-          onClick={handleJsonToXml}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-500/20 transition hover:bg-sky-400"
-        >
-          <Wand2 className="h-4 w-4" />
-          JSON to XML
-        </button>
-
-        <button
-          onClick={xmlToJson}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 text-white font-semibold shadow-sm hover:bg-sky-500 px-4 py-2.5 text-sm transition"
-        >
-          <FileType2 className="h-4 w-4" />
-          XML to JSON
-        </button>
-
+      <div className="mt-5 grid grid-cols-2 gap-3">
         <button
           onClick={downloadOutput}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 text-white font-semibold shadow-sm hover:bg-emerald-500 px-4 py-2.5 text-sm transition"
+          disabled={!output}
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Download className="h-4 w-4" />
-          Download
+          {outputKind === "json" ? "Download JSON" : "Download XML"}
         </button>
 
         <button
           onClick={clearAll}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 text-white font-semibold shadow-sm hover:bg-red-500 px-4 py-2.5 text-sm transition"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-500"
         >
           <Eraser className="h-4 w-4" />
           Clear

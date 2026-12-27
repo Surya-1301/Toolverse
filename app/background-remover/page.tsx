@@ -395,29 +395,12 @@ export default function BackgroundRemoverPage() {
       </div>
 
       <div className="mx-auto max-w-3xl text-center">
-        {webGpuReady !== null ? (
-          <div className="mx-auto mb-4 inline-flex items-center gap-2 rounded-full border border-sky-400/25 bg-sky-500/10 px-3.5 py-1 text-xs font-semibold text-sky-300 light:border-sky-600/20 light:text-sky-700">
-            {webGpuReady ? (
-              <>
-                <Zap className="h-3.5 w-3.5" />
-                On-device AI ready · WebGPU accelerated
-              </>
-            ) : (
-              <>
-                <Cpu className="h-3.5 w-3.5" />
-                On-device AI ready · WASM CPU mode
-              </>
-            )}
-          </div>
-        ) : null}
-
         <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">
           Background Remover
         </h1>
 
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
-          Upload an image, erase the background automatically with our Cloud API
-          or private on-device WebGPU/WASM AI, and save a transparent PNG.
+          Upload an image, remove the background automatically, and download PNG in seconds.
         </p>
       </div>
 
@@ -446,57 +429,8 @@ export default function BackgroundRemoverPage() {
             />
           </label>
 
-          {/* Processing engine selector */}
-          <div className="mt-5">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-400 light:text-slate-600">
-                Processing engine
-              </span>
-              <span className="text-[11px] text-slate-500">
-                {mode === "local"
-                  ? "Never leaves your device"
-                  : mode === "auto"
-                    ? "Falls back on quota/errors"
-                    : "Uses remove.bg backend"}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              {MODE_OPTIONS.map((option) => {
-                const active = mode === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() => handleModeChange(option.id)}
-                    disabled={isProcessing}
-                    className={`flex flex-col items-center justify-center rounded-xl border px-2 py-2.5 text-center transition disabled:opacity-60 ${
-                      active
-                        ? "border-sky-400/60 bg-sky-500/15 text-white shadow-sm light:border-sky-500 light:bg-sky-50 light:text-sky-900"
-                        : "border-white/10 bg-white/[0.02] text-slate-400 hover:bg-white/[0.06] hover:text-slate-200 light:border-slate-900/10 light:bg-slate-50 light:text-slate-600 light:hover:bg-slate-100"
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
-                      {option.id === "local" ? (
-                        <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-                      ) : option.id === "cloud" ? (
-                        <Cloud className="h-3.5 w-3.5 text-sky-400" />
-                      ) : (
-                        <Sparkles className="h-3.5 w-3.5 text-violet-400" />
-                      )}
-                      {option.label}
-                    </span>
-                    <span className="mt-0.5 text-[10px] opacity-75">
-                      {option.hint}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           {file ? (
-            <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.02] p-4 text-sm text-slate-400 backdrop-blur-md light:border-slate-900/10 light:bg-white light:text-slate-600">
+            <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950 p-4 text-sm text-slate-400 light:border-slate-900/10 light:bg-white light:text-slate-600">
               <p>
                 <span className="font-semibold text-slate-300 light:text-slate-700">
                   Selected:
@@ -508,15 +442,16 @@ export default function BackgroundRemoverPage() {
                 <span className="font-semibold text-slate-300 light:text-slate-700">
                   Type:
                 </span>{" "}
-                {file.type || "Unknown"} · {(file.size / 1024).toFixed(0)} KB
+                {file.type || "Unknown"}
+              </p>
+
+              <p className="mt-1">
+                <span className="font-semibold text-slate-300 light:text-slate-700">
+                  Size:
+                </span>{" "}
+                {(file.size / 1024).toFixed(1)} KB
               </p>
             </div>
-          ) : null}
-
-          {fallbackNote ? (
-            <p className="mt-4 rounded-2xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs leading-5 text-amber-200 light:text-amber-800">
-              {fallbackNote}
-            </p>
           ) : null}
 
           {isProcessing && localProgress ? (
@@ -585,26 +520,6 @@ export default function BackgroundRemoverPage() {
               Clear
             </button>
           </div>
-
-          {mode === "local" || (usedEngine && usedEngine !== "cloud") ? (
-            <div className="mt-3 flex items-start gap-2 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-3.5 py-2.5 text-xs leading-5 text-emerald-200 light:text-emerald-800">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>
-                Processed 100% locally in your browser with the open-source{" "}
-                <span className="font-semibold">ORMBG</span> model (Apache-2.0) —
-                your image never leaves your device.
-              </span>
-            </div>
-          ) : (
-            <DpdpNotice
-              className="mt-3"
-              purpose={
-                mode === "auto"
-                  ? "Images are sent to the Toolverse image API (Render + remove.bg) when available, and are not retained after processing. If the API is unavailable or over quota, Toolverse automatically falls back to private on-device AI."
-                  : "Your image is sent to the Toolverse image API (Render + remove.bg) solely to remove the background and is not retained after processing."
-              }
-            />
-          )}
         </div>
 
         <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-6 light:border-slate-900/10 light:bg-white">
@@ -640,22 +555,6 @@ export default function BackgroundRemoverPage() {
                   </button>
                 </div>
               ) : null}
-
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-medium ${
-                  usedEngine
-                    ? usedEngine === "cloud"
-                      ? "bg-sky-500/15 text-sky-300 light:text-sky-700"
-                      : "bg-emerald-500/15 text-emerald-300 light:text-emerald-700"
-                    : "bg-slate-800 text-slate-400 light:bg-slate-200 light:text-slate-600"
-                }`}
-              >
-                {isProcessing
-                  ? "Processing"
-                  : usedEngine
-                    ? engineLabel(usedEngine)
-                    : "Waiting"}
-              </span>
             </div>
           </div>
 
@@ -686,7 +585,7 @@ export default function BackgroundRemoverPage() {
           </div>
 
           {resultBlob && file ? (
-            <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.02] p-4 text-sm text-slate-400 backdrop-blur-md light:border-slate-900/10 light:bg-white light:text-slate-600">
+            <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950 p-4 text-sm text-slate-400 light:border-slate-900/10 light:bg-white light:text-slate-600">
               <p>
                 <span className="font-semibold text-slate-300 light:text-slate-700">
                   Output:
@@ -698,8 +597,14 @@ export default function BackgroundRemoverPage() {
                 <span className="font-semibold text-slate-300 light:text-slate-700">
                   Format:
                 </span>{" "}
-                PNG with transparent background ·{" "}
-                {(resultBlob.size / 1024).toFixed(0)} KB
+                PNG
+              </p>
+
+              <p className="mt-1">
+                <span className="font-semibold text-slate-300 light:text-slate-700">
+                  Size:
+                </span>{" "}
+                {(resultBlob.size / 1024).toFixed(1)} KB
               </p>
             </div>
           ) : null}
@@ -710,7 +615,7 @@ export default function BackgroundRemoverPage() {
             className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400 light:disabled:bg-slate-200"
           >
             <Download className="h-4 w-4" />
-            Download transparent PNG
+            Download PNG
           </button>
         </div>
       </div>

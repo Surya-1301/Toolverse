@@ -703,13 +703,13 @@ function detectContent(value: string): SmartDetection {
       actions: [
         {
           label: "Markdown to HTML",
-          href: "/markdown-to-html/",
+          href: "/html-markdown-converter/",
           icon: FileCode2,
           primary: true,
         },
         {
           label: "Markdown to PDF",
-          href: "/markdown-to-pdf/",
+          href: "/pdf-markdown-converter/",
           icon: FileText,
         },
         {

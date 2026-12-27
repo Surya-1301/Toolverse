@@ -2,7 +2,7 @@
 
 import { BackButton } from "@/components/BackButton";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Download,
   Eraser,
@@ -192,6 +192,8 @@ export default function ImageWatermarkToolPage() {
   const [useLogo, setUseLogo] = useState(false);
 
   const [previewUrl, setPreviewUrl] = useState("");
+  const [previewBlob, setPreviewBlob] = useState<Blob | null>(null);
+  const previewUrlRef = useRef("");
   const [error, setError] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
 
@@ -210,7 +212,7 @@ export default function ImageWatermarkToolPage() {
     );
 
     setFiles(selectedFiles);
-    setPreviewUrl("");
+    updatePreview("", null);
     setError(
       selectedFiles.length
         ? ""
@@ -272,14 +274,18 @@ export default function ImageWatermarkToolPage() {
   }
 
   async function loadImageFromFile(file: File) {
+    const objectUrl = URL.createObjectURL(file);
     const image = new Image();
 
-    image.src = URL.createObjectURL(file);
-
-    await new Promise((resolve, reject) => {
-      image.onload = resolve;
-      image.onerror = reject;
-    });
+    try {
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = objectUrl;
+      });
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
 
     return image;
   }
@@ -404,68 +410,82 @@ export default function ImageWatermarkToolPage() {
     return new Blob([pdfBuffer], { type: "application/pdf" });
   }
 
-  async function generatePreview() {
-    if (!firstFile) {
-      setPreviewUrl("");
-      return;
-    }
-
-    try {
-      if (isPdfFile(firstFile)) {
-        if (useLogoForPdf && !logoFile) {
-          setPreviewUrl("");
-          return;
-        }
-
-        if (!useLogoForPdf && !pdfWatermarkText.trim()) {
-          setPreviewUrl("");
-          return;
-        }
-
-        const blob = await watermarkOnePdf(firstFile);
-        const nextPreviewUrl = URL.createObjectURL(blob);
-
-        setPreviewUrl((oldUrl) => {
-          if (oldUrl) URL.revokeObjectURL(oldUrl);
-          return nextPreviewUrl;
-        });
-        return;
-      }
-
-      if (useLogo && !logoFile) {
-        setPreviewUrl(URL.createObjectURL(firstFile));
-        return;
-      }
-
-      if (!useLogo && !watermarkText.trim()) {
-        setPreviewUrl(URL.createObjectURL(firstFile));
-        return;
-      }
-
-      const blob = await watermarkOneImage(firstFile);
-      const nextPreviewUrl = URL.createObjectURL(blob);
-
-      setPreviewUrl((oldUrl) => {
-        if (oldUrl) URL.revokeObjectURL(oldUrl);
-        return nextPreviewUrl;
-      });
-    } catch {
-      setPreviewUrl(
-        isPdfFile(firstFile) ? "" : URL.createObjectURL(firstFile),
-      );
+  function updatePreview(nextUrl: string, nextBlob: Blob | null) {
+    const prev = previewUrlRef.current;
+    previewUrlRef.current = nextUrl;
+    setPreviewUrl(nextUrl);
+    setPreviewBlob(nextBlob);
+    if (prev && prev !== nextUrl) {
+      URL.revokeObjectURL(prev);
     }
   }
 
   useEffect(() => {
-    queueMicrotask(() => {
-      void generatePreview();
-    });
+    return () => {
+      if (previewUrlRef.current) {
+        URL.revokeObjectURL(previewUrlRef.current);
+        previewUrlRef.current = "";
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function runPreview() {
+      if (!firstFile) {
+        if (!cancelled) updatePreview("", null);
+        return;
+      }
+
+      try {
+        if (isPdfFile(firstFile)) {
+          if (useLogoForPdf && !logoFile) {
+            if (!cancelled) updatePreview("", null);
+            return;
+          }
+
+          if (!useLogoForPdf && !pdfWatermarkText.trim()) {
+            if (!cancelled) updatePreview("", null);
+            return;
+          }
+
+          const blob = await watermarkOnePdf(firstFile);
+          if (cancelled) return;
+          updatePreview(URL.createObjectURL(blob), blob);
+          return;
+        }
+
+        if (useLogo && !logoFile) {
+          if (!cancelled) updatePreview(URL.createObjectURL(firstFile), firstFile);
+          return;
+        }
+
+        if (!useLogo && !watermarkText.trim()) {
+          if (!cancelled) updatePreview(URL.createObjectURL(firstFile), firstFile);
+          return;
+        }
+
+        const blob = await watermarkOneImage(firstFile);
+        if (cancelled) return;
+        updatePreview(URL.createObjectURL(blob), blob);
+      } catch {
+        if (cancelled) return;
+        if (isPdfFile(firstFile)) {
+          updatePreview("", null);
+        } else {
+          updatePreview(URL.createObjectURL(firstFile), firstFile);
+        }
+      }
+    }
+
+    void runPreview();
 
     return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [files, logoFile, watermarkText, position, opacity, useLogo, pdfWatermarkText, pdfPosition, pdfOpacity, useLogoForPdf]);
+  }, [firstFile, logoFile, watermarkText, position, opacity, useLogo, pdfWatermarkText, pdfPosition, pdfOpacity, useLogoForPdf]);
 
   async function watermarkImages() {
     if (!files.length) {
@@ -544,7 +564,7 @@ export default function ImageWatermarkToolPage() {
     setPdfWatermarkText("Toolverse");
     setPdfPosition("bottom-right");
     setPdfOpacity(0.45);
-    setPreviewUrl("");
+    updatePreview("", null);
     setError("");
     setIsProcessing(false);
   }
@@ -592,11 +612,36 @@ export default function ImageWatermarkToolPage() {
             />
           </label>
 
-          <p className="mt-4 text-sm text-slate-500 light:text-slate-500">
-            {files.length > 0 && files.every(isPdfFile)
-              ? `${files.length} Pdf${files.length === 1 ? "" : "s"} selected`
-              : `${files.length} image${files.length === 1 ? "" : "s"} selected`}
-          </p>
+          {firstFile ? (
+            <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950 p-4 text-sm text-slate-400 light:border-slate-900/10 light:bg-white light:text-slate-600">
+              <p>
+                <span className="font-semibold text-slate-300 light:text-slate-700">
+                  Selected:
+                </span>{" "}
+                {files.length > 1
+                  ? `${files.length} files (${firstFile.name}…)`
+                  : firstFile.name}
+              </p>
+
+              <p className="mt-1">
+                <span className="font-semibold text-slate-300 light:text-slate-700">
+                  Type:
+                </span>{" "}
+                {firstFile.type || "Unknown"}
+              </p>
+
+              <p className="mt-1">
+                <span className="font-semibold text-slate-300 light:text-slate-700">
+                  Size:
+                </span>{" "}
+                {(firstFile.size / 1024).toFixed(1)} KB
+              </p>
+            </div>
+          ) : (
+            <p className="mt-4 text-sm text-slate-500 light:text-slate-500">
+              0 images selected
+            </p>
+          )}
 
           <div className="mt-6 rounded-2xl border border-cyan-400/10 bg-[#071522] p-4">
             <h3 className="text-sm font-semibold text-cyan-100">
@@ -610,11 +655,14 @@ export default function ImageWatermarkToolPage() {
               <label className="flex items-center gap-2 text-sm font-semibold text-slate-300 light:text-slate-700">
                 <input
                   type="checkbox"
-                  checked={useLogoForPdf}
-                  onChange={(event) => setUseLogoForPdf(event.target.checked)}
+                  checked={useLogo}
+                  onChange={(event) => {
+                    setUseLogo(event.target.checked);
+                    setUseLogoForPdf(event.target.checked);
+                  }}
                   className="h-4 w-4 accent-cyan-400"
                 />
-                Use logo for PDF
+                Use logo
               </label>
 
              <label className="flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-cyan-400/20 bg-slate-950 px-4 py-3 text-sm font-semibold text-cyan-100 transition hover:bg-white/10 light:bg-white light:text-cyan-700 light:hover:bg-slate-900/10">
@@ -633,9 +681,12 @@ export default function ImageWatermarkToolPage() {
                  Watermark text
                 </label>
                 <input
-                  value={pdfWatermarkText}
-                  onChange={(event) => setPdfWatermarkText(event.target.value)}
-                  disabled={useLogoForPdf}
+                  value={watermarkText}
+                  onChange={(event) => {
+                    setWatermarkText(event.target.value);
+                    setPdfWatermarkText(event.target.value);
+                  }}
+                  disabled={useLogo}
                   className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400 disabled:cursor-not-allowed disabled:opacity-50 light:border-slate-900/10 light:bg-white light:text-slate-900"
                   placeholder="CONFIDENTIAL"
                 />
@@ -646,10 +697,12 @@ export default function ImageWatermarkToolPage() {
                   Position
                 </label>
                 <select
-                  value={pdfPosition}
-                  onChange={(event) =>
-                    setPdfPosition(event.target.value as WatermarkPosition)
-                  }
+                  value={position}
+                  onChange={(event) => {
+                    const next = event.target.value as WatermarkPosition;
+                    setPosition(next);
+                    setPdfPosition(next);
+                  }}
                   className="w-full rounded-xl border border-white/10 bg-slate-950 px-3 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400 light:border-slate-900/10 light:bg-white light:text-slate-900"
                 >
                   <option value="bottom-right">Bottom right</option>
@@ -668,14 +721,18 @@ export default function ImageWatermarkToolPage() {
             ) : null}
 
             <label className="mt-4 block text-xs font-semibold text-slate-400 light:text-slate-600">
-              Opacity: {Math.round(pdfOpacity * 100)}%
+              Opacity: {Math.round(opacity * 100)}%
               <input
                 type="range"
                 min="0.1"
                 max="1"
                 step="0.05"
-                value={pdfOpacity}
-                onChange={(event) => setPdfOpacity(Number(event.target.value))}
+                value={opacity}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  setOpacity(next);
+                  setPdfOpacity(next);
+                }}
                 className="mt-2 w-full accent-cyan-400"
               />
             </label>
@@ -720,21 +777,56 @@ export default function ImageWatermarkToolPage() {
             </span>
           </div>
 
-          <div className="flex min-h-[420px] items-center justify-center overflow-hidden rounded-2xl border border-dashed border-white/15 bg-white/[0.015] p-2 text-center light:border-slate-900/15 light:bg-white">
+          <div className="flex min-h-[420px] items-center justify-center overflow-hidden rounded-2xl border border-dashed border-white/15 bg-white/[0.015] p-6 text-center light:border-slate-900/15 light:bg-white">
             {previewUrl ? (
-              <UniversalPreview
-                url={previewUrl}
-                name={firstFile?.name || "Watermarked file"}
-                type={firstFile && isPdfFile(firstFile) ? "application/pdf" : "image/png"}
-                height={400}
-                showControls={firstFile && isPdfFile(firstFile)}
-              />
+              firstFile && isPdfFile(firstFile) ? (
+                <UniversalPreview
+                  url={previewUrl}
+                  name={firstFile.name || "Watermarked PDF"}
+                  type="application/pdf"
+                  height={400}
+                  showControls
+                />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={previewUrl}
+                  alt="Watermarked image preview"
+                  className="max-h-[380px] max-w-full rounded-xl object-contain"
+                />
+              )
             ) : (
               <p className="text-sm leading-6 text-slate-500 light:text-slate-500">
                 Your watermarked image or PDF preview appears here after upload.
               </p>
             )}
           </div>
+
+          {previewBlob && firstFile ? (
+            <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950 p-4 text-sm text-slate-400 light:border-slate-900/10 light:bg-white light:text-slate-600">
+              <p>
+                <span className="font-semibold text-slate-300 light:text-slate-700">
+                  Output:
+                </span>{" "}
+                {baseName(firstFile)}-watermarked.
+                {isPdfFile(firstFile) ? "pdf" : "png"}
+              </p>
+
+              <p className="mt-1">
+                <span className="font-semibold text-slate-300 light:text-slate-700">
+                  Format:
+                </span>{" "}
+                {isPdfFile(firstFile) ? "PDF" : "PNG"}
+              </p>
+
+              <p className="mt-1">
+                <span className="font-semibold text-slate-300 light:text-slate-700">
+                  Size:
+                </span>{" "}
+                {(previewBlob.size / 1024).toFixed(1)} KB
+              </p>
+            </div>
+          ) : null}
         </div>
       </div>
       <HowToUse

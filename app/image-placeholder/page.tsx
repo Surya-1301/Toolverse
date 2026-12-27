@@ -24,7 +24,6 @@ import { copyTextNative, saveBlobNative } from "@/lib/capacitor";
 
 const PRESET_BG = [
   { bg: "#0ea5e9", label: "Sky" },
-  { bg: "#0ea5e9", label: "Sky" },
   { bg: "#10b981", label: "Emerald" },
   { bg: "#f59e0b", label: "Amber" },
   { bg: "#ef4444", label: "Red" },
@@ -167,7 +166,7 @@ export default function ImagePlaceholderPage() {
         </h1>
 
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
-         Create custom placeholder images in any size, with your text and colors. Export as SVG, PNG, WebP, or a hosted URL.
+         Create custom placeholder images in any size, with your text and colors. Export as SVG, PNG, WebP.
         </p>
       </div>
 

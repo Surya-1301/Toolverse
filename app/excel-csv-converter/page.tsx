@@ -167,62 +167,58 @@ const howToUseSteps = [
 export default function ExcelCsvConverterPage() {
   const [input, setInput] = useState("");
   const [output, setOutput] = useState("");
+  const [outputKind, setOutputKind] = useState<"xls" | "csv">("xls");
+  const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
 
-  function convertCsvToExcel() {
-    try {
-      setError("");
-
-      if (!input.trim()) {
-        setOutput("");
-        setError("Please enter CSV first.");
-        return;
-      }
-
-      setOutput(csvToHtmlTable(input));
-    } catch (caughtError) {
+  function updateConversion(value: string, forcedSource?: "csv" | "html") {
+    setInput(value);
+    if (!value.trim()) {
       setOutput("");
-      setError(
-        caughtError instanceof Error
-          ? caughtError.message
-          : "Could not convert CSV.",
-      );
+      setError("");
+      setOutputKind("xls");
+      return;
     }
-  }
 
-  function convertExcelHtmlToCsv() {
+    const trimmed = value.trim();
+    const isHtml =
+      forcedSource === "html" ||
+      (forcedSource === undefined && /<\/?(table|tr|td|th|html|body)\b/i.test(trimmed));
+
     try {
       setError("");
-
-      if (!input.trim()) {
-        setOutput("");
-        setError("Please paste an HTML table first.");
-        return;
+      if (isHtml) {
+        setOutput(htmlTableToCsv(trimmed));
+        setOutputKind("csv");
+      } else {
+        setOutput(csvToHtmlTable(trimmed));
+        setOutputKind("xls");
       }
-
-      setOutput(htmlTableToCsv(input));
     } catch (caughtError) {
       setOutput("");
       setError(
         caughtError instanceof Error
           ? caughtError.message
-          : "Could not convert table to CSV.",
+          : isHtml
+            ? "Could not convert table to CSV."
+            : "Could not convert CSV.",
       );
     }
   }
 
   async function uploadCsv(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-
+    event.target.value = "";
     if (!file) return;
 
-    setInput(await file.text());
-    setOutput("");
-    setError("");
+    const text = await file.text();
+    const lower = file.name.toLowerCase();
+    const isHtml =
+      file.type === "text/html" || lower.endsWith(".html") || lower.endsWith(".xls");
+    setUploadedFile(file);
     setCopied(false);
-
-    event.target.value = "";
+    updateConversion(text, isHtml ? "html" : "csv");
   }
 
   async function copyOutput() {
@@ -285,6 +281,8 @@ export default function ExcelCsvConverterPage() {
   function clearAll() {
     setInput("");
     setOutput("");
+    setOutputKind("xls");
+    setUploadedFile(null);
     setError("");
     setCopied(false);
   }
@@ -297,7 +295,7 @@ export default function ExcelCsvConverterPage() {
 
       <div className="mx-auto max-w-3xl text-center">
         <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">
-          Excel to CSV / CSV to Excel
+          Excel to CSV ↔ CSV to Excel
         </h1>
 
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
@@ -312,11 +310,36 @@ export default function ExcelCsvConverterPage() {
             Input
           </label>
 
+          <label className="mb-4 flex min-h-[150px] cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-white/15 bg-white/[0.015] p-6 text-center transition hover:border-sky-400/60 hover:bg-white/[0.04] light:border-slate-900/15 light:bg-white light:hover:bg-slate-50">
+            <Upload className="mb-3 h-8 w-8 text-sky-400" />
+            <span className="font-semibold text-white light:text-slate-900">
+              Click to choose file
+            </span>
+            <span className="mt-2 text-sm text-slate-500">
+              Allowed: CSV, XLS, or HTML.
+            </span>
+            <input
+              type="file"
+              accept=".csv,.xls,.html,text/csv,text/html"
+              onChange={uploadCsv}
+              className="hidden"
+            />
+          </label>
+
+          {uploadedFile ? (
+            <div className="mb-3 rounded-2xl border border-white/10 bg-slate-950 p-3 text-xs text-slate-400 light:border-slate-900/10 light:bg-white light:text-slate-600">
+              <span className="font-semibold text-slate-300 light:text-slate-700">
+                Selected:
+              </span>{" "}
+              {uploadedFile.name} · {(uploadedFile.size / 1024).toFixed(1)} KB
+            </div>
+          ) : null}
+
           <textarea
             value={input}
-            onChange={(event) => setInput(event.target.value)}
+            onChange={(event) => updateConversion(event.target.value)}
             placeholder="Paste CSV or an HTML table here..."
-            className="min-h-[440px] w-full rounded-2xl border border-white/10 bg-slate-950 p-4 font-mono text-sm leading-6 text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-sky-500 light:border-slate-900/10 light:bg-white light:text-slate-900 light:placeholder:text-slate-400"
+            className="min-h-[270px] w-full rounded-2xl border border-white/10 bg-slate-950 p-4 font-mono text-sm leading-6 text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-sky-500 light:border-slate-900/10 light:bg-white light:text-slate-900 light:placeholder:text-slate-400"
           />
         </div>
 
@@ -327,8 +350,10 @@ export default function ExcelCsvConverterPage() {
             </label>
 
             <button
+              type="button"
               onClick={copyOutput}
-              className="inline-flex items-center gap-2 rounded-xl bg-sky-600 text-white font-semibold shadow-sm hover:bg-sky-500 px-3 py-2 text-xs transition"
+              disabled={!output}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/10 disabled:opacity-40 light:border-slate-900/15 light:bg-white light:text-slate-700 light:hover:bg-slate-100"
             >
               {copied ? (
                 <Check className="h-4 w-4" />
@@ -354,53 +379,30 @@ export default function ExcelCsvConverterPage() {
         </p>
       ) : null}
 
-      <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <label className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-indigo-600 text-white font-semibold shadow-sm hover:bg-indigo-500 px-4 py-2.5 text-sm transition">
-          <Upload className="h-4 w-4" />
-          Upload CSV
-          <input
-            type="file"
-            accept=".csv,text/csv"
-            onChange={uploadCsv}
-            className="hidden"
-          />
-        </label>
-
-        <button
-          onClick={convertCsvToExcel}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-500/20 transition hover:bg-sky-400"
-        >
-          <Wand2 className="h-4 w-4" />
-          CSV to Excel
-        </button>
-
-        <button
-          onClick={convertExcelHtmlToCsv}
-          className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-sky-600 text-white font-semibold shadow-sm hover:bg-sky-500 px-2 py-2.5 text-[11px] transition sm:px-4 sm:text-sm"
-        >
-          <FileSpreadsheet className="h-4 w-4 shrink-0" />
-          Excel HTML to CSV
-        </button>
-
-        <button
-          onClick={downloadExcel}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 text-white font-semibold shadow-sm hover:bg-emerald-500 px-4 py-2.5 text-sm transition"
-        >
-          <Download className="h-4 w-4" />
-          Download XLS
-        </button>
-
-        <button
-          onClick={downloadCsv}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 text-white font-semibold shadow-sm hover:bg-emerald-500 px-4 py-2.5 text-sm transition"
-        >
-          <Download className="h-4 w-4" />
-          Download CSV
-        </button>
+      <div className="mt-5 grid grid-cols-2 gap-3">
+        {outputKind === "csv" ? (
+          <button
+            onClick={downloadCsv}
+            disabled={!output}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" />
+            Download CSV
+          </button>
+        ) : (
+          <button
+            onClick={downloadExcel}
+            disabled={!output}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" />
+            Download XLS
+          </button>
+        )}
 
         <button
           onClick={clearAll}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 text-white font-semibold shadow-sm hover:bg-red-500 px-4 py-2.5 text-sm transition"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-500"
         >
           <Eraser className="h-4 w-4" />
           Clear

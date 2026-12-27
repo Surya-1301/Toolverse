@@ -1,13 +1,15 @@
+import io
 import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import uuid
 
-import requests
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
+from PIL import Image
 
 
 app = FastAPI(
@@ -74,6 +76,22 @@ def healthz():
     }
 
 
+_rembg_session = None
+_rembg_lock = threading.Lock()
+
+
+def _get_rembg_session():
+    global _rembg_session
+    if _rembg_session is None:
+        with _rembg_lock:
+            if _rembg_session is None:
+                from rembg import new_session
+
+                model_name = os.getenv("REMBG_MODEL", "u2netp")
+                _rembg_session = new_session(model_name)
+    return _rembg_session
+
+
 @app.api_route("/health", methods=["GET", "HEAD"])
 def health():
     return {
@@ -81,20 +99,13 @@ def health():
         "status": "healthy",
         "service": "Toolverse Image API",
         "version": "1.0.0",
-        "hasApiKey": bool(os.getenv("REMOVEBG_API_KEY")),
+        "engine": "rembg",
+        "model": os.getenv("REMBG_MODEL", "u2netp"),
     }
 
 
 @app.post("/api/image/remove-background")
 async def remove_background(file: UploadFile = File(...)):
-    api_key = os.getenv("REMOVEBG_API_KEY")
-
-    if not api_key:
-        raise HTTPException(
-            status_code=500,
-            detail="REMOVEBG_API_KEY is missing on the backend.",
-        )
-
     if not file:
         raise HTTPException(status_code=400, detail="No image file uploaded.")
 
@@ -116,42 +127,19 @@ async def remove_background(file: UploadFile = File(...)):
         )
 
     try:
-        remove_bg_response = requests.post(
-            "https://api.remove.bg/v1.0/removebg",
-            files={
-                "image_file": (
-                    file.filename or "image.png",
-                    file_bytes,
-                    file.content_type or "application/octet-stream",
-                )
-            },
-            data={
-                "size": "auto",
-                "format": "png",
-            },
-            headers={
-                "X-Api-Key": api_key,
-            },
-            timeout=60,
-        )
-    except requests.RequestException as error:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Could not reach remove.bg API: {str(error)}",
-        )
+        from rembg import remove
 
-    if remove_bg_response.status_code != requests.codes.ok:
-        try:
-            error_message = remove_bg_response.json().get("errors", [{}])[0].get(
-                "title",
-                remove_bg_response.text,
-            )
-        except Exception:
-            error_message = remove_bg_response.text
-
+        session = _get_rembg_session()
+        output_bytes = remove(file_bytes, session=session)
+        # Ensure clean PNG output
+        with Image.open(io.BytesIO(output_bytes)) as img:
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            png_bytes = buf.getvalue()
+    except Exception as error:
         raise HTTPException(
-            status_code=remove_bg_response.status_code,
-            detail=f"remove.bg failed: {error_message}",
+            status_code=500,
+            detail=f"Background removal failed on server: {str(error)}",
         )
 
     original_name = file.filename or f"image-{uuid.uuid4()}.png"
@@ -159,7 +147,7 @@ async def remove_background(file: UploadFile = File(...)):
     output_name = f"{safe_name}-no-bg.png"
 
     return Response(
-        content=remove_bg_response.content,
+        content=png_bytes,
         media_type="image/png",
         headers={
             "Content-Disposition": f'attachment; filename="{output_name}"',

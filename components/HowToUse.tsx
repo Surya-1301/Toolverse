@@ -36,7 +36,7 @@ export function HowToUse({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(howToSchema) }}
       />
-    <section className="mx-auto mt-16 max-w-6xl">
+    <section className="mx-auto mt-8 max-w-6xl sm:mt-16">
       <div className="text-center">
         <h2 className="text-3xl font-bold tracking-tight text-white sm:text-4xl light:text-slate-900">
           {title}

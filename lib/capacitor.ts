@@ -602,3 +602,59 @@ export async function consumeSharedInboxFiles(): Promise<File[]> {
     return [];
   }
 }
+
+export type NativeScreenRecording = {
+  path: string;
+  filename: string;
+  mimeType: string;
+  durationMs: number;
+  size: number;
+};
+
+type ToolverseScreenRecorderPlugin = {
+  getStatus(): Promise<{
+    recording: boolean;
+    startedAtMs: number;
+    elapsedMs: number;
+    lastRecording?: NativeScreenRecording;
+  }>;
+  startRecording(options: { includeMic: boolean }): Promise<{
+    started: boolean;
+    startedAtMs?: number;
+    micIncluded?: boolean;
+  }>;
+  stopRecording(): Promise<{
+    stopped?: boolean;
+    stopping?: boolean;
+    recording?: NativeScreenRecording;
+  }>;
+  saveRecordingToDownloads(options: {
+    path: string;
+    filename?: string;
+  }): Promise<{ saved: boolean; filename: string }>;
+  clearRecording(): Promise<{ cleared: boolean }>;
+  addListener(
+    eventName: "recordingStarted",
+    listenerFunc: (data: { startedAtMs: number }) => void,
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: "recordingStopped",
+    listenerFunc: (data: NativeScreenRecording) => void,
+  ): Promise<PluginListenerHandle>;
+  addListener(
+    eventName: "recordingError",
+    listenerFunc: (data: { message: string }) => void,
+  ): Promise<PluginListenerHandle>;
+};
+
+export const ToolverseScreenRecorder =
+  registerPlugin<ToolverseScreenRecorderPlugin>("ToolverseScreenRecorder");
+
+export function isNativeAndroid(): boolean {
+  if (!isNative()) return false;
+  try {
+    return Capacitor.getPlatform() === "android";
+  } catch {
+    return false;
+  }
+}

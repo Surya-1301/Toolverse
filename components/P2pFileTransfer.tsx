@@ -2498,7 +2498,7 @@ export function P2pFileTransfer() {
           </div>
 
           {identity && (
-            <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-end">
+            <div className="flex w-full items-center justify-center gap-2 sm:w-auto sm:justify-end">
               {editingAlias ? (
                 <form
                   className="flex items-center gap-1.5"

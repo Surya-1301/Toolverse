@@ -44,18 +44,18 @@ const tools = [
     icon: <GitMerge className="h-6 w-6" />,
   },
   {
-    title: "Text to Speech",
-    description:
-      "Turn text into spoken audio using your browser's built-in voice engine.",
-    href: "/text-to-speech/",
-    icon: <AudioLines className="h-6 w-6" />,
-  },
-  {
     title: "Text Compare / Diff",
     description:
       "Compare two blocks of text side by side and see added, removed, and unchanged lines.",
     href: "/text-compare/",
     icon: <GitCompare className="h-6 w-6" />,
+  },
+  {
+    title: "Text to Speech",
+    description:
+      "Turn text into spoken audio using your browser's built-in voice engine.",
+    href: "/text-to-speech/",
+    icon: <AudioLines className="h-6 w-6" />,
   },
 ];
 

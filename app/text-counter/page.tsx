@@ -276,7 +276,7 @@ export default function TextCounterPage() {
             />
           </div>
 
-          <div className="space-y-4">
+          <div className="flex flex-col justify-center gap-4">
             <div className="rounded-2xl border border-sky-500/30 bg-sky-500/10 p-5 text-center">
               <p className="text-xs font-semibold uppercase tracking-wide text-sky-300">
                 {selectedResult}
@@ -286,27 +286,9 @@ export default function TextCounterPage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                onClick={copyResult}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-sky-500/20 transition hover:bg-sky-400"
-              >
-                {copied ? <Check className="h-4 w-4" /> : <Clipboard className="h-4 w-4" />}
-                {copied ? "Copied" : "Copy result"}
-              </button>
-              <button
-                onClick={copyText}
-                disabled={!text}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 text-white font-semibold shadow-sm hover:bg-sky-500 px-4 py-2.5 text-sm transition disabled:cursor-not-allowed disabled:bg-slate-800 disabled:text-slate-500 light:disabled:bg-slate-200 light:disabled:text-slate-400"
-              >
-                <FileText className="h-4 w-4" />
-                Copy text
-              </button>
-            </div>
-
             <button
               onClick={clear}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-red-600 text-white font-semibold shadow-sm hover:bg-red-500 px-4 py-2.5 text-sm transition"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-500"
             >
               <Eraser className="h-4 w-4" />
               Clear

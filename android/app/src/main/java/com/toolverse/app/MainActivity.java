@@ -510,6 +510,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(LanTransferPlugin.class);
         registerPlugin(ShareTargetPlugin.class);
         registerPlugin(AppUpdaterPlugin.class);
+        registerPlugin(ScreenRecorderPlugin.class);
         super.onCreate(savedInstanceState);
 
         handleShareIntent(getIntent());

@@ -1082,8 +1082,8 @@ export const toolSeo: Record<string, ToolSeo> = {
       },
     ],
   },
-  "markdown-to-html": {
-    slug: "markdown-to-html",
+  "html-markdown-converter": {
+    slug: "html-markdown-converter",
     title: "Markdown to HTML Converter - Convert MD Online",
     description:
       "Convert Markdown to clean HTML online instantly with live preview. Free Markdown to HTML converter by Toolverse.",
@@ -1110,8 +1110,8 @@ export const toolSeo: Record<string, ToolSeo> = {
       },
     ],
   },
-  "markdown-to-pdf": {
-    slug: "markdown-to-pdf",
+  "pdf-markdown-converter": {
+    slug: "pdf-markdown-converter",
     title: "Markdown to PDF - Convert MD Files to PDF Online",
     description:
       "Convert Markdown files to polished PDF documents online for free. Fast MD to PDF converter by Toolverse.",

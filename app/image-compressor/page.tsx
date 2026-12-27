@@ -893,17 +893,26 @@ export default function ImageCompressorPage() {
             </div>
 
             {originalFile ? (
-              <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4 light:border-slate-900/10 light:bg-white">
-                <p className="break-all text-sm font-medium text-white light:text-slate-900">
+              <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950 p-4 text-sm text-slate-400 light:border-slate-900/10 light:bg-white light:text-slate-600">
+                <p>
+                  <span className="font-semibold text-slate-300 light:text-slate-700">
+                    Selected:
+                  </span>{" "}
                   {originalFile.name}
                 </p>
 
-                <p className="mt-1 text-sm text-slate-400 light:text-slate-600">
-                  Original size: {formatFileSize(originalFile.size)}
+                <p className="mt-1">
+                  <span className="font-semibold text-slate-300 light:text-slate-700">
+                    Type:
+                  </span>{" "}
+                  {originalFile.type || "Unknown"}
                 </p>
 
-                <p className="mt-1 text-sm text-slate-400 light:text-slate-600">
-                  Type: {originalFile.type || "Unknown"}
+                <p className="mt-1">
+                  <span className="font-semibold text-slate-300 light:text-slate-700">
+                    Size:
+                  </span>{" "}
+                  {(originalFile.size / 1024).toFixed(1)} KB
                 </p>
               </div>
             ) : null}
@@ -1056,6 +1065,31 @@ export default function ImageCompressorPage() {
                   </div>
                 )}
               </div>
+
+              {compressedFile ? (
+                <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950 p-4 text-sm text-slate-400 light:border-slate-900/10 light:bg-white light:text-slate-600">
+                  <p>
+                    <span className="font-semibold text-slate-300 light:text-slate-700">
+                      Output:
+                    </span>{" "}
+                    {outputFileName || compressedFile.name}
+                  </p>
+
+                  <p className="mt-1">
+                    <span className="font-semibold text-slate-300 light:text-slate-700">
+                      Format:
+                    </span>{" "}
+                    {(compressedFile.name.split(".").pop() || (mode === "pdf" ? "pdf" : "jpg")).toUpperCase()}
+                  </p>
+
+                  <p className="mt-1">
+                    <span className="font-semibold text-slate-300 light:text-slate-700">
+                      Size:
+                    </span>{" "}
+                    {(compressedFile.size / 1024).toFixed(1)} KB
+                  </p>
+                </div>
+              ) : null}
 
             </div>
 

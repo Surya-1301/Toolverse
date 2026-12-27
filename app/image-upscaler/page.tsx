@@ -103,21 +103,26 @@ function applyUnsharpMask(
   const { data, width, height } = image;
   const out = new Uint8ClampedArray(data);
 
-  const kernel = [1, 2, 1, 2, -16, 2, 1, 2, 1];
-  const amount = strength / 50; // 0..1-ish, tuned to the slider scale
+  // Compute a 3x3 Gaussian blur pass and blend the high-pass detail back in
+  // (true unsharp mask: zero brightness shift on flat regions, crisp edges).
+  const amount = (strength / 100) * 1.8;
+  const weights = [1, 2, 1, 2, 4, 2, 1, 2, 1];
 
   for (let y = 1; y < height - 1; y++) {
     for (let x = 1; x < width - 1; x++) {
       for (let c = 0; c < 3; c++) {
         const idx = (y * width + x) * 4 + c;
-        let lap = 0;
+        let blurred = 0;
+        let wi = 0;
         for (let ky = -1; ky <= 1; ky++) {
           for (let kx = -1; kx <= 1; kx++) {
             const kIdx = ((y + ky) * width + (x + kx)) * 4 + c;
-            lap += data[kIdx] * kernel[(ky + 1) * 3 + (kx + 1)];
+            blurred += data[kIdx] * weights[wi++];
           }
         }
-        out[idx] = data[idx] - amount * 0.05 * lap;
+        blurred /= 16;
+        const detail = data[idx] - blurred;
+        out[idx] = Math.min(255, Math.max(0, Math.round(data[idx] + detail * amount)));
       }
     }
   }
@@ -127,6 +132,8 @@ function applyUnsharpMask(
 
 export default function ImageUpscalerPage() {
   const [source, setSource] = useState<HTMLImageElement | null>(null);
+  const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const [resultBlob, setResultBlob] = useState<Blob | null>(null);
   const [imageName, setImageName] = useState("");
   const [factor, setFactor] = useState<(typeof SCALES)[number]["factor"]>(2);
   const [sharpen, setSharpen] = useState(40);
@@ -139,6 +146,8 @@ export default function ImageUpscalerPage() {
     const img = new Image();
     img.onload = () => {
       setSource(img);
+      setSourceFile(file);
+      setResultBlob(null);
       setImageName(file.name.replace(/\.[^.]+$/, "") || "image");
       setResultUrl("");
       URL.revokeObjectURL(objectUrl);
@@ -155,8 +164,13 @@ export default function ImageUpscalerPage() {
       const used = clampFactor(source.naturalWidth, source.naturalHeight, factor);
       setAppliedFactor(used);
       const upscaled = upscaleCanvas(source, used, sharpen);
-      setResultUrl(upscaled.toDataURL("image/png"));
-      setIsProcessing(false);
+      upscaled.toBlob((blob) => {
+        if (blob) {
+          setResultBlob(blob);
+          setResultUrl(URL.createObjectURL(blob));
+        }
+        setIsProcessing(false);
+      }, "image/png");
     }, 30);
   }
 
@@ -169,6 +183,8 @@ export default function ImageUpscalerPage() {
 
   function clearAll() {
     setSource(null);
+    setSourceFile(null);
+    setResultBlob(null);
     setImageName("");
     setResultUrl("");
     setAppliedFactor(null);
@@ -207,6 +223,30 @@ export default function ImageUpscalerPage() {
                 fileName={imageName || null}
                 allowedLabel="PNG, JPG, WebP, HEIC, or HEIF"
               />
+              {sourceFile ? (
+                <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950 p-4 text-sm text-slate-400 light:border-slate-900/10 light:bg-white light:text-slate-600">
+                  <p>
+                    <span className="font-semibold text-slate-300 light:text-slate-700">
+                      Selected:
+                    </span>{" "}
+                    {sourceFile.name}
+                  </p>
+
+                  <p className="mt-1">
+                    <span className="font-semibold text-slate-300 light:text-slate-700">
+                      Type:
+                    </span>{" "}
+                    {sourceFile.type || "Unknown"}
+                  </p>
+
+                  <p className="mt-1">
+                    <span className="font-semibold text-slate-300 light:text-slate-700">
+                      Size:
+                    </span>{" "}
+                    {(sourceFile.size / 1024).toFixed(1)} KB
+                  </p>
+                </div>
+              ) : null}
             </div>
 
             <div>
@@ -311,6 +351,31 @@ export default function ImageUpscalerPage() {
                 </div>
               )}
             </div>
+
+            {resultBlob && sourceFile ? (
+              <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950 p-4 text-sm text-slate-400 light:border-slate-900/10 light:bg-white light:text-slate-600">
+                <p>
+                  <span className="font-semibold text-slate-300 light:text-slate-700">
+                    Output:
+                  </span>{" "}
+                  {imageName || "image"}-{(appliedFactor ?? factor).toFixed(1).replace(/\.0$/, "")}x-upscaled.png
+                </p>
+
+                <p className="mt-1">
+                  <span className="font-semibold text-slate-300 light:text-slate-700">
+                    Format:
+                  </span>{" "}
+                  PNG
+                </p>
+
+                <p className="mt-1">
+                  <span className="font-semibold text-slate-300 light:text-slate-700">
+                    Size:
+                  </span>{" "}
+                  {(resultBlob.size / 1024).toFixed(1)} KB
+                </p>
+              </div>
+            ) : null}
 
             {resultUrl ? (
               <button

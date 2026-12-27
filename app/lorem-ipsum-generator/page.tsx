@@ -263,7 +263,7 @@ export default function LoremIpsumPage() {
 
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
           Generate classic placeholder text as paragraphs, sentences, or words
-          with optional HTML tags, and copy or download the result.
+          with optional HTML tags, and copy.
         </p>
       </div>
 

@@ -56,6 +56,8 @@ const howToUseSteps = [
 
 export default function BlurImagePage() {
   const [source, setSource] = useState<HTMLImageElement | null>(null);
+  const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const [resultBlob, setResultBlob] = useState<Blob | null>(null);
   const [imageName, setImageName] = useState("");
   const [mode, setMode] = useState<Mode>("full");
   const [radius, setRadius] = useState(12);
@@ -80,6 +82,8 @@ export default function BlurImagePage() {
     const img = new Image();
     img.onload = () => {
       setSource(img);
+      setSourceFile(file);
+      setResultBlob(null);
       setSourceUrl(objectUrl);
       setImageName(file.name.replace(/\.[^.]+$/, "") || "image");
       setPreviewUrl("");
@@ -132,7 +136,14 @@ export default function BlurImagePage() {
         ctx.strokeRect(regionX, regionY, regionW, regionH);
       }
 
-      setPreviewUrl(canvas.toDataURL("image/png"));
+      canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        setResultBlob(blob);
+        setPreviewUrl(URL.createObjectURL(blob));
+      },
+      "image/png",
+    );
       setIsProcessing(false);
     }, 30);
   }
@@ -245,6 +256,8 @@ export default function BlurImagePage() {
   function clearAll() {
     if (sourceUrl) URL.revokeObjectURL(sourceUrl);
     setSource(null);
+    setSourceFile(null);
+    setResultBlob(null);
     setImageName("");
     setPreviewUrl("");
     setSourceUrl("");
@@ -281,6 +294,30 @@ export default function BlurImagePage() {
                 fileName={imageName || null}
                 allowedLabel="PNG, JPG, WebP, HEIC, or HEIF"
               />
+              {sourceFile ? (
+                <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950 p-4 text-sm text-slate-400 light:border-slate-900/10 light:bg-white light:text-slate-600">
+                  <p>
+                    <span className="font-semibold text-slate-300 light:text-slate-700">
+                      Selected:
+                    </span>{" "}
+                    {sourceFile.name}
+                  </p>
+
+                  <p className="mt-1">
+                    <span className="font-semibold text-slate-300 light:text-slate-700">
+                      Type:
+                    </span>{" "}
+                    {sourceFile.type || "Unknown"}
+                  </p>
+
+                  <p className="mt-1">
+                    <span className="font-semibold text-slate-300 light:text-slate-700">
+                      Size:
+                    </span>{" "}
+                    {(sourceFile.size / 1024).toFixed(1)} KB
+                  </p>
+                </div>
+              ) : null}
             </div>
 
             <div>
@@ -498,6 +535,31 @@ export default function BlurImagePage() {
                 </div>
               ) : null}
             </div>
+
+            {resultBlob && sourceFile ? (
+              <div className="mt-4 rounded-2xl border border-white/10 bg-slate-950 p-4 text-sm text-slate-400 light:border-slate-900/10 light:bg-white light:text-slate-600">
+                <p>
+                  <span className="font-semibold text-slate-300 light:text-slate-700">
+                    Output:
+                  </span>{" "}
+                  {imageName || "image"}-blurred.png
+                </p>
+
+                <p className="mt-1">
+                  <span className="font-semibold text-slate-300 light:text-slate-700">
+                    Format:
+                  </span>{" "}
+                  PNG
+                </p>
+
+                <p className="mt-1">
+                  <span className="font-semibold text-slate-300 light:text-slate-700">
+                    Size:
+                  </span>{" "}
+                  {(resultBlob.size / 1024).toFixed(1)} KB
+                </p>
+              </div>
+            ) : null}
 
             {previewUrl ? (
               <button

@@ -298,7 +298,7 @@ export default function TextToSpeechPage() {
 
         <p className="mt-4 text-base leading-7 text-slate-400 light:text-slate-600">
           Convert written text into natural, lifelike spoken audio with
-          universal voices available across all devices.
+          universal voices.
         </p>
       </div>
 
@@ -458,7 +458,7 @@ export default function TextToSpeechPage() {
               ) : (
                 <>
                   <Download className="h-4 w-4" />
-                  <span>Download MP3</span>
+                  <span>Download</span>
                 </>
               )}
             </button>

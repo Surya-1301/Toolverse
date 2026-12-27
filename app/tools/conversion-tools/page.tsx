@@ -6,7 +6,6 @@ import {
   ArrowRight,
   Braces,
   FileCode2,
-  FileImage,
   FilePenLine,
   FileSpreadsheet,
   FileType2,
@@ -19,15 +18,15 @@ import { Container } from "@/components/Container";
 
 const tools = [
   {
-    title: "Markdown to PDF",
-    description: "Write Markdown with live preview and download it as a PDF.",
-    href: "/markdown-to-pdf/",
+    title: "Markdown ↔ PDF",
+    description: "Convert Markdown to PDF with live preview, or extract Markdown from a PDF.",
+    href: "/pdf-markdown-converter/",
     icon: <FilePenLine className="h-6 w-6" />,
   },
   {
-    title: "Markdown to HTML",
-    description: "Convert Markdown into clean HTML instantly in your browser.",
-    href: "/markdown-to-html/",
+    title: "Markdown ↔ HTML",
+    description: "Convert Markdown to clean HTML or HTML back to Markdown instantly.",
+    href: "/html-markdown-converter/",
     icon: <FileCode2 className="h-6 w-6" />,
   },
   {
@@ -43,7 +42,13 @@ const tools = [
     icon: <Table2 className="h-6 w-6" />,
   },
   {
-    title: "Excel to CSV / CSV to Excel",
+    title: "JSON ↔ XML Converter",
+    description: "Convert JSON to XML or XML to JSON with validation errors.",
+    href: "/json-xml-converter/",
+    icon: <FileType2 className="h-6 w-6" />,
+  },
+  {
+    title: "Excel to CSV ↔ CSV to Excel",
     description: "Convert CSV into Excel-compatible files and download results.",
     href: "/excel-csv-converter/",
     icon: <FileSpreadsheet className="h-6 w-6" />,
@@ -61,18 +66,7 @@ const tools = [
     href: "/regex-tester/",
     icon: <Regex className="h-6 w-6" />,
   },
-  {
-    title: "JSON ↔ XML Converter",
-    description: "Convert JSON to XML or XML to JSON with validation errors.",
-    href: "/json-xml-converter/",
-    icon: <FileType2 className="h-6 w-6" />,
-  },
-  {
-    title: "Image to Base64 Converter",
-    description: "Convert images to Base64 strings and decode them back instantly.",
-    href: "/image-to-base64/",
-    icon: <FileImage className="h-6 w-6" />,
-  },
+  
 ];
 
 function RelatedToolCard({
