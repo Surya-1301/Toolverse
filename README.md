@@ -189,7 +189,7 @@ Conversion Tools category.
 
 - **Next.js 16** (App Router) + **React 19**
 - **TypeScript** · **Tailwind CSS 4**
-- **Capacitor 8** (`@capacitor/core`, `@capacitor/android`, `@capacitor/ios`)
+- **Capacitor 8** (`@capacitor/core`, `@capacitor/android`)
 - Native Capacitor plugins: `@capacitor/app`, `@capacitor/filesystem`, `@capacitor/local-notifications`, `@capacitor/share`, `@capacitor/status-bar`
 - **Apple Fluid Design System**: Ultra-frosted glassmorphic cards (`.apple-glass`), specular light accents (`.apple-specular`), midnight dark mode (`#070a14`), and adaptive responsive popovers
 - `pdf-lib` — client-side PDF generation
@@ -336,11 +336,9 @@ Open http://localhost:3000
 | `npm run build:cloudflare` | Build with OpenNext for Cloudflare |
 | `npm run preview:cloudflare` | Preview the Cloudflare build |
 | `npm run deploy:cloudflare` | Build & deploy to Cloudflare Pages |
-| `npm run build:mobile` | Export web build and sync to Capacitor Android & iOS |
+| `npm run build:mobile` | Export web build and sync to Capacitor Android |
 | `npm run build:android` | Export web build and sync to Capacitor Android |
-| `npm run build:ios` | Export web build and sync to Capacitor iOS |
 | `npm run apk` | Build and compile debug Android APK locally |
-| `npm run ios` | Build and open iOS project in Xcode |
 
 </div>
 

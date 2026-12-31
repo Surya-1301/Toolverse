@@ -26,7 +26,7 @@ services:
   ye-backend:
     build:
       context: ..
-      dockerfile: Dockerfile.ye-backend
+      dockerfile: download-server/Dockerfile.ye-backend
     container_name: toolverse-ye-backend
     restart: unless-stopped
     environment:

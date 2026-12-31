@@ -24,15 +24,3 @@ A Chrome & Edge browser extension (Manifest V3) for downloading high-definition 
 
 ---
 
-## 📦 How to Publish on the Google Chrome Web Store
-
-1. **Zip the extension folder:**
-   Compress all files inside `Toolverse/extension` (ensure `manifest.json` is at the root of the `.zip`).
-2. Go to the [Chrome Developer Dashboard](https://chrome.google.com/webstore/devconsole).
-3. Click **New Item** and upload your `.zip` file.
-4. Fill in the store listing:
-   * **Title:** `Toolverse Video & Media Downloader`
-   * **Category:** `Photos & Media` or `Productivity`
-   * **Description:** Emphasize supported media platforms (Instagram, generic web videos, media tools) and Toolverse companion functionality.
-5. Submit for review!
-

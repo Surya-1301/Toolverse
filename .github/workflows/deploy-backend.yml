@@ -8,7 +8,7 @@ on:
       - "download-server/yt-backend/**"
       - "download-server/ye-backend/**"
       - "download-server/Dockerfile.yt-backend"
-      - "Dockerfile.ye-backend"
+      - "download-server/Dockerfile.ye-backend"
       - "download-server/Caddyfile"
       - "download-server/docker-compose.yml"
       - "download-server/docker-compose.azure.yml"
