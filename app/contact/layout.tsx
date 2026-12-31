@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Contact Us - Support & Feedback | Toolverse",
+  title: "Contact Us - Support & Feedback",
   description:
     "Get in touch with the Toolverse team for support, bug reports, product feedback, and policy questions.",
   alternates: {

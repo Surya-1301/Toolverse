@@ -6,7 +6,7 @@ import { Container } from "@/components/Container";
 import { sortedPosts } from "@/lib/blogPosts";
 
 export const metadata: Metadata = {
-  title: "Blog - Guides, Tips & Comparisons | Toolverse",
+  title: "Blog - Guides, Tips & Comparisons",
   description:
     "Practical guides and developer tips on image compression, JSON vs YAML, UUIDs, password strength, Base64, background removal, and more — from the Toolverse team.",
   alternates: {

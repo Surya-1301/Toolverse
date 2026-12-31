@@ -20,7 +20,7 @@ import { Container } from "@/components/Container";
 import { BackButton } from "@/components/BackButton";
 
 export const metadata: Metadata = {
-  title: "Terms of Use | Toolverse",
+  title: "Terms of Use",
   description:
     "Terms of Use for Toolverse explaining acceptable use, user responsibilities, uploaded content, intellectual property, service availability, security, and legal terms.",
   alternates: {

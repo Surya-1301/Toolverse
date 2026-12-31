@@ -18,7 +18,7 @@ import { BackButton } from "@/components/BackButton";
 import ReportAbuseForm from "./ReportAbuseForm";
 
 export const metadata: Metadata = {
-  title: "Report Abuse | Toolverse",
+  title: "Report Abuse",
   description:
     "Report abuse, harmful content, phishing, malware, illegal files, copyright concerns, or exposed private information on Toolverse.",
   alternates: {

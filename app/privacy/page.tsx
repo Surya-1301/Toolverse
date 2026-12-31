@@ -18,7 +18,7 @@ import { Container } from "@/components/Container";
 import { BackButton } from "@/components/BackButton";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy | Toolverse",
+  title: "Privacy Policy",
   description:
     "Toolverse Privacy Policy explaining how personal data is collected, used, protected, stored, and deleted in accordance with applicable law.",
   alternates: {

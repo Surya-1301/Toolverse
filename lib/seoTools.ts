@@ -36,7 +36,7 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "background-remover": {
     slug: "background-remover",
-    title: "Remove Background from Image Online Free - Toolverse",
+    title: "Remove Background from Image Online Free",
     description:
       "Remove image backgrounds automatically with AI. Use the fast Cloud API with automatic private on-device WebGPU/WASM fallback — free, no signup.",
     faq: [
@@ -264,7 +264,7 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "duplicate-line-remover": {
     slug: "duplicate-line-remover",
-    title: "Remove Duplicate Lines Online Free - Toolverse",
+    title: "Remove Duplicate Lines Online Free",
     description:
       "Remove duplicate lines from text instantly. Free online duplicate line remover — sort, dedupe, and clean your text.",
     faq: [
@@ -404,7 +404,7 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "file-share": {
     slug: "file-share",
-    title: "Share Files Online Free - Secure File Sharing | Toolverse",
+    title: "Share Files Online Free - Secure File Sharing",
     description:
       "Share files online securely with expiring links. Free file sharing service with encryption by Toolverse — no signup needed.",
     faq: [
@@ -516,7 +516,7 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "image-blur": {
     slug: "image-blur",
-    title: "Blur Image Online Free - Photo Blur Tool | Toolverse",
+    title: "Blur Image Online Free - Photo Blur Tool",
     description:
       "Blur images online for free with adjustable intensity. Apply pixel and Gaussian blur effects to any photo instantly.",
     faq: [
@@ -544,7 +544,7 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "image-compressor": {
     slug: "image-compressor",
-    title: "Compress Images Online Free - Reduce Image Size | Toolverse",
+    title: "Compress Images Online Free - Reduce Image Size",
     description:
       "Compress JPG, PNG, and WEBP images online without losing quality. Reduce image size for free in your browser with Toolverse.",
     faq: [
@@ -628,7 +628,7 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "image-resizer-cropper": {
     slug: "image-resizer-cropper",
-    title: "Resize & Crop Images Online Free - Toolverse",
+    title: "Resize & Crop Images Online Free",
     description:
       "Resize and crop images online for free. Change dimensions, crop to any aspect ratio, and download instantly.",
     faq: [
@@ -740,7 +740,7 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "invoice-generator": {
     slug: "invoice-generator",
-    title: "Invoice & Receipt Generator - Free PDF Invoice Maker | Toolverse",
+    title: "Invoice & Receipt Generator - Free PDF Invoice Maker",
     description:
       "Create clean, printable PDF invoices and receipts locally in your browser with custom logo, tax (GST/VAT), discounts, and 12 currencies. Free, no signup, no watermark.",
     faq: [
@@ -1140,7 +1140,7 @@ export const toolSeo: Record<string, ToolSeo> = {
   },
   "ocr": {
     slug: "ocr",
-    title: "Image to Text (OCR) Online Free - Extract Text from Images | Toolverse",
+    title: "Image to Text (OCR) Online Free - Extract Text from Images",
     description:
       "Extract editable text from photos, screenshots, receipts, and scanned documents in 15 languages with mobile camera capture. 100% private — runs locally in your browser.",
     faq: [

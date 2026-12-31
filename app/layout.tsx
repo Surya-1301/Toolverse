@@ -99,11 +99,6 @@ const jsonLd = {
   url: siteUrl,
   description:
     "Free online utility tools for formatting, generating, compressing, hosting, sharing, and shortening.",
-  potentialAction: {
-    "@type": "SearchAction",
-    target: `${siteUrl}/tools/?q={search_term_string}`,
-    "query-input": "required name=search_term_string",
-  },
   publisher: {
     "@type": "Organization",
     name: "Toolverse",
